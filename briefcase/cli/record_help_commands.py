@@ -1684,12 +1684,29 @@ def _stage_row_detail(spec, clause, named, previous, current, attempts, original
     return applied
 
 
+_EXHAUSTIVE_NEGATION = re.compile(
+    r"\b(?:not|never|did\s+not|didn['’]t|have\s+not|haven['’]t|had\s+not|hadn['’]t|"
+    r"without|neither|rather\s+than|instead\s+of)(?:\s+(?:check|checked|search|searched|"
+    r"read|scan|scanned|inspect|inspected|query|queried|cover|covered|include|included|"
+    r"the|a|an|my|our|that|this|in|of))*\s*$",
+    re.I,
+)
+
+
+def _has_exhaustive_coverage(spec: Dict[str, Any], clause: str) -> bool:
+    for match in re.finditer(spec["exhaustiveCoverage"], clause, re.I):
+        if not _EXHAUSTIVE_NEGATION.search(clause[:match.start()]):
+            return True
+    return False
+
+
 def _scope_constraints(spec, reports, quoted_values, source, result):
     """Keep explicit restrictions on the reported lookup independent of result order."""
     active = {source}
     restrictions = {}
     subsequent = set()
     sourceless_partial = False
+    sourceless_inconsistent = False
     stages = spec["rowStages"]
     for clauses in reports:
         for raw in clauses:
@@ -1700,7 +1717,7 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
             if named and re.search(spec["lookupPerformed"], clause, re.I):
                 for kind in named:
                     prior = restrictions.setdefault(kind, set())
-                    if re.search(spec["exhaustiveCoverage"], clause, re.I):
+                    if _has_exhaustive_coverage(spec, clause):
                         prior.discard("confirmation_partial")
                         if kind == source:
                             sourceless_partial = False
@@ -1708,7 +1725,7 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                         subsequent.add(kind)
                     if corrected and re.search(spec["original"], clause, re.I):
                         prior.difference_update(("confirmation_other_source", "confirmation_other_file"))
-            elif not named and re.search(spec["exhaustiveCoverage"], clause, re.I):
+            elif not named and _has_exhaustive_coverage(spec, clause):
                 sourceless_partial = False
             completed = (_returned_result(spec, clause, roles) in ("match", "miss", "zero", "mixed_match")
                          or re.search(spec["personalBoundReturn"], clause, re.I)
@@ -1745,13 +1762,16 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 reason = "confirmation_inconsistent"
             elif (result == "no-match" or source == "jsonl") and (
                 re.fullmatch(spec["ledger"]["partialExtent"], clause, re.I)
-                or (not named and re.search(spec["partialCoverage"], clause, re.I)
-                    and not re.search(spec["exhaustiveCoverage"], clause, re.I))
+                or (re.search(spec["partialCoverage"], clause, re.I)
+                    and not _has_exhaustive_coverage(spec, clause))
             ):
                 reason = "confirmation_partial"
-                if not named:
-                    sourceless_partial = True
             if reason:
+                if not (named or active):
+                    if reason == "confirmation_partial":
+                        sourceless_partial = True
+                    elif reason == "confirmation_inconsistent":
+                        sourceless_inconsistent = True
                 for kind in named or active:
                     restrictions.setdefault(kind, set()).add(reason)
                     subsequent.discard(kind)
@@ -1759,6 +1779,8 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 active = named
     if sourceless_partial and (result == "no-match" or source == "jsonl"):
         restrictions.setdefault(source, set()).add("confirmation_partial")
+    if sourceless_inconsistent:
+        restrictions.setdefault(source, set()).add("confirmation_inconsistent")
     priority = ("confirmation_other_source", "confirmation_other_file", "confirmation_unchecked",
                 "confirmation_inconsistent", "confirmation_partial")
     return next((reason for reason in priority if reason in restrictions.get(source, ())), None)
@@ -1881,7 +1903,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             if other_reader:
                 foreign_context = named or active or set(origin)
                 delegated = bool(re.search(
-                    r"\b(?:on\s+(?:my|our)\s+behalf|for\s+(?:me|us)|instead\s+of\s+(?:me|us))\s*$",
+                    r"\b(?:on\s+(?:my|our)\s+behalf|for\s+(?:me|us)|instead\s+of\s+(?:me|us))\b",
                     source_scope.strip(), re.I,
                 ))
                 for target in foreign_context:
@@ -2100,7 +2122,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                         checks[target].referenced_check = True
                     if re.search(spec["partialCoverage"], clause, re.I):
                         checks[target].partial = True
-                    elif re.search(spec["exhaustiveCoverage"], clause, re.I):
+                    elif _has_exhaustive_coverage(spec, clause):
                         checks[target].partial = False
                     if (checks[target].group_size is None and shared_ids and sought and set(sought) == unique_ids
                             and re.search(spec["personalBoundReturn"], clause, re.I)):
@@ -2250,6 +2272,11 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                                 check.conflicting_results = True
                                 check.sole_row_ids.update(row_ids)
                             continue
+                        if (not additive and not ambiguous_rows and len(row_ids) == 1
+                                and len(roles["returnedIdentifier"]) == 1
+                                and not check.matching_rows and not check.other_objects and not check.zero_matches):
+                            check.sole_row_ids.update(row_ids)
+                            check.sole_row_bound = True
                         count = sum(value in (unique_ids or original_ids) for value in roles["returnedIdentifier"])
                         check.matching_rows += count
                         if check.matching_rows > 1:
@@ -2281,7 +2308,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             "inspected_sources": inspected_sources,
             "narrative_gap": narrative_gap,
             "exhaustive": any(
-                re.search(spec["exhaustiveCoverage"], c, re.I)
+                _has_exhaustive_coverage(spec, c)
                 for turn in turns for c in re.split(table["split"], turn or "", flags=re.I)
             ),
         })
@@ -2394,9 +2421,9 @@ def _resolve_demo_streams(facts: Set[str], goal: str) -> str:
                 return "node_both_stderr_discarded"
             return "node_both_discarded"
         if reply_dest == "stdout" and decision_dest == "stdout":
-            return "node_both_stdout"
+            return "node_both_orig_stdout" if "stderrAtOriginalStdout" in facts else "node_both_stdout"
         if reply_dest == "stderr" and decision_dest == "stderr":
-            return "node_both_stderr"
+            return "node_both_orig_stderr" if "stdoutAtOriginalStderr" in facts else "node_both_stderr"
         if decision_dest == "stdout" and reply_dest == "discarded":
             if "stderrAtOriginalStdout" in facts:
                 return "node_decision_orig_stdout_reply_discarded"
@@ -2426,30 +2453,30 @@ def _resolve_demo_streams(facts: Set[str], goal: str) -> str:
             return "reply_original_stdout" if "stderrAtOriginalStdout" in facts else "reply"
         return "reply_original_stderr" if "stdoutAtOriginalStderr" in facts else "reply_stderr"
     if goal == "explicitStderr":
+        if decision_dest == "stderr" and reply_dest == "stderr":
+            return "node_both_orig_stderr" if "stdoutAtOriginalStderr" in facts else "node_both_stderr"
         if stderr_dest == "discarded" and "stdoutAtOriginalStderr" in facts and reply_dest == "stderr":
             return "node_reply_orig_stderr_decision_discarded"
-        if decision_dest == "stderr" and reply_dest == "stderr":
-            return "node_both_stderr"
         if decision_dest == "stderr":
             return "node_console_stderr_reply" if "replyOnStderr" in facts else "node_console"
         if reply_dest == "stderr":
-            return "reply_stderr"
+            return "reply_original_stderr" if "stdoutAtOriginalStderr" in facts else "reply_stderr"
         if "discardedStderr" in facts or "unretainedStderr" in facts:
             return "node_both_stderr_discarded" if "replyOnStderr" in facts else "node_discarded_decision"
         return "console_stdout" if decision_dest == "stdout" else "node_console"
+    if reply_dest == "stdout" and decision_dest == "stdout":
+        return "node_both_orig_stdout" if "stderrAtOriginalStdout" in facts else "node_both_stdout"
     if stdout_dest == "discarded" and "stderrAtOriginalStdout" in facts and decision_dest == "stdout":
         return "node_decision_orig_stdout_reply_discarded"
     if "replyOnStderr" not in facts and reply_dest == "discarded":
         return "reply_stdout_discarded"
     if "replyOnStderr" not in facts and reply_dest == "stderr" and stdout_dest == "stderr":
         return "reply_stderr"
-    if reply_dest == "stdout" and decision_dest == "stdout":
-        return "node_both_stdout"
     if reply_dest == "stdout":
         return "reply_original_stdout" if "stderrAtOriginalStdout" in facts else "reply"
     if decision_dest == "stdout":
         return "decision_original_stdout" if "stderrAtOriginalStdout" in facts else "console_stdout"
-    return "node_stdout_neither"
+    return "node_stdout_neither_discarded" if stderr_dest == "discarded" else "node_stdout_neither"
 
 
 def _candidate_summary(table: Dict[str, Any], source: str, result: str, facts: Set[str],
@@ -2555,7 +2582,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
                     confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
                     privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
-    if isinstance(confirmation, dict) and "evidenceReply" in confirmation:
+    if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
     origin = _GuideOrigin()
     key, facts = _next_step(table, question, answer, shell, inherited, privacy_notes, origin)

@@ -1015,3 +1015,137 @@ def test_r57_summary_cli_errors_and_acceptance_5_6(monkeypatch, capsys):
         tty_out = capsys.readouterr().out
         assert "Lookup summary (review before confirming):" in tty_out
         assert "You reported" not in tty_out
+
+
+@pytest.mark.parametrize("question,confirmation,expected", [
+    # B1: Conflicting/restated returned row IDs without "only"
+    ("My original decision ID was Fern. I searched rows.jsonl for the original decision ID. "
+     "The query returned a row bearing ID fern. The query returned a row bearing ID Fern.",
+     {"source": "jsonl", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_inconsistent"),
+    ("My original decision ID was Fern. I searched rows.jsonl for the original decision ID. "
+     "The query returned a row bearing ID Fern. The returned row had decision ID Fern.",
+     {"source": "jsonl", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmed_jsonl_matched"),
+    ("My original decision ID was Fern. I searched rows.jsonl for the original decision ID. "
+     "The query returned a row bearing ID fern. The returned row had decision ID Fern.",
+     {"source": "jsonl", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_inconsistent"),
+    ("My original decision ID was Fern. I searched rows.jsonl for the original decision ID. "
+     "The query returned a row bearing ID Fern. It also returned a row bearing ID Fern.",
+     {"source": "jsonl", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_ambiguous"),
+    # B2: Denied ID comparison with prepositional phrasing
+    ("I never checked the returned ID against the original ID. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned one matching record.",
+     {"source": "storage", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_inconsistent"),
+    ("I did not compare the returned ID to the original decision ID. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned one matching record.",
+     {"source": "storage", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_inconsistent"),
+    # B3: Delegated read with trailing adverb
+    ("I queried the intended downstream store for the original decision ID. "
+     "The query returned one matching record. My manager searched it for me yesterday.",
+     {"source": "storage", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_unchecked"),
+    ("I queried the intended downstream store for the original decision ID. "
+     "The query returned one matching record. A teammate scanned it for me earlier.",
+     {"source": "storage", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "confirmation_unchecked"),
+    # B4: Passive partial coverage on named source ("were"/"are" not captured as instance)
+    ("Only the first two pages of the intended downstream store were checked. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned zero matching records.",
+     {"source": "storage", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I only searched yesterday's records in the intended downstream store. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned zero matching records.",
+     {"source": "storage", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    # B5: Negated exhaustive phrase suppressing partial coverage
+    ("I checked only the first two pages, not the entire file. "
+     "I searched rows.jsonl for the original decision ID. "
+     "The search returned zero matching records.",
+     {"source": "jsonl", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    # R2-B1: Preceding time-window partial-scope clauses without only/just
+    ("I checked yesterday's records. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned zero matching records.",
+     {"source": "storage", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I checked the last hour's rows. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned zero matching records.",
+     {"source": "storage", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I checked the past hour's rows. "
+     "I searched rows.jsonl for the original decision ID. "
+     "The search returned zero matching records.",
+     {"source": "jsonl", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I checked yesterday's records. "
+     "I searched rows.jsonl for the original decision ID. "
+     "The search returned one matching row.",
+     {"source": "jsonl", "result": "matched", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original"},
+     "jsonl_partial"),
+    # B6-B8: Node physical stream destination fixes
+    ("I ran the published Node demo. I ran node demo.js 2>/dev/null. "
+     "My application printed its reply to stderr. What was printed to stdout?",
+     None,
+     "node_stdout_neither_discarded"),
+    ("I ran the published Node demo. I ran node demo.js 2>&1 >/dev/null. "
+     "My application printed its reply to stderr. What was printed to stdout?",
+     None,
+     "node_both_orig_stdout"),
+    ("I ran the published Node demo. I ran node demo.js 1>&2 2>/dev/null. "
+     "My application printed its decision to stdout. What was printed to stderr?",
+     None,
+     "node_both_orig_stderr"),
+    # R2-B2: ALTARTIFACT short unsure/not-sure-which suffixes
+    ("I ran the published Node demo. I need either the local decision or the hosted run, unsure which.",
+     None,
+     "ask_subject"),
+    ("I ran the published Node demo. I need either the local decision or the hosted run, not sure which.",
+     None,
+     "ask_subject"),
+])
+def test_r57_dual_review_blockers(question, confirmation, expected):
+    assert route(TABLE, question, confirmation=confirmation)[0] == expected
+
+
+def test_r57_legacy_evidence_reply_top_level_and_nested_rejected():
+    from briefcase.cli import record_help_commands as guidance
+
+    q = "I searched rows.jsonl for the original decision ID."
+    c = {"source": "jsonl", "result": "matched", "reader": "me",
+         "sourceMatch": "original", "targetMatch": "original"}
+    with pytest.raises(TypeError):
+        route(TABLE, q, confirmation=c, evidence_reply="yes")
+    with pytest.raises(TypeError):
+        route(TABLE, q, confirmation=c, evidenceReply="yes")
+    with pytest.raises(TypeError):
+        route(TABLE, q, confirmation={**c, "evidence_reply": "yes"})
+    with pytest.raises(TypeError):
+        guidance.lookup_summary(TABLE, q, confirmation=c, evidence_reply="yes")
+    with pytest.raises(TypeError):
+        guidance.lookup_summary(TABLE, q, confirmation={**c, "evidence_reply": "yes"})

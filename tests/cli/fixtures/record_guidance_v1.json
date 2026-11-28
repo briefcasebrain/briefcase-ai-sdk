@@ -58628,5 +58628,241 @@
     "includes": [
       "other saved copy"
     ]
+  },
+  {
+    "name": "R57 blocker B1 returned a row conflict",
+    "question": "My original decision ID was Fern. I searched rows.jsonl for the original decision ID. The query returned a row bearing ID fern. The query returned a row bearing ID Fern.",
+    "expected": "confirmation_inconsistent",
+    "includes": [
+      "Your selection conflicts"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B1 returned a row restated match",
+    "question": "My original decision ID was Fern. I searched rows.jsonl for the original decision ID. The query returned a row bearing ID Fern. The returned row had decision ID Fern.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [
+      "You reported one matching record"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B1 returned a row then definite conflict",
+    "question": "My original decision ID was Fern. I searched rows.jsonl for the original decision ID. The query returned a row bearing ID fern. The returned row had decision ID Fern.",
+    "expected": "confirmation_inconsistent",
+    "includes": [
+      "Your selection conflicts"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B1 returned a row genuine additive",
+    "question": "My original decision ID was Fern. I searched rows.jsonl for the original decision ID. The query returned a row bearing ID Fern. It also returned a row bearing ID Fern.",
+    "expected": "confirmation_ambiguous",
+    "includes": [
+      "The lookup hasn't identified a single record"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B2 denied ID against original",
+    "question": "I never checked the returned ID against the original ID. I queried the intended downstream store for the original decision ID. The query returned one matching record.",
+    "expected": "confirmation_inconsistent",
+    "includes": [
+      "Your selection conflicts"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B3 delegated read trailing adverb",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned one matching record. My manager searched it for me yesterday.",
+    "expected": "confirmation_unchecked",
+    "includes": [
+      "Search the intended source"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B4 passive partial named store",
+    "question": "Only the first two pages of the intended downstream store were checked. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker B4 only yesterday named store",
+    "question": "I only searched yesterday's records in the intended downstream store. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker B5 negated exhaustive phrase",
+    "question": "I checked only the first two pages, not the entire file. I searched rows.jsonl for the original decision ID. The search returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker R2-B1 yesterday no-match",
+    "question": "I checked yesterday's records. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker R2-B1 last hour no-match",
+    "question": "I checked the last hour's rows. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker R2-B1 past hour jsonl no-match",
+    "question": "I checked the past hour's rows. I searched rows.jsonl for the original decision ID. The search returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 blocker R2-B1 yesterday jsonl matched",
+    "question": "I checked yesterday's records. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R57 blocker B6 stdout neither discarded",
+    "question": "I ran the published Node demo. I ran node demo.js 2>/dev/null. My application printed its reply to stderr. What was printed to stdout?",
+    "expected": "node_stdout_neither_discarded",
+    "includes": [
+      "Neither the application reply nor the SDK decision record was written to stdout",
+      "stderr was discarded"
+    ]
+  },
+  {
+    "name": "R57 blocker B7 both orig stdout",
+    "question": "I ran the published Node demo. I ran node demo.js 2>&1 >/dev/null. My application printed its reply to stderr. What was printed to stdout?",
+    "expected": "node_both_orig_stdout",
+    "includes": [
+      "original stdout destination",
+      "That later redirect did not move stderr"
+    ]
+  },
+  {
+    "name": "R57 blocker B8 both orig stderr",
+    "question": "I ran the published Node demo. I ran node demo.js 1>&2 2>/dev/null. My application printed its decision to stdout. What was printed to stderr?",
+    "expected": "node_both_orig_stderr",
+    "includes": [
+      "original stderr destination",
+      "That later redirect did not move stdout"
+    ]
+  },
+  {
+    "name": "R57 blocker R2-B2 short unsure which",
+    "question": "I ran the published Node demo. I need either the local decision or the hosted run, unsure which.",
+    "expected": "ask_subject",
+    "includes": [
+      "Are you looking for"
+    ]
   }
 ]
