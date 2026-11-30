@@ -1347,7 +1347,7 @@
     "ranDefaultNodeDemo": {
       "scope": "clause",
       "all": [
-        "^\\s*(?:(?:yesterday|earlier|today)\\s+)?(?:I|we)\\s+(?:actually\\s+)?(?:ran|launched|invoked|executed)\\s+(?:the |published |unmodified |stock |documented )*Node\\s+(?:demo|quickstart)(?:\\s+(?:using|with)\\s+(?:the |its )?defaults?)?\\s*$"
+        "^\\s*(?:(?:yesterday|earlier|today)\\s+)?(?:I|we)\\s+(?:actually\\s+)?(?:ran|launched|invoked|executed)\\s+(?:the |published |unmodified |stock |documented )*Node\\s+(?:console\\s+)?(?:demo|quickstart)(?:\\s+(?:using|with)\\s+(?:the |its )?defaults?)?\\s*$"
       ]
     },
     "mergedDecisionStdout": {
@@ -4504,7 +4504,7 @@
       "\\b(?:(?:the|our|my)\\s+)?(?:original|actual)\\s+(?:(?:python|node|local)\\s+)?(?:(?:application|app|program|job|process|invocation|run|worker)(?:['’]s)?\\s+)?(?:exporter|destination|sink)\\s+(?:(?:had been|has been|was|is)\\s+)?(?:(?:explicitly|directly|deliberately|actually)\\s+)?(?:set|configured|selected|assigned)\\s+(?:to|as)\\s+memory(?![\\w-])"
     ]
   },
-  "commandContext": "^(?:\\s*|\\s*(?:(?:the |my |our )?(?:original |actual )?(?:(?:node|python) )?(?:launch(?: command)?|command|invocation)|(?:i|we) (?:ran|launched|executed|used)(?: (?:the |published )*node (?:demo|quickstart|example))?|(?:the |my |our )?(?:original )?(?:run|job|process|worker|launcher) (?:ran|used|launched))(?:\\s+(?:was|is|with))?\\s*[:=`]?\\s*)$",
+  "commandContext": "^(?:\\s*|\\s*(?:(?:the |my |our )?(?:original |actual )?(?:(?:node|python) )?(?:launch(?: command)?|command|invocation)|(?:i|we) (?:ran|launched|executed|used)(?: (?:the |published )*node (?:demo|quickstart|example))?|(?:the |my |our )?(?:original )?(?:run|job|process|worker|launcher) (?:ran|used|launched))(?:\\s+(?:was|is|with|used))?\\s*[:=`]?\\s*)$",
   "opaqueRoles": [
     "correlation",
     "businessTicket",
@@ -6484,7 +6484,21 @@
     "hostedAction": "hosted",
     "unsureLabel": "Still unsure",
     "cliChoiceHelp": "For these four menu questions, enter the displayed number or the exact label. Start record-help again for a different task. Other clarification questions still accept free text.",
-    "freshRequestPreface": "^(?:(?:instead|actually)\\b[,\\s]+)+"
+    "freshRequestPreface": "^(?:(?:instead|actually)\\b[,\\s]+)+",
+    "nonConsoleLaunchFacts": [
+      "inlineFile",
+      "pythonFile",
+      "inlineMemory",
+      "inlineHTTP",
+      "inlineOTLP",
+      "inlineUnknown",
+      "inlineStartup",
+      "invalidPythonWeb",
+      "wrapperRejected",
+      "bootstrapDisabled",
+      "pythonUninstrumented",
+      "inactivePreload"
+    ]
   },
   "receiptInvestigation": {
     "context": {

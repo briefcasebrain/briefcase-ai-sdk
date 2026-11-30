@@ -1061,7 +1061,7 @@
     ]
   },
   {
-    "name": "R79 finite option ask_run local",
+    "name": "R79 finite option ask_run choose local",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "{selection}",
     "variants": {
@@ -1070,7 +1070,7 @@
         "An SDK process ran locally"
       ]
     },
-    "expected": "local",
+    "expected": "ask_exporter",
     "includes": [],
     "omits": [
       "demo-17"

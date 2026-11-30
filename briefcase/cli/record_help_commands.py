@@ -41,7 +41,8 @@ def register(sub) -> None:
     parser.add_argument("--answer", action="append",
                         help="For menu questions, enter the displayed number or exact label. Otherwise, use free text.")
     parser.add_argument("--followup", "--exporter-answer", dest="exporter_answer", action="append", metavar="ANSWER",
-                        help="Answer the single follow-up question about your original process.")
+                        help="Supply one follow-up answer about the original run or one detail "
+                             "from a downstream lookup you performed.")
     parser.add_argument("--evidence-reply", action="append", help=argparse.SUPPRESS)
     parser.add_argument("--verify-jsonl", metavar="FILE", action="append",
                         help="Check a local JSONL file for the original decision ID. Enter the ID at the hidden prompt "
@@ -2876,8 +2877,24 @@ def _selected_option(options, answer):
     return None
 
 
+def _local_task_context(table, report):
+    """Remove complete artifact choices without erasing intervening evidence or qualifications."""
+    pieces = re.split(table["receiptInvestigation"]["sentenceSeparator"], report)
+    for index in range(0, len(pieces), 2):
+        scope = pieces[index].strip()
+        if not scope:
+            continue
+        operands = re.split(r"\b(?:or|versus|vs)\b", scope, flags=re.I)
+        if (re.match(table["receiptInvestigation"]["requestLead"], scope, re.I)
+                and all(_explicit_artifact_choice(table, operand.strip()) for operand in operands)):
+            pieces[index] = ""
+            if index + 1 < len(pieces):
+                pieces[index + 1] = ""
+    return "".join(pieces)
+
+
 def _ordinary_followup(table, key):
-    return key in table["replies"] and not table["actions"][key].get("answerOptions")
+    return key == "query_storage" or (key in table["replies"] and not table["actions"][key].get("answerOptions"))
 
 
 def _intent_candidates(table, turns, pending_prompt=None):
@@ -2950,6 +2967,22 @@ def _intent_candidates(table, turns, pending_prompt=None):
     return candidates, reads
 
 
+def _local_task_step(table, facts, context):
+    """Resolve the selected SDK decision against the original process and its actual exporter."""
+    facts.difference_update(("hosted", "requestedHosted", "confirmedHosted", "launchQuestion"))
+    facts.update(("requestedLocalRecord", "wantMeta"))
+    key = _select(table, facts)
+    unresolved = key in ("ask_subject", "ask_run", "local", "hosted", table["fallback"])
+    retained = table["lookupLanguage"]["nextStepSignals"]["retainedDemo"]
+    if (unresolved or key in ("console", "node_console", "console_stdout")) and (
+        "ranDefaultNodeDemo" in facts or {"nodeDemoConsole", "appRan"} <= facts or _matches(retained, context)
+    ):
+        return _resolve_demo_streams(facts, "decision")
+    if unresolved:
+        return "ask_exporter"
+    return key
+
+
 def _finish_intent(table, turns, base, facts, observed, source, summary, pending_prompt):
     policy = table["intentPolicy"]
     candidates, reads = _intent_candidates(table, turns, pending_prompt)
@@ -2967,17 +3000,14 @@ def _finish_intent(table, turns, base, facts, observed, source, summary, pending
     if chosen.kind in ("selection", "ordinaryObject") and chosen.subject == "hosted":
         return policy["hostedAction"], None
     if chosen.kind == "selection":
+        context = "\n".join(turn for turn in turns if turn)
+        if chosen.subject == "decision":
+            return _local_task_step(table, set(facts), context), None
         retained = table["lookupLanguage"]["nextStepSignals"]["retainedDemo"]
-        if "ranDefaultNodeDemo" in facts or any(_matches(retained, turn or "") for turn in turns):
+        if "ranDefaultNodeDemo" in facts or _matches(retained, context):
             return _resolve_demo_streams(set(facts), chosen.subject), None
         if chosen.subject == "reply":
             return _reply_stream(facts), None
-        remaining = facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"}
-        action = _select(table, remaining)
-        if pending_prompt == "ask_run" and (table["actions"][action]["kind"] == "ask"
-                                            or action in (table["fallback"], "hosted")):
-            return "local", None
-        return "ask_exporter" if action == "ask_subject" else action, None
     return chosen.action or base, None
 
 
@@ -2994,34 +3024,46 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         question = question[preface.end():]
     pending_prompt = None
     bound_prompt = None
+    local_selection = False
+    if re.search(table["artifactChoices"]["decision"], question, re.I):
+        initial, _ = _intent_candidates(table, (question,))
+        intent = _choose_intent(table["intentPolicy"], initial)
+        local_selection = intent.subject == "decision" and intent.kind in ("selection", "ordinaryObject")
     if answer is not None or confirmation or followup is not None:
         first, _ = _evaluate_route(table, question, None, shell, inherited, None, privacy_notes)
         options = table["actions"][first].get("answerOptions", [])
         choice = _selected_option(options, answer or "")
         if followup is not None:
-            if not options:
+            if options:
+                if not choice or choice["subject"] != "decision":
+                    raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
+                if (_selected_option(options, followup)
+                        or followup.strip().lower() in ("3", table["intentPolicy"]["unsureLabel"].lower())):
+                    raise _SessionError("Answer the question about your original process. "
+                                        "Menu options and their numbers are invalid.")
+                selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
+            elif local_selection and answer is None:
+                selected = first
+            else:
                 raise _SessionError("Supply one clarification answer, once.")
-            if not choice or choice["subject"] != "decision":
-                raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
-            if (_selected_option(options, followup)
-                    or followup.strip().lower() in ("3", table["intentPolicy"]["unsureLabel"].lower())):
-                raise _SessionError("Answer the question about your original process. "
-                                    "Menu options and their numbers are invalid.")
-            selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
             if not _ordinary_followup(table, selected):
                 raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
-            bound_prompt = selected
-            answer = followup
+            local_selection, bound_prompt, answer = True, selected, followup
         elif options:
-            pending_prompt = first
             if choice is None:
                 return first, None
-            answer = choice["label"]
-            if confirmation:
-                selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
-                source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
-                if table["confirmation"]["next"].get(selected) != source:
-                    return selected, None
+            local_selection = choice["subject"] == "decision"
+            if local_selection:
+                answer = None
+            else:
+                pending_prompt, answer = first, choice["label"]
+                if confirmation:
+                    selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
+                    source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
+                    if table["confirmation"]["next"].get(selected) != source:
+                        return selected, None
+        elif local_selection and answer is not None and _ordinary_followup(table, first):
+            bound_prompt = first
     origin = _GuideOrigin()
     route_question, route_answer = question, answer
     receipt_spec = table["receiptInvestigation"]
@@ -3030,17 +3072,15 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         # compound requests. Evidence reconciliation still receives the original report.
         route_question = _receipt_routing_text(receipt_spec, question)
         route_answer = _receipt_routing_text(receipt_spec, answer)
+    if local_selection:
+        route_question = _local_task_context(table, route_question)
     key, facts = _next_step(table, route_question, route_answer, shell, inherited, privacy_notes, origin,
-                            bound_prompt=bound_prompt)
-    if followup is not None:
-        if table["actions"][key]["kind"] == "ask":
-            return table["fallback"], None
-        if not confirmation:
-            return key, None
-        source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
-        if table["confirmation"]["next"].get(key) != source:
-            return key, None
-    turns = (question, answer)
+                            bound_prompt=bound_prompt, local_selection=local_selection)
+    if local_selection and bound_prompt and table["actions"][key]["kind"] == "ask":
+        return table["fallback"], None
+    # Selector-only requests are not read events. Keep every factual, qualified or
+    # mixed clause in the witness used to reconcile an observation with its source.
+    turns = (_local_task_context(table, question) if local_selection else question, answer)
     account = _lookup_account(table, turns)
     roles, target_ids, paths, results, unknown = _phrase_observation(table, turns)
     available_id = "availableExactID" in roles or ("receiptID" in roles and len(target_ids) == 1)
@@ -3084,7 +3124,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         or facts.intersection(("wantReply", "requestedLocalRecord"))
     ):
         key = "node_demo_preview"
-    elif "ranDefaultNodeDemo" in facts:
+    elif ("ranDefaultNodeDemo" in facts and not local_selection
+          and facts.isdisjoint(table["intentPolicy"]["nonConsoleLaunchFacts"])):
         stream_facts = set(facts)
         if "onlyStderr" in roles and facts.isdisjoint(("stderrMergedIntoStdout", "stdoutAtOriginalStderr")):
             stream_facts.add("discardedStdout")
@@ -3147,6 +3188,10 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         if not account.disputed and ((account.accounted and account.result != "unknown")
                                      or key in language["missingActions"]):
             key = language["routes"][account.source][account.result if account.accounted else "unknown"]
+    if local_selection and confirmation:
+        source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
+        if table["confirmation"]["next"].get(key) != source:
+            return key, None
     base = key
     observation_source = None
     candidate_summary: Optional[Dict[str, Optional[str]]] = None
@@ -3163,7 +3208,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 origin.files = {original for path in origin.files for original in aliases.get(path, {path})}
             missing = _observation_action(report)
             summary_state: Dict[str, Any] = {}
-            conflict = _confirmation_conflict(table, source, result, (question, answer), key, facts, origin,
+            conflict = _confirmation_conflict(table, source, result, turns, key, facts, origin,
                                               eligible=not missing, summary_out=summary_state)
             attribution = table["confirmation"]["attribution"]
             if (conflict == "confirmation_partial" and source == "jsonl" and result == "matched"
@@ -3202,7 +3247,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     table, source, result, facts, summary_state, account, roles, sources, results
                 )
                 if submitted is None:
-                    if followup is not None:
+                    if local_selection:
                         return "review_summary", candidate_summary
                     return _finish_intent(table, turns, base, facts, "review_summary", source,
                                           candidate_summary, pending_prompt)
@@ -3213,7 +3258,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = missing if conflict == "review_summary" else conflict or missing or outcome
             if key == "confirmed_jsonl_matched" and not summary_state.get("filewide_match"):
                 key = "jsonl_partial_observed"
-    if followup is not None:
+    if local_selection:
         return key, candidate_summary
     return _finish_intent(table, turns, base, facts, key, observation_source, candidate_summary, pending_prompt)
 
@@ -3451,11 +3496,12 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
             facts.add("replyOnStdout")
         if facts.isdisjoint(("decisionOnStdout", "stderrMergedIntoStdout", "consoleStdout")):
             facts.add("decisionOnStderr")
-    if bound_prompt or local_selection:
-        facts.difference_update(("hosted", "requestedHosted", "confirmedHosted", "launchQuestion"))
-    key = _select(table, facts)
-    if archived_artifacts and facts.isdisjoint(("wantMeta", "wantReply", "requestedHosted")):
-        key = "ask_subject"
+    if local_selection:
+        key = _local_task_step(table, facts, question)
+    else:
+        key = _select(table, facts)
+        if archived_artifacts and facts.isdisjoint(("wantMeta", "wantReply", "requestedHosted")):
+            key = "ask_subject"
     if bound_prompt:
         key = bound_prompt
     if key == "ask_program" and answer:
@@ -3479,7 +3525,8 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
     # A typed clarification fills the missing field of this lookup. Interpret an
     # open-ended answer jointly only when the pending decision has no typed field.
     pending_lookup = _select(table, facts | {slot["fact"]}) if slot else None
-    if (answer and not slot and not bound_prompt and (action["kind"] == "ask" or key == "query_storage")
+    if (answer and not slot and (not bound_prompt or key == "query_storage")
+            and (action["kind"] == "ask" or key == "query_storage")
             and not _sensitive(table, answer)):
         incoming = _lookup_evidence(table, answer)
         combined = question + "\n" + answer
@@ -3488,7 +3535,7 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
         if incoming or storage:
             joined_origin = _GuideOrigin()
             joined_key, joined = _next_step(table, combined, shell=shell, inherited=inherited,
-                                            guide_origin=joined_origin)
+                                            guide_origin=joined_origin, local_selection=local_selection)
             if _complete_check(table, joined) and table["actions"][joined_key]["kind"] != "ask":
                 if guide_origin is not None:
                     guide_origin.files.update(joined_origin.files)
@@ -4029,7 +4076,7 @@ def _guide_session(args) -> int:
         except OSError:
             pass
     question, answer, confirmation, followup = _session(table, args, turns)
-    if followup is not None and (not question or not answer or args.static):
+    if followup is not None and (not question or args.static):
         raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
     if not args.static and interactive and not question and not confirmation:
         question, answer, confirmation, followup = read_turn(
@@ -4070,7 +4117,7 @@ def _guide_session(args) -> int:
 
     if not confirmation and not args.answer and table["actions"][key]["kind"] == "ask":
         show_action(key, text)
-        if answer is None:
+        if answer is None and followup is None:
             if not interactive:
                 return 0
             prompt = "> " if table["actions"][key].get("answerOptions") else "Answer (or unknown): "
@@ -4083,7 +4130,8 @@ def _guide_session(args) -> int:
                 question, answer, confirmation, followup = _session(table, args, turns)
         selected, instruction = route(table, question, answer, shell, inherited)
         can_answer = followup is not None or (interactive and not eof and not confirmation)
-        if _ordinary_followup(table, selected) and can_answer:
+        if (table["actions"][selected]["kind"] == "ask"
+                and _ordinary_followup(table, selected) and can_answer):
             show_action(selected, instruction)
             if followup is None:
                 question, answer, confirmation, followup = read_turn("Answer (or unknown): ")

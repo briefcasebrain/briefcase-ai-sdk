@@ -40900,9 +40900,9 @@
   {
     "name": "Composed original lookup review route 7",
     "question": "I created a decision locally. I submitted a hosted dashboard run. I want the local decision record.",
-    "expected": "local",
+    "expected": "ask_exporter",
     "includes": [
-      "Use the local SDK "
+      "Which exporter did the original process use?"
     ],
     "omits": [
       "mint-614",
@@ -60045,8 +60045,10 @@
   {
     "name": "Focused execution receipt default 1",
     "question": "I have an execution receipt, but I need the local SDK decision record.",
-    "expected": "ask_subject",
-    "includes": []
+    "expected": "ask_exporter",
+    "includes": [
+      "Which exporter did the original process use?"
+    ]
   },
   {
     "name": "Focused execution receipt default 2",
@@ -62308,6 +62310,291 @@
       "journal.jsonl",
       "cedar-123",
       "other.jsonl"
+    ]
+  },
+  {
+    "name": "R81 original local context standalone original file",
+    "question": "I want the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "journal.jsonl"
+  },
+  {
+    "name": "R81 original local context inline original file",
+    "question": "I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "journal.jsonl"
+  },
+  {
+    "name": "R81 original local context menu original file",
+    "question": "I need the hosted run or a local decision.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "journal.jsonl"
+  },
+  {
+    "name": "R81 original local context launch original file",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "1",
+    "followup": "journal.jsonl"
+  },
+  {
+    "name": "R81 original local context inline launch override",
+    "question": "I ran the published Node demo. The original launch used BRIEFCASE_EXPORTER=demo-decisions.jsonl node --import @briefcase-ai/auto/register demo.mjs. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R81 original local context inline wrong observation",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context menu launch override",
+    "question": "I ran the published Node demo. The original launch used BRIEFCASE_EXPORTER=demo-decisions.jsonl node --import @briefcase-ai/auto/register demo.mjs. I need the hosted run or a local decision.",
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2"
+  },
+  {
+    "name": "R81 original local context menu wrong observation",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I need the hosted run or a local decision.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context direct launch override",
+    "question": "I ran the published Node demo. The original launch used BRIEFCASE_EXPORTER=demo-decisions.jsonl node --import @briefcase-ai/auto/register demo.mjs. I want the local SDK decision record.",
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R81 original local context direct wrong observation",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I want the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context standalone read detail",
+    "question": "I queried the intended downstream store for the original decision ID.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "The query returned a full record with that same ID."
+  },
+  {
+    "name": "R81 original local context standalone supported observation",
+    "question": "I queried the intended downstream store for the original decision ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context inline read detail",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "The query returned a full record with that same ID."
+  },
+  {
+    "name": "R81 original local context inline supported observation",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context menu read detail",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID."
+  },
+  {
+    "name": "R81 original local context menu supported observation",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context additional report confirmation_other_run",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. Another worker queried a different store for a different run ID.",
+    "expected": "confirmation_other_run",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context additional report confirmation_unchecked",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. I did not inspect the returned record.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context additional report confirmation_unresolved_lookup",
+    "question": "I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. A later query used a different decision ID.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R81 original local context explicit console metadata",
+    "question": "I ran the published Node console demo. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "node_console",
+    "includes": [],
+    "omits": [
+      "demo-decisions.jsonl",
+      "journal.jsonl"
     ]
   }
 ]

@@ -1346,3 +1346,26 @@ def test_initial_explicit_artifact_selection_matches_each_displayed_option(pair)
     prompt, _ = route(TABLE, question)
     for number, option in enumerate(TABLE["actions"][prompt]["answerOptions"], start=1):
         assert route(TABLE, question + " I want " + option["label"] + ".") == route(TABLE, question, str(number))
+
+
+@pytest.mark.parametrize("channel", ["tty", "pipe", "flags", "explicit-followup"])
+def test_inline_selection_accepts_the_requested_lookup_input(channel, monkeypatch, capsys):
+    from io import StringIO
+
+    from briefcase.cli import _ux
+    from briefcase.cli.__main__ import main
+
+    q = "I need the hosted run or a local decision. I want the local SDK decision record."
+    args = ["record-help", q]
+    line = "journal.jsonl\n"
+    if channel in ("flags", "explicit-followup"):
+        args += ["--answer" if channel == "flags" else "--followup", "journal.jsonl"]
+        line = ""
+    stream = StringIO(line)
+    monkeypatch.setattr(stream, "isatty", lambda: channel == "tty")
+    monkeypatch.setattr(_ux, "is_interactive", lambda: channel == "tty")
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert TABLE["actions"]["jsonl"]["text"] in output
+    assert "journal.jsonl" not in output
