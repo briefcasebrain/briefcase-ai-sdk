@@ -6398,7 +6398,7 @@
   "streamAssignmentPrefix": "(?:[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s\"\\x27;&|`]+)\\s*)+$",
   "launchPrefixTokens": "(?:(?<![\\w-])cd\\s+(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s;&|`]+)\\s*&&|(?<![\\w-])env(?:\\s+(?:-i|--ignore-environment|-u\\s+[^\\s;&|`]+|--unset=[^\\s;&|`]+))*)\\s*$",
   "artifactChoices": {
-    "hosted": "(?:the\\s+)?hosted\\s+(?:run|submission)",
+    "hosted": "(?:(?:the|my|our)\\s+)?hosted\\s+(?:dashboard\\s+)?(?:run|submission)(?:\\s+(?:ID|identifier))?",
     "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|(?:the\\s+)?SDK(?:['’]s)?\\s+decision",
     "reply": "(?:the\\s+)?(?:(?:app|application|customer)(?:['’]s)?\\s+)?(?:printed\\s+)?reply"
   },
@@ -6451,7 +6451,10 @@
     },
     "explicitReceipt": "\\b(?:(?:execution|workflow|handoff|artifact) receipts?|get_execution_receipt)\\b",
     "otherSubject": "\\b(?:(?:want|need|show me|looking for|asking about|interested in)\\s+(?:the\\s+)?(?:(?:Node\\s+)?local (?:SDK )?(?:decision|record)|(?:Node\\s+)?app(?:lication)?(?:['’]s)? reply|hosted (?:dashboard )?run(?: ID)?|checkout receipt|purchase receipt)|(?:what|which output)\\s+(?:was printed|went|goes)\\s+to\\s+(?:stdout|stderr))\\b",
-    "disownedReceipt": "\\b(?:not|never)\\s+(?:asking about|looking for|interested in|using)\\s+(?:(?:an?|the|our|my)\\s+)?(?:execution|workflow|handoff|artifact) receipt\\b"
+    "disownedReceipt": "\\b(?:not|never)\\s+(?:asking about|looking for|interested in|using)\\s+(?:(?:an?|the|our|my)\\s+)?(?:execution|workflow|handoff|artifact) receipt\\b",
+    "requestLead": "^(?:(?:and|so|then|now|please|actually|instead|specifically)[, ]+)*(?:(?:who|what|which|where|when|why|how|whose|did|does|do|is|are|was|were|will|would|should|can|could|may|has|have)\\b|(?:I|we)\\s+(?:want|need|wish|would like|am asking|are asking)\\b|(?:I|we)['’]d\\s+like\\b|(?:find|show|open|inspect|check|tell|explain|identify|trace|verify|compare|recover|look up|determine|confirm|locate)\\b)",
+    "requestObjectLead": "^(?:please[, ]+)?(?:(?:(?:can|could|would|will)\\s+you|(?:how|where)\\s+(?:do|can|could|would)\\s+(?:I|we))\\s+(?:please\\s+)?)?(?:open|show(?:\\s+(?:me|us))?|display|find|retrieve|locate|select|choose|pull up|take\\s+(?:me|us)\\s+to|give\\s+(?:me|us))\\s+",
+    "requestObjectTail": "(?=\\s*(?:$|,|\\b(?:for\\s+(?:me|us)|please|from|in|on|that|mentioned|noted|referenced|associated|linked|shown|listed|recorded|identified)\\b))"
   },
   "resolvedArtifactTail": "(?:\\s+as\\s+(?:the customer|the user|they|we|I)\\s+(?:saw|received|read|heard)\\s+it)?(?:\\s+is\\s+(?:(?:the\\s+)?one|what)\\s+(?:I|we)\\s+(?:want|need|prefer|mean|chose))?(?:,?\\s+please)?"
 }

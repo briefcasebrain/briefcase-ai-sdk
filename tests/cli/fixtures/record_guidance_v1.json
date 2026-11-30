@@ -60792,5 +60792,77 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     }
+  },
+  {
+    "name": "Requested subject versus receipt context: ID",
+    "question": "My execution receipt mentions a producer. Please open the hosted run ID.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested subject versus receipt context: Dashboard",
+    "question": "My execution receipt mentions a producer. Please open the hosted dashboard run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested subject versus receipt context: Before background",
+    "question": "I want the hosted run. My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested subject versus receipt context: Explicit producer",
+    "question": "Please open the hosted run. Which attempt produced this artifact on my execution receipt?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Requested subject versus receipt context: Latest explicit hosted",
+    "question": "Who produced this artifact on my execution receipt? Open the hosted dashboard run ID.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested subject versus receipt context: Earlier explicit producer",
+    "question": "Who produced the artifact linked to my execution receipt? The engine persisted a receipt too.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Requested artifact object before receipt modifier 0",
+    "question": "How do I open the hosted run associated with the producer in my execution receipt?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested artifact object before receipt modifier 1",
+    "question": "Where can I find the hosted run ID listed on my execution receipt?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested artifact object before receipt modifier 2",
+    "question": "Can you show the hosted dashboard run from my execution receipt?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested artifact object before receipt modifier 3",
+    "question": "Please open my hosted run. My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Requested artifact object before receipt modifier 4",
+    "question": "My execution receipt mentions a producer. Could you open the hosted run ID for me?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Codex hosted location question following producer context",
+    "question": "My execution receipt mentions a producer. Where can I find the hosted run?",
+    "expected": "hosted",
+    "includes": []
   }
 ]

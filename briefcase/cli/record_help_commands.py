@@ -2840,13 +2840,25 @@ def _receipt_investigation(table, question, answer):
     clauses = [part.strip() for part in re.split(table["split"], text, flags=re.I) if part.strip()]
     if re.search(spec["disownedReceipt"], text, re.I):
         return None
-    # An explicit follow-up question takes priority over circumstances mentioned earlier.
+    # Rank explicit questions and choices ahead of descriptive receipt context in either order.
+    contextual = None
     for scope in reversed(clauses):
+        requested = re.match(spec["requestObjectLead"], scope, re.I)
+        if requested and any(
+            re.match("(?:" + pattern + ")" + spec["requestObjectTail"], scope[requested.end():], re.I)
+            for pattern in table["artifactChoices"].values()
+        ):
+            return None
         if _explicit_artifact_choice(table, scope) or re.search(spec["otherSubject"], scope, re.I):
             return None
         for action, rule in spec["goals"].items():
             if _matches(rule, scope):
-                return action
+                if re.search(spec["requestLead"], scope, re.I):
+                    return action
+                contextual = contextual or action
+                break
+    if contextual:
+        return contextual
     for action, rule in spec["goals"].items():
         if _matches(rule, text):
             return action
