@@ -1966,12 +1966,13 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             inquiry = (re.search(spec["questionLead"], source_scope, re.I)
                        and all(re.fullmatch(spec["neutralQuestionWords"], word, re.I)
                                for word in re.findall(r"[\w-]+", source_scope)))
-            if not inspected_sources and not checked and not active and source_scope.strip():
+            known_ids = original_ids | set(roles["lookupIdentifier"])
+            unbound_read = unbound_source and not _accounted_read(table, source_scope, known_ids)
+            if not inspected_sources and not active and source_scope.strip() and (not checked or unbound_read):
                 if not (inquiry or roles["declaredIdentifier"] or _context_statement(table, clause)
                         or _permitted_continuation(spec, clause)):
                     unbound_details.append((named, clause))
             if checked and named and not bound_before:
-                known_ids = original_ids | set(roles["lookupIdentifier"])
                 if not _accounted_read(table, source_scope, known_ids):
                     unbound_details.append((named, source_scope))
                 linked = re.split(spec["coordinateDetail"], source_scope, flags=re.I)[1:]

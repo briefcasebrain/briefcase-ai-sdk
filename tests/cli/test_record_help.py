@@ -1149,3 +1149,38 @@ def test_r57_legacy_evidence_reply_top_level_and_nested_rejected():
         guidance.lookup_summary(TABLE, q, confirmation=c, evidence_reply="yes")
     with pytest.raises(TypeError):
         guidance.lookup_summary(TABLE, q, confirmation={**c, "evidence_reply": "yes"})
+
+
+@pytest.mark.parametrize("question,confirmation,expected", [
+    # REV2-B1 & R2-rev2 #2: ALTARTIFACT contractions + standalone uncertain
+    ("I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
+     None,
+     "ask_subject"),
+    ("I ran the published Node demo. I need either the local decision or the hosted run, we're unsure which.",
+     None,
+     "ask_subject"),
+    ("I ran the published Node demo. I need the app reply or the hosted run, uncertain which.",
+     None,
+     "ask_subject"),
+    # R2-rev2 #1: Preceding time-window / recency / singular page without only/just
+    ("I checked this morning's rows. "
+     "I queried the intended downstream store for the original decision ID. "
+     "The query returned zero matching records.",
+     {"source": "storage", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I read recent records in rows.jsonl. "
+     "I searched rows.jsonl for the original decision ID. "
+     "The search returned zero matching rows.",
+     {"source": "jsonl", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+    ("I checked the first page, rather than the whole file. "
+     "I searched rows.jsonl for the original decision ID. "
+     "The search returned zero matching rows.",
+     {"source": "jsonl", "result": "no-match", "reader": "me",
+      "sourceMatch": "original", "targetMatch": "original", "coverage": "complete"},
+     "confirmation_partial"),
+])
+def test_r57_rev2_dual_review_blockers(question, confirmation, expected):
+    assert route(TABLE, question, confirmation=confirmation)[0] == expected

@@ -58864,5 +58864,97 @@
     "includes": [
       "Are you looking for"
     ]
+  },
+  {
+    "name": "R57 rev2 ALTARTIFACT contracted I'm unsure",
+    "question": "I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
+    "expected": "ask_subject",
+    "includes": [
+      "Are you looking for"
+    ]
+  },
+  {
+    "name": "R57 rev2 ALTARTIFACT standalone uncertain",
+    "question": "I ran the published Node demo. I need the app reply or the hosted run, uncertain which.",
+    "expected": "ask_subject",
+    "includes": [
+      "Are you looking for"
+    ]
+  },
+  {
+    "name": "R57 rev2 this morning's rows",
+    "question": "I checked this morning's rows. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 rev2 recent records",
+    "question": "I read recent records in rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned zero matching rows.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "R57 rev2 first page rather than whole file",
+    "question": "I checked the first page, rather than the whole file. I searched rows.jsonl for the original decision ID. The search returned zero matching rows.",
+    "expected": "confirmation_partial",
+    "includes": [
+      "A complete search is still unverified"
+    ],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Leading scoped check with a known target 0",
+    "question": "I checked the third page for the original ID. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Leading scoped check with a known target 1",
+    "question": "I checked records from Friday for the original ID. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
   }
 ]
