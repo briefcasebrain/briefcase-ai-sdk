@@ -2742,12 +2742,15 @@ def _receipt_investigation(table, question, answer):
     if not _matches(spec["context"], text):
         return None
     clauses = [part.strip() for part in re.split(table["split"], text, flags=re.I) if part.strip()]
+    if ((clauses and re.search(spec["otherSubject"], clauses[-1], re.I))
+            or re.search(spec["disownedReceipt"], text, re.I)):
+        return None
     # An explicit follow-up question takes priority over circumstances mentioned earlier.
     for scope in [*reversed(clauses), text]:
         for action, rule in spec["goals"].items():
             if _matches(rule, scope):
                 return action
-    return None
+    return "receipt_verification" if re.search(spec["explicitReceipt"], text, re.I) else None
 
 
 def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] = None,

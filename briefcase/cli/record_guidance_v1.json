@@ -6218,7 +6218,10 @@
       "receipt_delivery": {
         "any": [
           "\\b(?:redeliver(?:y|ed)?|resend|re-send|duplicate delivery|idempotenc\\w*|transport retry|acknowledgement lost)\\b",
-          "\\b(?:reply|response|acknowledg(?:e)?ment)\\b.{0,45}\\b(?:lost|dropped|never arrived)\\b|\\b(?:lost|dropped)\\b.{0,35}\\b(?:reply|response|acknowledg(?:e)?ment)\\b"
+          "\\b(?:reply|response|acknowledg(?:e)?ment)\\b.{0,45}\\b(?:lost|dropped|never arrived)\\b|\\b(?:lost|dropped)\\b.{0,35}\\b(?:reply|response|acknowledg(?:e)?ment)\\b",
+          "\\b(?:connection|request|network|socket|transport)\\b.{0,60}\\b(?:closed|broke|dropped|reset|interrupted|disconnected|timed out)\\b|\\b(?:disconnected|disconnect|lost (?:the |my |our )?connection)\\b",
+          "\\b(?:before|without|never)\\s+(?:(?:I|we)\\s+)?(?:got|getting|received|receiving|saw|seeing)\\s+(?:(?:an?|any|the|its)\\s+)?(?:answer|acknowledg(?:e)?ment|reply|response|confirmation)\\b",
+          "\\b(?:without|avoid|avoiding|prevent)\\s+(?:re[- ]?(?:running|executing|starting)|(?:(?:running|executing|starting)\\s+.{0,30}\\bagain))\\b|\\b(?:did (?:it|the submission) go through|already (?:accepted|committed) (?:it|the (?:event|receipt)))\\b"
         ]
       },
       "receipt_availability": {
@@ -6228,7 +6231,10 @@
       },
       "receipt_producer": {
         "any": [
-          "\\b(?:producer(?:_report)?|producing attempt|who (?:created|wrote|produced|authored|generated)|which (?:execution|attempt|retry|run)\\b.{0,60}\\b(?:authored|created|wrote|produced|authored|generated|emitted)|(?:same|equal|identical|matching) (?:exact )?(?:bytes|hash(?:es)?|digest)|issue[- ]tracker|tracker (?:links|references))\\b"
+          "\\b(?:producer(?:_report)?|producing attempt|who (?:created|wrote|produced|authored|generated)|which (?:execution|attempt|retry|run)\\b.{0,60}\\b(?:authored|created|wrote|produced|authored|generated|emitted)|(?:same|equal|identical|matching) (?:exact )?(?:bytes|hash(?:es)?|digest)|issue[- ]tracker|tracker (?:links|references))\\b",
+          "\\b(?:attribut(?:e|ed|ing|ion)|authorship|provenance|responsible|originating (?:run|attempt|execution))\\b",
+          "\\b(?:same|identical|equal|indistinguishable)\\s+(?:artifact|file|output|content)s?\\b|\\bbyte[- ]for[- ]byte\\b",
+          "\\b(?:tie|link|trace|assign|connect)\\b.{0,55}\\b(?:attempt|execution|retry|producer)\\b|\\b(?:which|what)\\b.{0,15}\\b(?:attempt|execution|retry)\\b.{0,35}\\b(?:belongs?|responsible|source|origin)\\b"
         ]
       },
       "receipt_verification": {
@@ -6237,7 +6243,10 @@
           "\\b(?:which|what|where)\\s+(?:execution\\s+)?receipt\\b|\\b(?:open|find|inspect|check|look up)\\s+(?:(?:the|my|our|an|original)\\s+)*(?:execution|artifact|workflow)\\s+receipt\\b"
         ]
       }
-    }
+    },
+    "explicitReceipt": "\\b(?:(?:execution|workflow|handoff|artifact) receipts?|get_execution_receipt)\\b",
+    "otherSubject": "\\b(?:(?:want|need|show me|looking for|asking about|interested in)\\s+(?:the\\s+)?(?:local (?:SDK )?(?:decision|record)|app(?:lication)? reply|hosted (?:dashboard )?run(?: ID)?|checkout receipt|purchase receipt)|(?:what|which output)\\s+(?:was printed|went|goes)\\s+to\\s+(?:stdout|stderr))\\b",
+    "disownedReceipt": "\\b(?:not|never)\\s+(?:asking about|looking for|interested in|using)\\s+(?:(?:an?|the|our|my)\\s+)?(?:execution|workflow|handoff|artifact) receipt\\b"
   },
   "resolvedArtifactTail": "(?:,?\\s+please)?"
 }

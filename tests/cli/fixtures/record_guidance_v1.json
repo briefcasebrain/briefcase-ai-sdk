@@ -59943,5 +59943,107 @@
       "targetMatch": "original",
       "coverage": "complete"
     }
+  },
+  {
+    "name": "Receipt provenance and transport investigations 0",
+    "question": "Two retries are listed on my execution receipt and both produced byte-for-byte identical output. What would let me attribute this artifact to one of them?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 1",
+    "question": "The agent put a digest on the execution receipt. What should I inspect to tell whether anyone actually read that edition of the file?",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 2",
+    "question": "Our audit report was edited after the reviewer signed it. How do I use the execution receipt to see which edition was approved?",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 3",
+    "question": "I submitted the execution receipt, but the connection closed before I got an answer. How can I tell whether the engine kept it without running the job again?",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 4",
+    "question": "Our execution receipt says someone verified the file yesterday. Today's read timed out. What does the receipt establish about its availability now?",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 5",
+    "question": "The execution receipt shows the same file on each run. Which retry is responsible?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 6",
+    "question": "I have a workflow receipt. How do I trace the artifact back to a producing attempt?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 7",
+    "question": "I posted an artifact receipt and the socket reset. Did it go through?",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 8",
+    "question": "I have a workflow receipt. Can I avoid re-executing the job just to determine whether the engine saved the event?",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 9",
+    "question": "My execution receipt exists. Nobody lost an answer. Has anyone independently checked the stored bytes?",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 10",
+    "question": "My execution receipt shows a lost response. Which edition was approved?",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 11",
+    "question": "After the writer lost its connection, I kept my original launch receipt. Where are my SDK records?",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Receipt provenance and transport investigations 12",
+    "question": "Two services produced the same output. What was printed to stdout by the original Node demo?",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Focused execution receipt default 0",
+    "question": "I have an execution receipt. What can I check with it?",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Focused execution receipt default 1",
+    "question": "I have an execution receipt, but I need the local SDK decision record.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Focused execution receipt default 2",
+    "question": "I am not asking about my workflow receipt. Where did stdout go?",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Focused execution receipt default 3",
+    "question": "I saved my execution receipt. What was printed to stdout?",
+    "expected": "ask_subject",
+    "includes": []
   }
 ]
