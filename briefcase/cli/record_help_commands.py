@@ -117,8 +117,10 @@ def _source_text(table, text, path_aliases=None):
             continue
         launch_literal = (re.search(table["launchLiteralContext"], text[:quoted.start()], re.I)
                           and re.fullmatch(table["launchLiteralValue"], quoted.group(index), re.I))
+        clause_prefix = re.split(table["split"], text[:quoted.start()], flags=re.I)[-1].lstrip()
         if not launch_literal and not (
-            re.search(table["sourceLiteralContext"], text[:quoted.start()], re.I)
+            (re.search(table["sourceLiteralContext"], text[:quoted.start()], re.I)
+             or re.fullmatch(table["fileDeclarationLead"], clause_prefix, re.I))
             and re.fullmatch(table["sourceLiteralValue"], quoted.group(index), re.I)
         ):
             spans.add(quoted.span(index))
@@ -138,6 +140,7 @@ def _source_text(table, text, path_aliases=None):
         continued = (len(clauses) > 1 and re.search(table["filePathContinuation"], clause, re.I)
                      and re.fullmatch(table["filePathAntecedent"], clauses[-2], re.I))
         if not ((start, end) in wrapper_paths or continued or _file_read_operand(table, clause)
+                or re.fullmatch(table["fileDeclarationLead"], clause.lstrip(), re.I)
                 or re.search(table["fileRoleBefore"], clause, re.I)
                 or re.search(table["fileRoleAfter"], text[end:], re.I)):
             spans.add((start, end))
@@ -219,7 +222,7 @@ def _lookup_evidence(table, evidence):
     clauses = [c for c in re.split(table["split"], evidence, flags=re.I) if c.strip()]
     want_first = any(re.search(spec["question"], c, re.I) and re.search(spec["wantFirst"], c, re.I) for c in clauses)
     projected = [_source_text(table, c) for c in clauses]
-    if _receiver_readback(spec, projected):
+    if _receiver_readback(spec, [c for c in projected if not _id_possession(table, c)]):
         attribution = table["confirmation"]["attribution"]
         outside = any(re.search(attribution["outsideInstance"], clause, re.I)
                       and re.search(attribution["sources"]["receiver"], clause, re.I) for clause in projected)
@@ -274,7 +277,8 @@ def _storage_lookup(table, evidence):
     attribution = table["confirmation"]["attribution"]
     evidence_spec = table["lookupEvidence"]
     reports, quoted = _report_clauses(table, [evidence])
-    statements = [_report_roles(attribution, clause, quoted) for clause in reports[0] if clause.strip()]
+    statements = [_report_roles(attribution, clause, quoted) for clause in reports[0]
+                  if clause.strip() and not _id_possession(table, clause)]
     originals = {value for roles, _ in statements for value in roles["declaredIdentifier"]}
     events = [(roles, scoped) for roles, scoped in statements
               if not re.search(evidence_spec["question"], scoped, re.I)
@@ -406,6 +410,9 @@ def _collect_facts(table: Dict[str, Any], evidence: str) -> Set[str]:
     scopes = {"clause": clauses, "text": [evidence], "request": requested, "destination": destinations,
               "affirmative": _positive_destinations(table, destinations)}
     facts = set()
+    if any(re.fullmatch(table["fileDeclarationLead"] + table["fileMentions"], clause.strip(), re.I)
+           for clause in destinations):
+        facts.update(("originalFileDestination", "fileExporter"))
     for name, criterion in table["facts"].items():
         units = scopes[criterion["scope"]]
         if name == "sharedInput":
@@ -1366,10 +1373,24 @@ def _phrase_observation(table, turns):
     return facts, ids, files, outcomes, unknown
 
 
+def _id_possession(table, clause):
+    return re.fullmatch(table["confirmation"]["attribution"]["backgroundRoles"]["originalIDPossession"],
+                        clause.strip(), re.I)
+
+
 def _lookup_background(table, clause):
     background = table["confirmation"]["attribution"]["backgroundRoles"]
-    return any(re.fullmatch(background[name], clause.strip(), re.I)
-               for name in ("originalIDPossession", "inheritedLaunch", "locationQuestion"))
+    clause = clause.strip()
+    if (_id_possession(table, clause) or any(re.fullmatch(background[name], clause, re.I)
+                                             for name in ("inheritedLaunch", "locationQuestion"))
+            or re.fullmatch(table["fileDeclarationLead"] + table["fileMentions"], clause, re.I)):
+        return True
+    # A whole original launch is context. Mixed clauses can still qualify the
+    # read, so require both the recognized launch prefix and complete command.
+    launch = (re.search(table["inlineNode"]["wrapperCommand"], clause)
+              or re.search(table["inlineNode"]["command"], clause))
+    return bool(launch and re.fullmatch(table["commandContext"], _command_prefix(table, clause[:launch.start()]), re.I)
+                and re.fullmatch(table["commandBackgroundTail"], clause[launch.end():], re.I))
 
 
 def _lookup_account(table, turns):
@@ -2506,7 +2527,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                             unaccounted=False, clarification_veto=False)
     inspected_with_id = (selected_key in firsthand_reads and check.original_target and check.correct_instance
                          and check.outcome is not None and any(
-                             re.fullmatch(spec["backgroundRoles"]["originalIDPossession"], clause.strip(), re.I)
+                             _id_possession(table, clause)
                              for clauses in reports for clause in clauses))
     # Possession alone proves no result. Once the original ID was used in a
     # completed firsthand read, an earlier request for it is already fulfilled.
@@ -3289,6 +3310,9 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 separate_read = (check is not None and summary_state.get("firsthand_read")
                                  and check.original_target and check.correct_instance is not False
                                  and check.outcome == result and not check.foreign_reader_only)
+                if account and account.accounted and account.source == source and not account.disputed:
+                    recorded = {"match": "matched", "miss": "no-match"}.get(account.result)
+                    separate_read = separate_read or recorded == result
                 if not separate_read and not missing and conflict in (None, "review_summary"):
                     if different_read:
                         return "confirmation_other_source", None

@@ -111,8 +111,22 @@ def test_confirmation_flags_and_pipe_report_only_selected_source(source, result,
     # A generic artifact may trigger an initial question; the explicit conclusion is identical.
     assert by_pipe.endswith(by_flag)
     assert "alpha.jsonl" not in by_flag and "beta.jsonl" not in by_flag
-    expected_report = result != "unverified" and source == "receiver"
-    assert ("You reported" in by_flag) == expected_report
+    # The only firsthand inspection was of the files. A receiver returning a
+    # row identifies neither the reader who checked it nor its original ID.
+    assert "You reported" not in by_flag
+    if source == "receiver" and result != "unverified":
+        assert "You checked a different source" in by_flag
+
+
+def test_receiver_report_from_flags_after_independent_read(capsys):
+    from briefcase.cli.__main__ import main
+
+    question = ("My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. "
+                "I personally checked the receiving service’s log. "
+                "The decision entry it accepted had the same decision ID as my original run.")
+    assert main(["record-help", question, "--source", "receiver", "--result", "matched", "--reader", "me",
+                 "--source-match", "original", "--target-match", "original"]) == 0
+    assert "You reported a matching entry at the receiver" in capsys.readouterr().out
 
 
 def test_outcome_requires_explicit_complete_pair(monkeypatch, capsys):

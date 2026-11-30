@@ -63828,5 +63828,516 @@
     "omits": [
       "journal.jsonl"
     ]
+  },
+  {
+    "name": "R84 source and locator receiver position 0 offers report",
+    "question": "I have the original decision ID. I queried the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator receiver position 0 completed",
+    "question": "I have the original decision ID. I queried the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator receiver position 1 offers report",
+    "question": "I queried the intended receiver for the original decision ID. I have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator receiver position 1 completed",
+    "question": "I queried the intended receiver for the original decision ID. I have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator receiver position 2 offers report",
+    "question": "I queried the intended receiver for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator receiver position 2 completed",
+    "question": "I queried the intended receiver for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator receiver different source",
+    "question": "I queried the intended receiver for the original decision ID. I queried a different store for a different run ID. The query returned a full record with that same ID.",
+    "expected": "confirmation_other_source",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator receiver denied possession",
+    "question": "I queried the intended receiver for the original decision ID. I do not have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "ask_id",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator storage position 0 offers report",
+    "question": "I have the original decision ID. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator storage position 0 completed",
+    "question": "I have the original decision ID. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator storage position 1 offers report",
+    "question": "I queried the intended downstream store for the original decision ID. I have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator storage position 1 completed",
+    "question": "I queried the intended downstream store for the original decision ID. I have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator storage position 2 offers report",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "expected": "stored",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator storage position 2 completed",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator storage different source",
+    "question": "I queried the intended downstream store for the original decision ID. I queried a different receiver for a different run ID. The query returned a full record with that same ID.",
+    "expected": "confirmation_other_source",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator storage denied possession",
+    "question": "I queried the intended downstream store for the original decision ID. I do not have the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator declared destination",
+    "question": "The original exporter was journal.jsonl.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 source and locator declared destination naked selector",
+    "question": "The original exporter was journal.jsonl.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator declared destination separate complete read",
+    "question": "The original exporter was journal.jsonl. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 source and locator declared destination incomplete read",
+    "question": "The original exporter was journal.jsonl. I queried the intended downstream store for the original decision ID.",
+    "expected": "query_storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R84 attested lookup storage locator 0",
+    "question": "I have the original decision ID from the launch. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup storage locator 1",
+    "question": "I queried the intended downstream store for the original decision ID. I have the original decision ID from the launch. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup storage locator 2",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I have the original decision ID from the launch.",
+    "expected": "confirmed_storage_matched",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup storage no outcome 0",
+    "question": "The original exporter was journal.jsonl. I queried the intended downstream store for the original decision ID.",
+    "expected": "query_storage",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup storage no outcome 1",
+    "question": "I queried the intended downstream store for the original decision ID. The original exporter was journal.jsonl.",
+    "expected": "query_storage",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup receiver locator 0",
+    "question": "I have the original decision ID from the launch. I queried the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup receiver locator 1",
+    "question": "I queried the intended receiver for the original decision ID. I have the original decision ID from the launch. The query returned a full record with that same ID.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup receiver locator 2",
+    "question": "I queried the intended receiver for the original decision ID. The query returned a full record with that same ID. I have the original decision ID from the launch.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup receiver no outcome 0",
+    "question": "The original exporter was journal.jsonl. I queried the intended receiver for the original decision ID.",
+    "expected": "jsonl",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup receiver no outcome 1",
+    "question": "I queried the intended receiver for the original decision ID. The original exporter was journal.jsonl.",
+    "expected": "jsonl",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup launch before",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup launch after",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. My original launch was briefcase-ai exec --to journal.jsonl -- python app.py.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup declaration before",
+    "question": "The original exporter was journal.jsonl. I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup qualified ID",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have the original decision ID from the launch.",
+    "expected": "confirmed_receiver_matched",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R84 attested lookup mixed command disagreement",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py, but I did not check the receiver. I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run.",
+    "expected": "confirmation_unchecked",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
   }
 ]
