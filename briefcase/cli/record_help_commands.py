@@ -40,6 +40,8 @@ def register(sub) -> None:
     parser.add_argument("question", nargs="?", help="Question and known facts about the original run.")
     parser.add_argument("--answer", action="append",
                         help="For menu questions, enter the displayed number or exact label. Otherwise, use free text.")
+    parser.add_argument("--followup", "--exporter-answer", dest="exporter_answer", action="append", metavar="ANSWER",
+                        help="Answer the single follow-up question about your original process.")
     parser.add_argument("--evidence-reply", action="append", help=argparse.SUPPRESS)
     parser.add_argument("--verify-jsonl", metavar="FILE", action="append",
                         help="Check a local JSONL file for the original decision ID. Enter the ID at the hidden prompt "
@@ -2874,6 +2876,10 @@ def _selected_option(options, answer):
     return None
 
 
+def _ordinary_followup(table, key):
+    return key in table["replies"] and not table["actions"][key].get("answerOptions")
+
+
 def _intent_candidates(table, turns, pending_prompt=None):
     """Extract scopes and subjects. This stage cannot select guidance or assert a lookup result."""
     candidates = [_Intent("ordinaryDefault", -1, -1, "ordinary")]
@@ -2978,7 +2984,8 @@ def _finish_intent(table, turns, base, facts, observed, source, summary, pending
 def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
                     shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
                     confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
-                    privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
+                    privacy_notes: Tuple[str, ...] = (), followup: Optional[str] = None
+                    ) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
     preface = re.match(table["intentPolicy"]["freshRequestPreface"], question, re.I)
@@ -2986,18 +2993,31 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         # A fresh command has no prior selection to switch. Route its explicit request normally.
         question = question[preface.end():]
     pending_prompt = None
-    if answer is not None or confirmation:
+    bound_prompt = None
+    if answer is not None or confirmation or followup is not None:
         first, _ = _evaluate_route(table, question, None, shell, inherited, None, privacy_notes)
-        if table["actions"][first].get("answerOptions"):
+        options = table["actions"][first].get("answerOptions", [])
+        choice = _selected_option(options, answer or "")
+        if followup is not None:
+            if not options:
+                raise _SessionError("Supply one clarification answer, once.")
+            if not choice or choice["subject"] != "decision":
+                raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
+            if (_selected_option(options, followup)
+                    or followup.strip().lower() in ("3", table["intentPolicy"]["unsureLabel"].lower())):
+                raise _SessionError("Answer the question about your original process. "
+                                    "Menu options and their numbers are invalid.")
+            selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
+            if not _ordinary_followup(table, selected):
+                raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
+            bound_prompt = selected
+            answer = followup
+        elif options:
             pending_prompt = first
-            choice = _selected_option(table["actions"][first]["answerOptions"], answer or "")
             if choice is None:
-                # Unknown, an invalid entry and the explicitly unsure choice all leave this prompt open.
                 return first, None
             answer = choice["label"]
             if confirmation:
-                # A menu selection is a request or launch attestation. Only an observation at
-                # the source requested by its next step can change that guidance into a result.
                 selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
                 source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
                 if table["confirmation"]["next"].get(selected) != source:
@@ -3010,7 +3030,16 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         # compound requests. Evidence reconciliation still receives the original report.
         route_question = _receipt_routing_text(receipt_spec, question)
         route_answer = _receipt_routing_text(receipt_spec, answer)
-    key, facts = _next_step(table, route_question, route_answer, shell, inherited, privacy_notes, origin)
+    key, facts = _next_step(table, route_question, route_answer, shell, inherited, privacy_notes, origin,
+                            bound_prompt=bound_prompt)
+    if followup is not None:
+        if table["actions"][key]["kind"] == "ask":
+            return table["fallback"], None
+        if not confirmation:
+            return key, None
+        source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
+        if table["confirmation"]["next"].get(key) != source:
+            return key, None
     turns = (question, answer)
     account = _lookup_account(table, turns)
     roles, target_ids, paths, results, unknown = _phrase_observation(table, turns)
@@ -3173,6 +3202,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     table, source, result, facts, summary_state, account, roles, sources, results
                 )
                 if submitted is None:
+                    if followup is not None:
+                        return "review_summary", candidate_summary
                     return _finish_intent(table, turns, base, facts, "review_summary", source,
                                           candidate_summary, pending_prompt)
                 if not isinstance(submitted, dict):
@@ -3182,19 +3213,23 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = missing if conflict == "review_summary" else conflict or missing or outcome
             if key == "confirmed_jsonl_matched" and not summary_state.get("filewide_match"):
                 key = "jsonl_partial_observed"
+    if followup is not None:
+        return key, candidate_summary
     return _finish_intent(table, turns, base, facts, key, observation_source, candidate_summary, pending_prompt)
 
 
 def lookup_summary(table: Dict[str, Any], question: str, answer: Optional[str] = None,
                    shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
                    confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
-                   privacy_notes: Tuple[str, ...] = ()) -> Optional[Dict[str, Optional[str]]]:
+                   privacy_notes: Tuple[str, ...] = (), *, followup: Optional[str] = None
+                   ) -> Optional[Dict[str, Optional[str]]]:
     """Return editable summary candidate fields when a lookup needs review, else None."""
     if not confirmation:
         return None
     base_confirmation = ({k: v for k, v in confirmation.items() if k != "summary"}
                          if isinstance(confirmation, dict) else confirmation)
-    action, candidate = _evaluate_route(table, question, answer, shell, inherited, base_confirmation, privacy_notes)
+    action, candidate = _evaluate_route(table, question, answer, shell, inherited, base_confirmation,
+                                        privacy_notes, followup)
     return candidate if action == "review_summary" else None
 
 
@@ -3208,12 +3243,13 @@ def _action_text(action):
 def route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
           shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
           confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
-          privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, str]:
-    key, _ = _evaluate_route(table, question, answer, shell, inherited, confirmation, privacy_notes)
+          privacy_notes: Tuple[str, ...] = (), *, followup: Optional[str] = None) -> Tuple[str, str]:
+    key, _ = _evaluate_route(table, question, answer, shell, inherited, confirmation, privacy_notes, followup)
     return key, _action_text(table["actions"][key])
 
 
-def _next_step(table, question, answer=None, shell=None, inherited=None, privacy_notes=(), guide_origin=None):
+def _next_step(table, question, answer=None, shell=None, inherited=None, privacy_notes=(), guide_origin=None,
+               bound_prompt=None, local_selection=False):
     def preprocess(value: str, private: Optional[bool] = None) -> str:
         sensitive = table["sensitiveInput"]
         if private is None:
@@ -3415,9 +3451,13 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
             facts.add("replyOnStdout")
         if facts.isdisjoint(("decisionOnStdout", "stderrMergedIntoStdout", "consoleStdout")):
             facts.add("decisionOnStderr")
+    if bound_prompt or local_selection:
+        facts.difference_update(("hosted", "requestedHosted", "confirmedHosted", "launchQuestion"))
     key = _select(table, facts)
     if archived_artifacts and facts.isdisjoint(("wantMeta", "wantReply", "requestedHosted")):
         key = "ask_subject"
+    if bound_prompt:
+        key = bound_prompt
     if key == "ask_program" and answer:
         launcher_answer = _original_commands(table, _source_text(table, answer))
         identified, _, _, _, unresolved = _phrase_observation(table, (launcher_answer,))
@@ -3439,7 +3479,8 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
     # A typed clarification fills the missing field of this lookup. Interpret an
     # open-ended answer jointly only when the pending decision has no typed field.
     pending_lookup = _select(table, facts | {slot["fact"]}) if slot else None
-    if answer and not slot and (action["kind"] == "ask" or key == "query_storage") and not _sensitive(table, answer):
+    if (answer and not slot and not bound_prompt and (action["kind"] == "ask" or key == "query_storage")
+            and not _sensitive(table, answer)):
         incoming = _lookup_evidence(table, answer)
         combined = question + "\n" + answer
         storage = (re.search(table["readbackPair"]["source"], combined, re.I)
@@ -3513,7 +3554,8 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
             # Reuse the first-turn routing path with the accepted original launch as the clarification.
             # The combined session has no pending answer, so this cannot trigger another clarification.
             choice, combined_facts = _next_step(table, question + "\n" + launch_reply, shell=shell, inherited=inherited,
-                                                privacy_notes=(*privacy_notes, answer), guide_origin=guide_origin)
+                                                privacy_notes=(*privacy_notes, answer), guide_origin=guide_origin,
+                                                local_selection=bool(bound_prompt))
             if table["actions"][choice]["kind"] == "ask":
                 choice = table["fallback"]
             return choice, combined_facts
@@ -3757,6 +3799,10 @@ def _session(table, args, turns):
     if args.answer and len(args.answer) != 1:
         raise _SessionError("Supply one clarification answer, once.")
     answer = args.answer[0] if args.answer else None
+    supplied_exporter = getattr(args, "exporter_answer", None) or []
+    if len(supplied_exporter) > 1:
+        raise _SessionError("Supply one exporter answer, once.")
+    followup = supplied_exporter[0] if supplied_exporter else None
     pair: Optional[Dict[str, Any]] = None
     options = {"reader": args.reader, "sourceMatch": args.source_match,
                "targetMatch": args.target_match, "coverage": args.coverage}
@@ -3833,9 +3879,14 @@ def _session(table, args, turns):
         if "coverage" in summary_submission and pair["source"] != "jsonl" and pair["result"] != "no-match":
             raise _SessionError(errors["invalid"])
         pair["summary"] = summary_submission
-    if len(lines) > (1 if answer is not None else 2):
+    replies = iter(lines[1:])
+    if answer is None:
+        answer = next(replies, None)
+    if followup is None:
+        followup = next(replies, None)
+    if next(replies, None) is not None:
         raise _SessionError("Supply one clarification answer, once.")
-    return (lines[0] if lines else ""), (answer if answer is not None else next(iter(lines[1:]), None)), pair
+    return (lines[0] if lines else ""), answer, pair, followup
 
 
 def cmd_record_help(args, store, engine, stack) -> int:
@@ -3879,7 +3930,7 @@ def _session_environment(table, question):
 def _verify_local_file(table, args):
     from briefcase.cli._record_file import verify
 
-    incompatible = ("static", "answer", "source", "result", "reader", "source_match", "target_match",
+    incompatible = ("static", "answer", "exporter_answer", "source", "result", "reader", "source_match", "target_match",
                     "coverage", "evidence_reply", "summary_reader", "summary_source_match",
                     "summary_target_match", "summary_count", "summary_coverage", "leave_unresolved")
     if (len(args.verify_jsonl) != 1 or args.question is not None
@@ -3977,9 +4028,11 @@ def _guide_session(args) -> int:
             turns = sys.stdin.read().splitlines()
         except OSError:
             pass
-    question, answer, confirmation = _session(table, args, turns)
+    question, answer, confirmation, followup = _session(table, args, turns)
+    if followup is not None and (not question or not answer or args.static):
+        raise _SessionError("Supply a follow-up only when the selected local record needs clarification.")
     if not args.static and interactive and not question and not confirmation:
-        question, answer, confirmation = read_turn(
+        question, answer, confirmation, followup = read_turn(
             "What are you trying to find, and what do you know about the original run? "
         )
     if args.static or (not question and not confirmation):
@@ -4011,7 +4064,7 @@ def _guide_session(args) -> int:
     def check_summary_allowed(conf: Optional[Dict[str, Any]]) -> None:
         if conf and "summary" in conf:
             base = {k: v for k, v in conf.items() if k != "summary"}
-            base_action, _ = route(table, question, answer, shell, inherited, base, tuple(turns))
+            base_action, _ = route(table, question, answer, shell, inherited, base, tuple(turns), followup=followup)
             if base_action != "review_summary":
                 raise _SessionError(table["confirmation"]["summary"]["errors"]["unsolicited"])
 
@@ -4021,36 +4074,51 @@ def _guide_session(args) -> int:
             if not interactive:
                 return 0
             prompt = "> " if table["actions"][key].get("answerOptions") else "Answer (or unknown): "
-            question, answer, confirmation = read_turn(prompt)
+            question, answer, confirmation, followup = read_turn(prompt)
+    if answer is not None and table["actions"][key].get("answerOptions"):
+        if sys.stdin.isatty() and not eof:
+            queued = _queued_terminal_lines(sys.stdin)
+            if queued:
+                turns.extend(line for line in queued if line.strip())
+                question, answer, confirmation, followup = _session(table, args, turns)
+        selected, instruction = route(table, question, answer, shell, inherited)
+        can_answer = followup is not None or (interactive and not eof and not confirmation)
+        if _ordinary_followup(table, selected) and can_answer:
+            show_action(selected, instruction)
+            if followup is None:
+                question, answer, confirmation, followup = read_turn("Answer (or unknown): ")
+                if followup is not None and not eof:
+                    turns.extend(line for line in _queued_terminal_lines(sys.stdin) if line.strip())
+                    question, answer, confirmation, followup = _session(table, args, turns)
     if answer is not None and table["actions"][key]["kind"] == "ask" and not table["actions"][key].get("answerOptions"):
         shell, inherited = _session_environment(table, question + "\n" + answer)
     check_summary_allowed(confirmation)
-    key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))
+    key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns), followup=followup)
     prompted = not confirmation and interactive and not eof and key in table["confirmation"]["next"]
     previous_key = key
     if prompted:
         show_action(key, text)
         print(table["confirmation"]["instruction"])
-        question, answer, confirmation = read_turn(f"Report your lookup or end input ({eof_hint}): ")
+        question, answer, confirmation, followup = read_turn(f"Report your lookup or end input ({eof_hint}): ")
         if answer and not confirmation and not eof and turns[-1].strip():
-            applied, instruction = route(table, question, answer, shell, inherited)
+            applied, instruction = route(table, question, answer, shell, inherited, followup=followup)
             if applied != previous_key:
                 show_action(applied, instruction)
                 previous_key = applied
-            question, answer, confirmation = read_turn(f"Confirm what you found or end input ({eof_hint}): ")
+            question, answer, confirmation, followup = read_turn(f"Confirm what you found or end input ({eof_hint}): ")
         check_summary_allowed(confirmation)
-        key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))
+        key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns), followup=followup)
     if sys.stdin.isatty() and confirmation and not turns and not (interactive and key == "review_summary"):
         queued = _queued_terminal_lines(sys.stdin)
         if queued:
             turns.extend(queued)
-            question, answer, confirmation = _session(table, args, turns)
+            question, answer, confirmation, followup = _session(table, args, turns)
             shell, inherited = _session_environment(table, question)
             initial = table["actions"][route(table, question, None, shell, inherited)[0]]
             if answer and initial["kind"] == "ask" and not initial.get("answerOptions"):
                 shell, inherited = _session_environment(table, question + "\n" + answer)
             check_summary_allowed(confirmation)
-            key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))
+            key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns), followup=followup)
             # A completed flag invocation consumes submitted input without
             # waiting for a second end-of-input gesture.
             eof = key != "review_summary"
@@ -4058,7 +4126,8 @@ def _guide_session(args) -> int:
     if interactive and confirmation and (turns or key == "review_summary"):
         if key == "review_summary" and not eof:
             show_action(key, text)
-            candidate = lookup_summary(table, question, answer, shell, inherited, confirmation, tuple(turns))
+            candidate = lookup_summary(table, question, answer, shell, inherited, confirmation,
+                                       tuple(turns), followup=followup)
             if candidate is not None:
                 show_summary(candidate)
             summary_prompted = True
@@ -4072,13 +4141,14 @@ def _guide_session(args) -> int:
                     eof = True
             else:
                 eof = True
-        question, answer, confirmation = finish_report()
+        question, answer, confirmation, followup = finish_report()
         check_summary_allowed(confirmation)
-        key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))
+        key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns), followup=followup)
     if (not prompted or confirmation or key != previous_key) and not (summary_prompted and key == "review_summary"):
         show_action(key, text)
         if key == "review_summary":
-            candidate = lookup_summary(table, question, answer, shell, inherited, confirmation, tuple(turns))
+            candidate = lookup_summary(table, question, answer, shell, inherited, confirmation,
+                                       tuple(turns), followup=followup)
             if candidate is not None:
                 show_summary(candidate)
     if not prompted and key in table["confirmation"]["next"]:

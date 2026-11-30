@@ -14,7 +14,8 @@ TABLE = json.loads(_TABLE.read_text())
 @pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
 def test_shared_record_guidance(case):
     confirmation = case.get("confirmation")
-    action, text = route(TABLE, case["question"], case.get("answer"), case.get("shell"), confirmation=confirmation)
+    action, text = route(TABLE, case["question"], case.get("answer"), case.get("shell"), confirmation=confirmation,
+                         followup=case.get("followup"))
     assert action == case["expected"]
     entry = TABLE["actions"][action]
     expected_text = entry["text"]
@@ -1267,3 +1268,81 @@ def test_launch_selection_accepts_only_an_observation_at_the_selected_source():
     assert route(TABLE, question, "1", confirmation=report)[0] == "jsonl_partial_observed"
     assert route(TABLE, question, "1", confirmation={**report, "source": "storage"})[0] == "jsonl"
     assert route(TABLE, question, "2", confirmation=report)[0] == "hosted"
+
+
+@pytest.mark.parametrize("exporter,expected", [
+    ("journal.jsonl", "jsonl"), ("console", "console"), ("memory", "memory_only"),
+    ("http", "receiver"), ("otlp", "otlp"), ("unknown", "fallback"),
+    ("briefcase-ai exec --to journal.jsonl -- python app.py", "jsonl"),
+])
+def test_bound_exporter_answer_uses_existing_exporter_rules(exporter, expected):
+    question = "I need the hosted run or a local decision."
+    ordinary = "I do not know whether the default exporter inherited this shell. What was its destination?"
+    assert route(TABLE, question, "2")[0] == "ask_exporter"
+    assert route(TABLE, question, "2", followup=exporter) == route(TABLE, ordinary, exporter)
+    assert route(TABLE, question, "2", followup=exporter)[0] == expected
+
+
+@pytest.mark.parametrize("channel", ["tty", "pipe", "flags"])
+def test_original_local_selection_and_exporter_reach_jsonl_in_one_session(channel, monkeypatch, capsys):
+    from io import StringIO
+
+    from briefcase.cli import _ux
+    from briefcase.cli.__main__ import main
+
+    question = "I need the hosted run or a local decision."
+    data = question + "\n2\njournal.jsonl\n"
+    args = ["record-help"]
+    if channel == "flags":
+        data = ""
+        args += [question, "--answer", "2", "--exporter-answer", "journal.jsonl"]
+    stream = StringIO(data)
+    monkeypatch.setattr(stream, "isatty", lambda: channel == "tty")
+    monkeypatch.setattr(_ux, "is_interactive", lambda: channel == "tty")
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    assert "Which exporter" in output and "Open the original JSONL" in output
+    assert "journal.jsonl" not in output
+
+
+@pytest.mark.parametrize("selection,exporter", [("1", "2"), ("2", "1"), ("3", "journal.jsonl")])
+def test_real_terminal_rejects_a_conflicting_menu_paste(selection, exporter):
+    import os
+    import select
+    import subprocess
+    import sys
+    import time
+
+    if os.name == "nt":
+        pytest.skip("uses a POSIX pseudoterminal")
+    master, slave = os.openpty()
+    try:
+        with subprocess.Popen(
+            [sys.executable, "-m", "briefcase.cli", "record-help", "I need the hosted run or a local decision."],
+            stdin=slave, stdout=slave, stderr=slave,
+        ) as child:
+            try:
+                received = b""
+                deadline = time.monotonic() + 15
+                while b"> " not in received:
+                    assert select.select([master], [], [], max(0, deadline - time.monotonic()))[0]
+                    received += os.read(master, 8192)
+                os.write(master, (selection + "\n" + exporter + "\n").encode())
+                assert child.wait(timeout=10) == 2
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    finally:
+        os.close(master)
+        os.close(slave)
+
+
+@pytest.mark.parametrize("pair", [
+    "the hosted run or a local decision", "the reply or a hosted run", "the application reply or the SDK metadata",
+])
+def test_initial_explicit_artifact_selection_matches_each_displayed_option(pair):
+    question = f"I ran the published Node demo. I need {pair}."
+    prompt, _ = route(TABLE, question)
+    for number, option in enumerate(TABLE["actions"][prompt]["answerOptions"], start=1):
+        assert route(TABLE, question + " I want " + option["label"] + ".") == route(TABLE, question, str(number))

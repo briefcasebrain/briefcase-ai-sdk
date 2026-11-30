@@ -10,7 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Run `briefcase-ai record-help` to choose where to check for a missing decision. You can report a lookup you performed at the intended source for the original decision ID or unique marker. Report no match only after a complete search. A matching collector entry confirms receipt. To check storage, look for a match in the downstream store. The command runs locally and refers to supplied names and identifiers without repeating them. Use `--answer` with the displayed number or exact label for the four `record-help` menu questions, and with free text for other clarification questions. Use `briefcase-ai record-help --static` for the offline guide.
+- Run `briefcase-ai record-help` to choose where to check for a missing decision. You can report a lookup you performed at the intended source for the original decision ID or unique marker. Report no match only after a complete search. A matching collector entry confirms receipt. To check storage, look for a match in the downstream store. The command runs locally and refers to supplied names and identifiers without repeating them. Use `--answer` with the displayed number or exact label for the four `record-help` menu questions, and with free text for other clarification questions. After selecting an SDK decision, use `--followup` (alias `--exporter-answer`) only if asked a question about your original process. Supply one answer. Repeating a menu option or its number is invalid. Use `briefcase-ai record-help --static` for the offline guide.
 
 ### Changed
 

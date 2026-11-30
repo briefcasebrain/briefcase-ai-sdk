@@ -62097,5 +62097,217 @@
     "includes": [
       "How was the original job launched?"
     ]
+  },
+  {
+    "name": "R80 bound exporter 4677 jsonl",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "journal.jsonl",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4678 fallback",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "BRIEFCASE_EXPORTER=console python app.py",
+    "expected": "fallback",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4679 receiver",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "http",
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4680 jsonl",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "briefcase-ai exec --to journal.jsonl -- python app.py",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4681 console",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "console",
+    "expected": "console",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4682 memory_only",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "memory",
+    "expected": "memory_only",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4683 otlp",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "otlp",
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4684 fallback",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "unknown",
+    "expected": "fallback",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 bound exporter 4685 fallback",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "I saw another run use journal.jsonl.",
+    "expected": "fallback",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 initial canonical selection hosted",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I want the hosted dashboard run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "R80 initial canonical selection node_console",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "expected": "node_console",
+    "includes": []
+  },
+  {
+    "name": "R80 scoped exporter observation jsonl",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "journal.jsonl",
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 scoped exporter observation storage",
+    "question": "I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "journal.jsonl",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R80 actual displayed local clarification path",
+    "question": "The original Node worker explicitly used the JSONL exporter. I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "journal.jsonl",
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "cedar-123",
+      "other.jsonl"
+    ]
+  },
+  {
+    "name": "R80 actual displayed local clarification disowned path",
+    "question": "The original Node worker explicitly used the JSONL exporter. I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "Another process wrote other.jsonl.",
+    "expected": "fallback",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "cedar-123",
+      "other.jsonl"
+    ]
+  },
+  {
+    "name": "R80 actual displayed local clarification id",
+    "question": "Two identical tickets in local.jsonl. I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "The original run ID is cedar-123.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "cedar-123",
+      "other.jsonl"
+    ]
+  },
+  {
+    "name": "R80 actual displayed local clarification program",
+    "question": "Both Python commands are possible: a quickstart and a wrapper exporting to console. Both streams were retained. I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "The wrapper that used a console exporter",
+    "expected": "console",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "cedar-123",
+      "other.jsonl"
+    ]
+  },
+  {
+    "name": "R80 actual displayed local clarification protocol",
+    "question": "The original process sent data to a receiver. I need the hosted run or a local decision.",
+    "answer": "2",
+    "followup": "otlp",
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "cedar-123",
+      "other.jsonl"
+    ]
   }
 ]

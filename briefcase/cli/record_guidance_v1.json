@@ -6439,7 +6439,7 @@
   "launchPrefixTokens": "(?:(?<![\\w-])cd\\s+(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s;&|`]+)\\s*&&|(?<![\\w-])env(?:\\s+(?:-i|--ignore-environment|-u\\s+[^\\s;&|`]+|--unset=[^\\s;&|`]+))*)\\s*$",
   "artifactChoices": {
     "hosted": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:hosted\\s+(?:dashboard\\s+)?(?:run|submission)(?:\\s+(?:ID|identifier))?)",
-    "decision": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|SDK\\s+metadata|SDK(?:['’]s)?\\s+decision)",
+    "decision": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:local(?:\\s+SDK)?|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|SDK\\s+metadata|SDK(?:['’]s)?\\s+decision)",
     "reply": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:(?:app|application|customer)(?:['’]s)?\\s+)?(?:printed\\s+)?reply)"
   },
   "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)(?:['’]d\\s+like|\\s+would\\s+like)|(?:I|we|they|the (?:requester|customer|operator))\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:open|select|choose|display|find)|(?:show|give)\\s+(?:me|us))\\s+)?",
