@@ -3191,9 +3191,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_receiver_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matchin"
+      "You checked a different source."
     ]
   },
   {
@@ -3207,9 +3207,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_receiver_no_match",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported no match "
+      "You checked a different source."
     ]
   },
   {
@@ -3234,9 +3234,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matchin"
+      "You checked a different source."
     ]
   },
   {
@@ -3250,9 +3250,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_storage_no_match",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported no match "
+      "You checked a different source."
     ]
   },
   {
@@ -11730,9 +11730,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID jsonl''",
     "question": "The original decision ID was tag-11. I checked only decision ID storage-481 at the jsonl.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching rec"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -11760,9 +11760,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID jsonl'\"'",
     "question": "The original decision ID was tag-11. I checked only decision ID \"storage-481\" at the jsonl.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching rec"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -11790,9 +11790,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID storage''",
     "question": "The original decision ID was tag-11. I checked only decision ID receiver-481 at the storage.",
-    "expected": "confirmed_receiver_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching ent"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "receiver",
@@ -11820,9 +11820,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID storage'\"'",
     "question": "The original decision ID was tag-11. I checked only decision ID \"receiver-481\" at the storage.",
-    "expected": "confirmed_receiver_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching ent"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "receiver",
@@ -11850,9 +11850,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID receiver''",
     "question": "The original decision ID was tag-11. I checked only decision ID storage-481 at the receiver.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching rec"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -11880,9 +11880,9 @@
   {
     "name": "Reported evidence order Source labels inside checked ID receiver'\"'",
     "question": "The original decision ID was tag-11. I checked only decision ID \"storage-481\" at the receiver.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching rec"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -17881,9 +17881,9 @@
   {
     "name": "Composed source evidence inclusive jsonlmatched",
     "question": "I scanned the original file.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching r"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -17943,9 +17943,9 @@
   {
     "name": "Composed source evidence inclusive jsonlno-match",
     "question": "I scanned the original file.",
-    "expected": "confirmed_storage_no_match",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported no match in "
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -18005,9 +18005,9 @@
   {
     "name": "Composed source evidence inclusive receivermatched",
     "question": "I scanned the original receiver.",
-    "expected": "confirmed_storage_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching r"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -18067,9 +18067,9 @@
   {
     "name": "Composed source evidence inclusive receiverno-match",
     "question": "I scanned the original receiver.",
-    "expected": "confirmed_storage_no_match",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported no match in "
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "storage",
@@ -18129,9 +18129,9 @@
   {
     "name": "Composed source evidence inclusive storagematched",
     "question": "I scanned the original database.",
-    "expected": "confirmed_receiver_matched",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported a matching e"
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "receiver",
@@ -18191,9 +18191,9 @@
   {
     "name": "Composed source evidence inclusive storageno-match",
     "question": "I scanned the original database.",
-    "expected": "confirmed_receiver_no_match",
+    "expected": "confirmation_other_source",
     "includes": [
-      "You reported no match in "
+      "You checked a different source."
     ],
     "confirmation": {
       "source": "receiver",
@@ -62884,5 +62884,949 @@
       "journal.jsonl"
     ],
     "answer": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file standalone wrong source",
+    "question": "My original SDK process wrote its decision to journal.jsonl. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 bound destination file standalone independent downstream",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 bound destination file inline wrong source",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 bound destination file inline independent downstream",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 bound destination file choice wrong source",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2"
+  },
+  {
+    "name": "R83 bound destination file choice independent downstream",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2"
+  },
+  {
+    "name": "R83 bound destination file launch wrong source",
+    "question": "My original SDK process wrote its decision to journal.jsonl. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "1"
+  },
+  {
+    "name": "R83 bound destination file completed read before launch question",
+    "question": "My original SDK process wrote its decision to journal.jsonl. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 bound destination http standalone wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http standalone independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http inline wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http inline independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http choice wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http choice independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http launch wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "1",
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination http completed read before launch question",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "https://redacted.invalid/spans"
+  },
+  {
+    "name": "R83 bound destination file inheritance standalone wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance standalone independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance inline wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance inline independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance choice wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance choice independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance launch wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "1",
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination file inheritance completed read before launch question",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "journal.jsonl"
+  },
+  {
+    "name": "R83 bound destination OTLP standalone wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP standalone independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my record?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP inline wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP inline independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision. I want the local SDK decision record.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP choice wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP choice independent downstream",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "2",
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP launch wrong source",
+    "question": "Node inherited the unchanged default exporter from this shell. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "otlp",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "answer": "1",
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 bound destination OTLP completed read before launch question",
+    "question": "Node inherited the unchanged default exporter from this shell. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "shell": "otlp"
+  },
+  {
+    "name": "R83 read evidence storage self completed",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage self attempt",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage foreign completed",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Another worker queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unchecked",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage foreign attempt",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Another worker queried the intended downstream store for the original decision ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unchecked",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage before",
+    "question": "My original launch was BRIEFCASE_EXPORTER=journal.jsonl node --import @briefcase-ai/auto/register demo.mjs. I queried the intended downstream store for the original decision ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "query_storage",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage after",
+    "question": "I queried the intended downstream store for the original decision ID. My original launch was BRIEFCASE_EXPORTER=journal.jsonl node --import @briefcase-ai/auto/register demo.mjs.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "query_storage",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage retained ID",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence storage unfamiliar reader",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. The operator checked the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unresolved_lookup",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver self completed",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_receiver_matched",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver self attempt",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended receiver for the original decision ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "jsonl",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver foreign completed",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Another worker queried the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unchecked",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver foreign attempt",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Another worker queried the intended receiver for the original decision ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unchecked",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver before",
+    "question": "My original launch was BRIEFCASE_EXPORTER=journal.jsonl node --import @briefcase-ai/auto/register demo.mjs. I queried the intended receiver for the original decision ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver after",
+    "question": "I queried the intended receiver for the original decision ID. My original launch was BRIEFCASE_EXPORTER=journal.jsonl node --import @briefcase-ai/auto/register demo.mjs.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "node_file",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver retained ID",
+    "question": "I queried the intended receiver for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_receiver_matched",
+    "includes": []
+  },
+  {
+    "name": "R83 read evidence receiver unfamiliar reader",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. The operator checked the intended receiver for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unresolved_lookup",
+    "includes": []
+  },
+  {
+    "name": "R83 observation compatibility before receiver log offers receiver",
+    "question": "I have the original decision ID. I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 observation compatibility before receiver log verified",
+    "question": "I have the original decision ID. I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R83 observation compatibility after receiver log offers receiver",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have the original decision ID.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 observation compatibility after receiver log verified",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have the original decision ID.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R83 observation compatibility reported HTTP source routes",
+    "question": "The original Node worker inherited its HTTP exporter. Where can I check its decision?",
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 observation compatibility reported HTTP source excludes store",
+    "question": "The original Node worker inherited its HTTP exporter. Where can I check its decision?",
+    "expected": "receiver",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R83 observation compatibility reported HTTP source separate store",
+    "question": "The original Node worker inherited its HTTP exporter. Where can I check its decision? I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R83 observation compatibility generic receiver offers observation",
+    "question": "I queried the intended receiver for the original decision ID. The query returned a full record with that same ID. I have the original decision ID.",
+    "expected": "storage",
+    "includes": [],
+    "omits": [
+      "journal.jsonl",
+      "redacted.invalid"
+    ]
+  },
+  {
+    "name": "R83 pending store read followed by Another worker",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. Another worker queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R83 pending store read followed by The operator",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The operator queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R83 pending store read followed by I",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
   }
 ]

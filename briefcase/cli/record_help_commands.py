@@ -1366,6 +1366,12 @@ def _phrase_observation(table, turns):
     return facts, ids, files, outcomes, unknown
 
 
+def _lookup_background(table, clause):
+    background = table["confirmation"]["attribution"]["backgroundRoles"]
+    return any(re.fullmatch(background[name], clause.strip(), re.I)
+               for name in ("originalIDPossession", "inheritedLaunch", "locationQuestion"))
+
+
 def _lookup_account(table, turns):
     """Consume a firsthand lookup as source, search target, coverage and result roles."""
     grammar = table["lookupLanguage"]
@@ -1382,6 +1388,8 @@ def _lookup_account(table, turns):
             if not sentence.strip():
                 continue
             for index, clause in enumerate(re.split(grammar["clause"], sentence.strip(), flags=re.I)):
+                if _lookup_background(table, clause):
+                    continue
                 if index and re.match(grammar["implicit"], clause, re.I):
                     clause = "I " + clause
                 if index:
@@ -1980,12 +1988,14 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
     unbound_details = []
     unresolved_stages: Set[str] = set()
     inspected_sources: Set[str] = set()
+    firsthand_reads = set()
     language = table["lookupLanguage"]
     questions = _continuation_patterns(tuple(language["fragments"].items()),
                                        tuple(row["pattern"] for row in language["productions"]
                                              if row["facts"] == ["question"]))
     background_sources = set()
-    narrative_gap = False
+    narrative_gap = any(re.fullmatch(spec["narrativeGap"], clause, re.I)
+                        for clauses in reports for clause in clauses)
     if "readDifferentPath" in facts:
         attempts[origin["jsonl"]].correct_instance = False
     for turn_index, clauses in enumerate(reports):
@@ -2004,13 +2014,17 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             if re.fullmatch(spec["reportIntent"], clause, re.I):
                 continue
             if re.fullmatch(spec["narrativeGap"], clause, re.I):
-                narrative_gap = True
                 continue
             roles, source_scope = _report_roles(spec, clause, quoted_values)
             source_scope = re.sub(spec["rowStages"]["completedAspect"], r"\1", source_scope.strip(), flags=re.I)
             # The writer's output and a retained ID describe the evidence used for
             # a lookup. Neither assertion reports that the reader inspected a row.
             background = spec["backgroundRoles"]
+            if (re.match(table["intentPolicy"]["artifactSyntax"]["inventoryLead"], clause.strip(), re.I)
+                    and not _local_task_context(table, clause).strip()):
+                continue
+            if _lookup_background(table, clause):
+                continue
             file_scope = re.sub(table["fileMentions"], " sourcefile ", clause, flags=re.I)
             if re.fullmatch(spec["rowStages"]["writerInput"], clause.strip(), re.I):
                 continue
@@ -2073,13 +2087,14 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                 ))
                 for target in foreign_context:
                     prior = attempts[origin[target]]
+                    if not prior.outcome and re.search(spec["foreignLookup"], source_scope, re.I):
+                        prior.foreign_target = True
                     if re.search(spec["rowStages"]["remainingPortion"], source_scope, re.I):
                         prior.personal_gap = True
                     prior.clarification_veto = True
                     excluded_reader = re.search(spec["readerExcluded"], source_scope, re.I)
-                    if exclusive_subject or excluded_reader or delegated or not prior.original_target or (
-                        not checked and prior.outcome is None
-                    ):
+                    if (exclusive_subject or excluded_reader or delegated or not prior.original_target
+                            or (not prior.outcome and (not checked or not narrative_gap))):
                         prior.foreign_reader_only = True
                 continue
             # Once a source is under inspection, a follow-on statement about it
@@ -2283,6 +2298,10 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                 continue
             if checked and qualified:
                 for target in named:
+                    if re.search(spec["firstPersonActor"], source_scope[:checked.start()], re.I):
+                        firsthand_reads.add(current[target])
+                    else:
+                        firsthand_reads.discard(current[target])
                     if re.search(spec["sourceByReference"], clause, re.I) and re.search(
                         spec["lookupTargetRole"], clause, re.I
                     ):
@@ -2485,10 +2504,18 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             # the same file. Do not sum matching rows across separate inspections.
             check = replace(check, outcome="matched", matched_objects=1, matching_rows=0,
                             unaccounted=False, clarification_veto=False)
-    conflict = check.compare(source, result, action, facts)
+    inspected_with_id = (selected_key in firsthand_reads and check.original_target and check.correct_instance
+                         and check.outcome is not None and any(
+                             re.fullmatch(spec["backgroundRoles"]["originalIDPossession"], clause.strip(), re.I)
+                             for clauses in reports for clause in clauses))
+    # Possession alone proves no result. Once the original ID was used in a
+    # completed firsthand read, an earlier request for it is already fulfilled.
+    conflict = check.compare(source, result, None if action == "ask_id" and inspected_with_id else action, facts)
     if summary_out is not None:
         summary_out.update({
             "check": check,
+            "firsthand_read": selected_key in firsthand_reads,
+            "firsthand_sources": {key[0] for key in firsthand_reads},
             "inspected_sources": inspected_sources,
             "narrative_gap": narrative_gap,
             "filewide_match": filewide_match,
@@ -3201,6 +3228,11 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                                      or key in language["missingActions"]):
             key = language["routes"][account.source][account.result if account.accounted else "unknown"]
     base = key
+    requested_source = table["confirmation"]["next"].get(base)
+    # A locator suggests where to look. An established destination binds this
+    # step to that source until the reader reports a separate firsthand read.
+    launch_sources = {source for source, signals in table["confirmation"]["destinationEvidence"].items()
+                      if not facts.isdisjoint(signals)}
     observation_source = None
     candidate_summary: Optional[Dict[str, Optional[str]]] = None
     if confirmation:
@@ -3247,17 +3279,19 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 else:
                     agrees = (result == "matched") == (observed == "match")
                     conflict = None if agrees else "confirmation_inconsistent"
-            requested_source = table["confirmation"]["next"].get(base)
-            known_launch = requested_source and not facts.isdisjoint(
-                ("explicit", "pythonFile", "inlineFile", "inlineHTTP", "inlineOTLP"))
-            if (local_selection or known_launch) and requested_source != source:
+            inspected = summary_state.get("firsthand_sources", set())
+            different_read = result != "unverified" and bool(inspected) and source not in inspected
+            if ((launch_sources and source not in launch_sources) or different_read
+                    or (local_selection and source != requested_source)):
                 # A selector cannot move the observation to a different destination.
                 # A separately reported original-target read may establish its own source.
                 check = summary_state.get("check")
-                separate_read = (check is not None and source in summary_state.get("inspected_sources", ())
-                                 and check.original_target and check.correct_instance
+                separate_read = (check is not None and summary_state.get("firsthand_read")
+                                 and check.original_target and check.correct_instance is not False
                                  and check.outcome == result and not check.foreign_reader_only)
-                if not separate_read and conflict in (None, "review_summary"):
+                if not separate_read and not missing and conflict in (None, "review_summary"):
+                    if different_read:
+                        return "confirmation_other_source", None
                     return base, None
             disposition = ("needs_clarification" if conflict == "review_summary" and not missing
                            else "contradicts" if conflict or missing else "supports")

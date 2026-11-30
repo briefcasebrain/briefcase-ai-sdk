@@ -1450,6 +1450,15 @@
       "all": [
         "^\\s*shell descriptors share their final sink\\s*$"
       ]
+    },
+    "originalFileDestination": {
+      "scope": "destination",
+      "all": [
+        "(?:\\b(?:(?:my|our|the|this|that|an?)\\s+)?(?:(?:original|actual|target|local|python|node|sdk)\\s+){0,4}(?:app(?:lication)?|exporter|process|program|invocation|job|worker|script|run)|\\b(?:I|we))\\s+(?:explicitly\\s+|actually\\s+|directly\\s+)?(?:wrote|writes?|saved|appended|exports?|exported|used|uses|selected|configured|was configured|is configured)\\s+(?:(?:the|a|an|its|our|my|their|sdk|decision|record|decisions|records|file|jsonl|exporter|destination|output|log|to|at|in|into|as|using|with)\\s+){0,10}[\"'`]?[^\\s\"'\\x60;!?]+\\.jsonl\\b"
+      ],
+      "none": [
+        "\\b(?:if|would|could|maybe|possibly|whether|other|another|hypothetical)\\b|\\?\\s*$"
+      ]
     }
   },
   "decisions": [
@@ -3256,7 +3265,8 @@
       "add": [
         "inherited",
         "file",
-        "fileExporter"
+        "fileExporter",
+        "inheritedFileDestination"
       ],
       "path": true,
       "drop": [
@@ -3950,7 +3960,7 @@
       "identifierField": "(?<![\\w./:@+%-])(decision|run|trace)_id(?=\\s*(?:[:=]|\\s+(?:was|is)\\b))",
       "operandDirectory": "^\\s+(?:in|from|under|relative to)\\s+(?:(?:the|working|current|original|directory|folder)\\s+)*((?:/|[a-z]:[/\\\\])[^,;!?\\s]+|quoted:(?:q:)*\\d+)",
       "lookupAlternatives": "\\bfor\\s+([\\w][\\w.:/@+%-]*[\\w-]|\\w)\\s*,?\\s+(?:not|rather than|instead of)\\s+([\\w][\\w.:/@+%-]*[\\w-]|\\w)\\b",
-      "foreignReader": "\\b(?:(?:a|an|my|our|the|another)\\s+)?(?:teammate|coworker|co-worker|colleague|another (?:developer|operator)|someone else)\\s+(?:(?:already|also|actually|only|independently|later|had|has)\\s+)*(?:checked|searched|scanned|queried|reopened|opened|read|looked up|inspected|examined)\\b",
+      "foreignReader": "\\b(?:(?:a|an|my|our|the|another)\\s+)?(?:teammate|coworker|co-worker|colleague|(?:another|a different|the other) (?:developer|operator|worker|process|agent|service|teammate)|someone else)\\s+(?:(?:already|also|actually|only|independently|later|had|has)\\s+)*(?:checked|searched|scanned|queried|reopened|opened|read|looked up|inspected|examined)\\b",
       "fileReference": "\\b(?:the|this|that|my|our)\\s+(?:(?:original|actual|intended|correct|wrong|incorrect|unintended|unrelated)\\s+)?file\\b",
       "excludedOriginalSource": "\\b(?:not|rather than|instead of|as opposed to)\\s+(?:the|my|our|that)\\s+(?:intended|original|configured|actual)\\s+(?:(?:jsonl|downstream)\\s+)?(?:file|source|instance|database|receiver|store|destination|collector|storage)\\b|\\b(?:the\\s+)?(?:wrong|incorrect|unintended|unrelated)\\s+(?:(?:original|configured|downstream|jsonl)\\s+)*(?:file|(?:downstream\\s+)?(?:store|database|storage|warehouse|backend)|receiver|collector|source|instance|destination)\\b",
       "bareQueryTarget": "\\bfor\\s+([\\w][\\w.:/@+%-]*[\\w-]|\\w)(?=\\s*(?:(?:,|$)|\\b(?:and|but|then|rather than|instead of)\\b))",
@@ -4080,7 +4090,10 @@
       "backgroundRoles": {
         "writer": "^\\s*(?:(?:my|our|the|original|first|python|node|local|SDK)\\s+)*(?:worker|process|job|program|application|app|exporter|service|run)\\s+(?:wrote|saved|appended|exported|recorded)\\s+(?:(?:both|two|three|several|multiple|many|\\d+)\\s+)?(?:decisions?|records?|rows?|entries)(?:\\s+(?:with|bearing|sharing|for)\\s+(?:(?:the|same|identical|shared|repeated|duplicate)\\s+)+(?:ticket(?: text)?|input(?: text)?|request(?: text)?))?\\s+(?:in|into|to)\\s+(?:(?:the|our|my|original|local|configured|JSONL|file|export)\\s+)*(?:sourcefile|JSONL(?: file| export)?)\\s*$",
         "identifier": "^\\s*(?:I|we)\\s+(?:(?:also|still|personally|have|had)\\s+)*(?:found|recovered|retain(?:ed)?|kept|copied|saved|have|know|noted|recorded)\\s+(?:(?:the|my|our|its|an?)\\s+)?(?:original\\s+(?:(?:decision|run|trace|unique)\\s+)?(?:ID|identifier|marker)|run.unique marker)\\s*[:,=]?\\s*([\\w.:-]+)(?:\\s+(?:on|in|from)\\s+(?:(?:the|my|our|original|first|launch|run)\\s+)*(?:receipt|log))?\\s*$",
-        "rowQuestion": "^\\s*(?:which|what)\\s+(?:(?:original|saved|exported|JSONL|local)\\s+)*(?:(?:row|entry|record|decision)\\s+)?(?:corresponds? to|belongs? to|came from|matches|identifies|is from|is for|was|is)\\s+(?:(?:the|my|our|this|first|original|earlier|initial)\\s+)*(?:invocation|submission|run|job|call|process|request)\\s*$"
+        "rowQuestion": "^\\s*(?:which|what)\\s+(?:(?:original|saved|exported|JSONL|local)\\s+)*(?:(?:row|entry|record|decision)\\s+)?(?:corresponds? to|belongs? to|came from|matches|identifies|is from|is for|was|is)\\s+(?:(?:the|my|our|this|first|original|earlier|initial)\\s+)*(?:invocation|submission|run|job|call|process|request)\\s*$",
+        "originalIDPossession": "(?:I|we)\\s+(?:(?:also|still|already|personally)\\s+)*(?:have|know|kept|retained)\\s+(?:(?:my|our|the|its|that)\\s+)?original\\s+(?:(?:decision|run|trace)\\s+)?(?:ID|identifier)",
+        "inheritedLaunch": "(?:(?:(?:the|my|our|original|actual|local|Node|Python|SDK|worker|process|job|program|application|app|script|run)\\s+){1,6}(?:inherited|used)\\s+(?:(?:the|its|our|my|same|unchanged|default)\\s+)*(?:exporter|settings|configuration|environment)\\s+from\\s+(?:the|this|our|my|current|same|original)\\s+(?:shell|terminal|environment)|(?:(?:the|my|our|original|actual|local|Node|Python|SDK|worker|process|job|program|application|app|script|run)\\s+){1,6}inherited\\s+(?:(?:the|its|our|my|same|unchanged|default)\\s+)*(?:HTTP|HTTPS|OTLP)(?:\\s+(?:receiver|endpoint|exporter|configuration|settings))?)",
+        "locationQuestion": "where\\s+(?:can|should|do)\\s+(?:I|we)\\s+(?:check|look for|find)\\s+(?:its|the|my|our)\\s+(?:SDK\\s+)?(?:decision|record)(?:\\s+record)?"
       },
       "observedSemantics": {
         "differentTarget": {
@@ -4453,7 +4466,25 @@
       "endpoint",
       "otlp",
       "surviving_marker"
-    ]
+    ],
+    "destinationEvidence": {
+      "jsonl": [
+        "originalFileDestination",
+        "launchFileAssignment",
+        "pythonFile",
+        "inlineFile",
+        "inheritedFileDestination"
+      ],
+      "receiver": [
+        "http",
+        "otlp",
+        "explicitWeb",
+        "originalHTTP",
+        "boundOriginalOTLP",
+        "inlineHTTP",
+        "inlineOTLP"
+      ]
+    }
   },
   "destinationDenied": "\\b(?:i|we|it|they|the (?:job|process|script|application|run|original))\\s+(?:did not|didn.t|does not|doesn.t|was not|wasn.t|never|cannot|could not|couldn.t)\\s+(?:use|choos?e|select|configure|export|launch|run|set|send|inherit|connect)\\w*\\b|\\b(?:did not|didn.t|never|not) (?:use|using|configured for|configured with|selected|choose|send to|export to|set to|the exporter)\\b|\\b(?:uncertain whether|unsure whether|(?:i|we) (?:think|suspect|guess|bet|assume)|maybe|perhaps|might have used|may have used)\\b|\\b(?:exporter|destination|sink|capture|export|protocol)\\s+(?:(?:is|was|had been|has been|remained|stayed)\\s+)?(?:disabled|inactive|switched off|turned off|deactivated|unselected)\\b|\\b(?:disabled|deactivated) (?:the |our |my )?(?:otlp|http|console|memory) exporter\\b",
   "shellContinuity": {
@@ -4479,7 +4510,8 @@
       "(?<![\\w-])(?:otlp|otel)\\s+(?:exporter|destination|sink)\\s+(?:(?:was|is|has been)\\s+)?(?:active|enabled|configured|selected|used|wrote)\\b",
       "\\b(?:original|my|our|explicit|default)\\s+(?:otlp|otel)\\s+(?:exporter|destination)\\b",
       "\\b(?:received|exported|sent|captured|observed|found|inspect(?:ed)?|search(?:ed)? for)\\s+(?:the |a |original |matching )*(?:otlp|briefcase\\.decision) spans?\\b",
-      "\\b(?:(?:the|our|my)\\s+)?(?:original|actual)\\s+(?:(?:python|node|local)\\s+)?(?:(?:application|app|program|job|process|invocation|run|worker)(?:['’]s)?\\s+)?(?:exporter|destination|sink)\\s+(?:(?:had been|has been|was|is)\\s+)?(?:(?:explicitly|directly|deliberately|actually)\\s+)?(?:set|configured|selected|assigned)\\s+(?:to|as)\\s+otlp(?![\\w-])"
+      "\\b(?:(?:the|our|my)\\s+)?(?:original|actual)\\s+(?:(?:python|node|local)\\s+)?(?:(?:application|app|program|job|process|invocation|run|worker)(?:['’]s)?\\s+)?(?:exporter|destination|sink)\\s+(?:(?:had been|has been|was|is)\\s+)?(?:(?:explicitly|directly|deliberately|actually)\\s+)?(?:set|configured|selected|assigned)\\s+(?:to|as)\\s+otlp(?![\\w-])",
+      "^\\s*(?:(?:the|my|our|original|actual|local|Node|Python|SDK|worker|process|job|program|application|app|script|run)\\s+){1,6}inherited\\s+(?:(?:the|its|our|my|same|unchanged|default)\\s+)*OTLP(?:\\s+(?:receiver|endpoint|exporter|configuration|settings))?\\s*$"
     ],
     "http": [
       "\\b(?:(?:i|we|it|(?:my |our |the |this |that |a )?(?:(?:original|actual|local|separate|explicit|default|python|node|test)\\s+){0,3}(?:run|job|program|process|application|app|service|batch|script|worker|launcher|source|exporter|receiver|node|python))\\s+(?:(?:explicitly|originally|directly|actually)\\s+)?)\\b(?:used?|uses|selected|chose|configured|enabled|set|exported|sent|exports?|writes?)\\s+(?:(?:the|an?|its|my|our|explicit|original|default|exporter|over|via|through|using|to|with|for|as)\\s+){0,5}https?(?![\\w-])",
@@ -4492,7 +4524,8 @@
       "\\b(?:receiver|endpoint)\\b[^.;!?\\n]{0,35}\\breceived (?:the |a )?batch\\b",
       "\\b(?:exporter|app|application|process|job|script)\\s+(?:sent|exported)\\s+(?:json|records?|decisions?|batches)\\s+(?:over|via|using|through|to)\\s+https?\\b",
       "\\b(?:app|application|program|job|script|worker|process|exporter)\\s+(?:was configured|set|ran|started|initialized)\\b[^.;!?\\n]{0,100}\\band (?:sent|exported)\\s+(?:records? |decisions? )?to\\s+https?://",
-      "\\b(?:(?:the|our|my)\\s+)?(?:original|actual)\\s+(?:(?:python|node|local)\\s+)?(?:(?:application|app|program|job|process|invocation|run|worker)(?:['’]s)?\\s+)?(?:exporter|destination|sink)\\s+(?:(?:had been|has been|was|is)\\s+)?(?:(?:explicitly|directly|deliberately|actually)\\s+)?(?:set|configured|selected|assigned)\\s+(?:to|as)\\s+http(?![\\w-])"
+      "\\b(?:(?:the|our|my)\\s+)?(?:original|actual)\\s+(?:(?:python|node|local)\\s+)?(?:(?:application|app|program|job|process|invocation|run|worker)(?:['’]s)?\\s+)?(?:exporter|destination|sink)\\s+(?:(?:had been|has been|was|is)\\s+)?(?:(?:explicitly|directly|deliberately|actually)\\s+)?(?:set|configured|selected|assigned)\\s+(?:to|as)\\s+http(?![\\w-])",
+      "^\\s*(?:(?:the|my|our|original|actual|local|Node|Python|SDK|worker|process|job|program|application|app|script|run)\\s+){1,6}inherited\\s+(?:(?:the|its|our|my|same|unchanged|default)\\s+)*HTTPS?(?:\\s+(?:receiver|endpoint|exporter|configuration|settings))?\\s*$"
     ],
     "console": [
       "\\b(?:(?:i|we|it|(?:my |our |the |this |that |a )?(?:(?:original|actual|local|separate|explicit|default|python|node|test)\\s+){0,3}(?:run|job|program|process|application|app|service|batch|script|worker|launcher|source|exporter|receiver|node|python))\\s+(?:(?:explicitly|originally|directly|actually)\\s+)?)\\b(?:used?|uses|selected|chose|configured|enabled|set|exported|sent|exports?|writes?)\\s+(?:(?:the|an?|its|my|our|explicit|original|default|exporter|over|via|through|using|to|with|for|as)\\s+){0,5}console(?![\\w-])",
@@ -4680,7 +4713,7 @@
     "receiverRead": {
       "all": [
         "\\b(?:receiver|collector|ingress|receiving (?:service|endpoint|system))\\b",
-        "\\b(?:I|we|the reader|our operator)\\s+(?:(?:personally|directly|also|already|independently|subsequently|then|have|had|actually)\\s+)*(?:checked|inspected|searched|read|examined|opened|looked (?:in|at|through))\\b"
+        "\\b(?:I|we|the reader|our operator)\\s+(?:(?:personally|directly|also|already|independently|subsequently|then|have|had|actually)\\s+)*(?:checked|inspected|queried|searched|read|examined|opened|looked (?:in|at|through))\\b"
       ],
       "none": [
         "\\b(?:no|zero|might|different|another|unrelated|sample|failed|denied)\\b"
