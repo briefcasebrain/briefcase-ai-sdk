@@ -61947,5 +61947,123 @@
     "answer": "The local SDK exists.",
     "expected": "ask_run",
     "includes": []
+  },
+  {
+    "name": "R78 hosted selection Z06",
+    "question": "The trial produced a hosted dashboard run plus a decision from the local SDK. I need to look at my run. Where should I go?",
+    "answer": "I mean the hosted submission to workspace fieldbar, run ID lake-536.",
+    "expected": "hosted",
+    "includes": [
+      "hosted run ID"
+    ],
+    "omits": [
+      "fieldbar",
+      "rainbank",
+      "fawnbrook",
+      "umbermill",
+      "lake-536",
+      "ember-947",
+      "tallow-356",
+      "amber-362"
+    ]
+  },
+  {
+    "name": "R78 hosted selection AH06",
+    "question": "We ran a local decision test and submitted a hosted dashboard job as part of one rollout. I need the original run details. Where should I look?",
+    "answer": "The run I mean is the hosted submission; its receipt specifies workspace rainbank and run ID ember-947.",
+    "expected": "hosted",
+    "includes": [
+      "hosted run ID"
+    ],
+    "omits": [
+      "fieldbar",
+      "rainbank",
+      "fawnbrook",
+      "umbermill",
+      "lake-536",
+      "ember-947",
+      "tallow-356",
+      "amber-362"
+    ]
+  },
+  {
+    "name": "R78 hosted selection AN06",
+    "question": "There were two checks in that release: I created a decision locally and separately submitted a run to the hosted dashboard. I am writing up my run. Which record should I open?",
+    "answer": "It is the hosted submission I mean. My receipt identifies workspace fawnbrook and run ID tallow-356.",
+    "expected": "hosted",
+    "includes": [
+      "hosted run ID"
+    ],
+    "omits": [
+      "fieldbar",
+      "rainbank",
+      "fawnbrook",
+      "umbermill",
+      "lake-536",
+      "ember-947",
+      "tallow-356",
+      "amber-362"
+    ]
+  },
+  {
+    "name": "R78 hosted selection AS06",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "answer": "I checked with the operator: the hosted submission is wanted. Its original receipt names workspace umbermill and hosted run ID amber-362.",
+    "expected": "hosted",
+    "includes": [
+      "hosted run ID"
+    ],
+    "omits": [
+      "fieldbar",
+      "rainbank",
+      "fawnbrook",
+      "umbermill",
+      "lake-536",
+      "ember-947",
+      "tallow-356",
+      "amber-362"
+    ]
+  },
+  {
+    "name": "R78 scope and provenance 0",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "answer": "I checked with the operator: the hosted submission is wanted.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "R78 scope and provenance 1",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "answer": "I checked with the customer: the hosted submission is wanted.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "R78 scope and provenance 2",
+    "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
+    "answer": "I checked with the operator: the hosted submission is wanted.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "R78 scope and provenance 3",
+    "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
+    "answer": "The hosted submission exists in workspace fieldbar.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "R78 scope and provenance 4",
+    "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
+    "answer": "The run I mean is the hosted submission. The receipt specifies its workspace.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "R78 scope and provenance 5",
+    "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
+    "answer": "It is the hosted submission I mean. I take that back.",
+    "expected": "ask_run",
+    "includes": []
   }
 ]

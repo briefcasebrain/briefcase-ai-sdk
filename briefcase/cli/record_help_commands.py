@@ -2877,7 +2877,11 @@ def _bounded_response(table, prompt, question, answer, turn):
     spec = table["receiptInvestigation"]
     options = table["actions"][prompt]["answerOptions"]
     eligible = {option["subject"] for option in options}
-    delegated = bool(re.search(binding["relayQuestion"], question, re.I))
+    owner = re.search(binding["requestedOwner"], question, re.I)
+    relayed = re.search(binding["relayQuestion"], question, re.I)
+    if not owner and relayed:
+        owner = re.search(binding["originalRequester"], question, re.I)
+    principal = owner.group(1).lower() if owner else "they" if relayed else None
     clauses = re.split("(" + table["split"] + ")", answer, flags=re.I)
     result = None
     for pos in range(0, len(clauses), 2):
@@ -2893,14 +2897,24 @@ def _bounded_response(table, prompt, question, answer, turn):
         adoption = re.fullmatch(binding["adoption"], scope, re.I)
         if adoption:
             scope = adoption.group(1)
-        if re.match(binding["relayPreference"], scope, re.I) and not delegated:
-            continue
+        confirmation = re.fullmatch(binding["confirmedOwner"], scope, re.I)
+        if confirmation:
+            if confirmation.group(1).lower() != principal:
+                continue
+            scope = re.sub(binding["confirmedPreference"], "", confirmation.group(2), flags=re.I)
+        preference = re.match(binding["relayPreference"], scope, re.I)
+        if preference:
+            speaker = preference.group(1).lower().removeprefix("the ")
+            if not principal or speaker not in (principal, "they"):
+                continue
+            scope = scope[preference.end():].strip()
         explicit = bool(change or adoption or re.match(spec["requestLead"], scope, re.I))
         # An interrogative noun phrase is tentative. A polite request to open it is actionable.
         if pos + 1 < len(clauses) and clauses[pos + 1] == "?" and not explicit:
             result = None
             continue
         scope = re.sub(binding["identifyingLead"], "", scope, flags=re.I)
+        scope = re.sub(binding["identifyingTail"], "", scope, flags=re.I)
         scope = re.sub(binding["desireToOpen"], "", scope, flags=re.I)
         selected = _explicit_artifact_choice(table, scope, options)
         if not selected:
