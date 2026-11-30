@@ -59467,5 +59467,481 @@
     "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which. I want the hosted run.",
     "expected": "hosted",
     "includes": []
+  },
+  {
+    "name": "Execution receipt investigation 0",
+    "question": "Two execution attempts reported identical bytes. An independent reader verified the object hash, but the producer is unknown. Which attempt wrote it?",
+    "expected": "receipt_producer",
+    "includes": [
+      "producer remains unknown"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 1",
+    "question": "The hosted engine received the execution receipt. Has anyone independently verified the artifact bytes at that revision?",
+    "expected": "receipt_verification",
+    "includes": [
+      "independently read"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 2",
+    "question": "The execution receipt is for a late result. Does that change approval for the second attempt?",
+    "expected": "receipt_approval",
+    "includes": [
+      "report_sha256"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 3",
+    "question": "The sender lost the reply after the hosted engine accepted the execution receipt. Should I resend it?",
+    "expected": "receipt_delivery",
+    "includes": [
+      "identical saved payload"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 4",
+    "question": "The imported object was independently verified yesterday. The latest read timed out. Is it still available now?",
+    "expected": "receipt_availability",
+    "includes": [
+      "current availability remains unknown"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 5",
+    "question": "The previous execution receipt shows someone verified these bytes.",
+    "expected": "receipt_producer",
+    "includes": [
+      "Two issue-tracker links"
+    ],
+    "answer": "Did the two tracker links prove which attempt wrote them?"
+  },
+  {
+    "name": "Execution receipt investigation 6",
+    "question": "I approved the selected attempt. Can the late receipt replace the approved report edition?",
+    "expected": "receipt_approval",
+    "includes": [
+      "selection_event_id"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 7",
+    "question": "The execution receipt arrived. I know which attempt wrote it. Did anyone verify the bytes?",
+    "expected": "receipt_verification",
+    "includes": [
+      "artifact_verification"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 8",
+    "question": "The execution receipt arrived. I know someone verified the bytes. Which attempt wrote it?",
+    "expected": "receipt_producer",
+    "includes": [
+      "producer_report"
+    ]
+  },
+  {
+    "name": "Execution receipt investigation 9",
+    "question": "The execution receipt is for an imported artifact. Does the verified digest alone identify the producer?",
+    "expected": "receipt_producer",
+    "includes": [
+      "producer remains unknown"
+    ]
+  },
+  {
+    "name": "Unrelated receipt reference 0",
+    "question": "I ran the published Node demo. Where is the receipt for my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Unrelated receipt reference 1",
+    "question": "I have the original launch receipt and want the decision ID.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Unrelated receipt reference 2",
+    "question": "The checkout receipt did not arrive.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Unrelated receipt reference 3",
+    "question": "I paid for the hosted engine and lost my payment receipt.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Unrelated receipt reference 4",
+    "question": "The original decision ID is \"the hosted engine received the execution receipt\". Which exporter was used?",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Execution receipt independent wording 0",
+    "question": "I imported an object and verified its checksum. Can that tell me which execution wrote it?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Execution receipt independent wording 1",
+    "question": "Which retry generated the artifact? The two executions returned the same hash.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Execution receipt independent wording 2",
+    "question": "The hosted engine has my execution receipt. Which receipt should I open?",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Execution receipt independent wording 3",
+    "question": "The last artifact read timed out. Does the execution receipt still prove it is accessible?",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Execution receipt independent wording 4",
+    "question": "I have an execution receipt. The same object was downloaded by an independent verifier. Who authored the artifact?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 0",
+    "question": "I checked rows.jsonl from 09:00 to 10:00. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 1",
+    "question": "I checked 10 percent of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 2",
+    "question": "I checked ten percent of the intended downstream store. I queried the intended downstream store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 3",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned one matching record. I never searched the store during this incident.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 4",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned one matching record. I searched the store under the ticket number, not the original decision ID.",
+    "expected": "confirmation_other_run",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 5",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Show me the hosted run."
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 6",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run, please."
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 7",
+    "question": "I checked ten of the ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 8",
+    "question": "I checked the first page of rows.jsonl. I then searched the entire rows.jsonl file for the original decision ID. The search returned zero matching rows. I checked the first page of other.jsonl.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 9",
+    "question": "I checked the first page of rows.jsonl. I then searched the entire rows.jsonl file for the original decision ID. The search returned zero matching rows. I checked the first page of other.jsonl.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "answer": "rows.jsonl",
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 10",
+    "question": "I checked the first page of rows.jsonl. I then searched the entire rows.jsonl file for the original decision ID. The search returned zero matching rows. I checked the first page of other.jsonl.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "answer": "other.jsonl",
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 11",
+    "question": "I checked the first page of first/rows.jsonl. I then searched the entire first/rows.jsonl file for the original decision ID. The search returned zero matching rows. I checked the first page of other/rows.jsonl.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 12",
+    "question": "I checked 2 of ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 13",
+    "question": "I checked ten of 10 pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 14",
+    "question": "I checked zero of zero pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_inconsistent",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 15",
+    "question": "I checked 11 of ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_inconsistent",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 16",
+    "question": "I checked 100% of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 17",
+    "question": "I checked 0% of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 18",
+    "question": "I checked rows.jsonl before lunch. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 19",
+    "question": "I checked rows.jsonl from Monday to Friday. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 20",
+    "question": "I checked rows.jsonl from 2026-11-03 through 2026-11-07. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Quantified lookup coverage and reported source 21",
+    "question": "The intended store is named north. I queried the intended store named north for the original decision ID. The query returned one matching record. I never checked the store remotely.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Exact textual coverage quantities 0",
+    "question": "I checked 99.999999999999999 percent of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Exact textual coverage quantities 1",
+    "question": "I checked -10% of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_inconsistent",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Exact textual coverage quantities 2",
+    "question": "I checked eleven of ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_inconsistent",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
   }
 ]

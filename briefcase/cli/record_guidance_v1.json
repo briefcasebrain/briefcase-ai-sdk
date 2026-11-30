@@ -405,12 +405,32 @@
     "node_console_stderr_reply": {
       "kind": "action",
       "text": "Inspect retained stderr for decision_type and token_usage.total_tokens in the JSON decision. The reported application printed its reply to stderr, and default Node capture omits prompt and reply content from inputs and outputs. If stderr was redirected, open the retained destination from the original launch."
+    },
+    "receipt_producer": {
+      "kind": "action",
+      "text": "Find the original execution receipt in your authenticated Briefcase AI workspace and compare producer_report and attempt_id. Without producer evidence, the producer remains unknown even if two retries and a verified imported revision share an SHA-256 digest. Two issue-tracker links alone cannot establish two executions."
+    },
+    "receipt_verification": {
+      "kind": "action",
+      "text": "Find engine_receipt for hosted acceptance. For artifact_verification, independently read the exact immutable revision and compare the SHA-256 of its exact bytes with the recorded digest. A receipt or read-only MCP lookup alone cannot verify the bytes or establish persistence elsewhere."
+    },
+    "receipt_approval": {
+      "kind": "action",
+      "text": "Before acting on a late result, find the prior approval and check its exact report edition, report_sha256, selection_event_id, evidence_revision, and producing attempt. The late receipt belongs to its producing attempt. Any change to the report bytes or evidence requires new approval."
+    },
+    "receipt_delivery": {
+      "kind": "action",
+      "text": "If the reply was lost, resend the identical saved payload with the same receipt and event IDs. Compare the returned receipt with the saved receipt and check for exactly one durable acceptance. Use a fresh attempt for a new execution. External application effects require their own idempotency controls."
+    },
+    "receipt_availability": {
+      "kind": "action",
+      "text": "Check the time, revision, and digest of the last independent read. If a later read times out, current availability remains unknown and the prior verification stays in the history. Request a fresh authorized read of the same immutable revision to check availability now."
     }
   },
   "unknown": "^(?:nope|nah|unknown|unsure|not sure|none|n/?a|no|idk|i (?:don.t|do not) know|can.t tell|not available)(?:[.!?])?$",
   "fallback": "fallback",
   "defaultAction": "ask_subject",
-  "guide": "Find the original record\n\nStart with the original decision ID or a value unique to that invocation. If several runs reused a ticket, obtain the original ID from a launch log or retained output. The ticket alone cannot identify the original.\n\nWhich Python script ran? The Python quickstart uses memory and prints its decision to stdout. After exit, check retained stdout. The console exporter writes decision JSON to stderr. For a redirected stream, inspect the file named by the original launch command.\n\nWhich output do you want? The Node demo prints the app reply to stdout. Its console decision on stderr contains decision_type and token_usage.total_tokens. An explicitly selected or inherited JSONL exporter sends that metadata to its file. For a hosted submission, match its run ID in the receiving workspace and agent.\n\nCheck the original exporter and working directory. An explicit in-code exporter takes precedence over an inherited default. For JSONL, reopen the file in a separate process and inspect every row for the original ID or unique marker. Zero matches, multiple matches or unreadable lines leave attribution unresolved.\n\nFor HTTP, find the original ID in a received batch. For OTLP, find its briefcase.decision span using the original trace correlation. A URL or HTTP status leaves receipt unverified. A matching receiver entry proves receipt. Query downstream storage separately for that same ID. If you already retrieved the full row for that ID from the storage system, that readback verifies the decision was stored there. A query with zero matches leaves storage unverified.\n\nVerify a new local run with these two Python commands from the same directory. Enter the same JSONL path at both prompts, or press Enter at both to use record-check.jsonl. The writer appends a new decision and prints the synthetic marker. Paste it when the second asks. A unique match proves only the new run.\n\npython -c 'import uuid, briefcase; from pathlib import Path; marker=str(uuid.uuid4()); briefcase.observe(str(Path(input(\"JSONL path [record-check.jsonl]: \").strip() or \"record-check.jsonl\").resolve())); briefcase.capture(lambda ticket: \"ok\")(marker); print(marker)'\n\npython -c 'import json; path=input(\"JSONL path [record-check.jsonl]: \").strip() or \"record-check.jsonl\"; marker=input(\"New marker: \").strip(); rows=[json.loads(line) for line in open(path, encoding=\"utf-8\")]; hits=[r for r in rows if marker and r.get(\"inputs\", {}).get(\"args\") == repr((marker,))]; print(\"Matches:\", len(hits), [r.get(\"decision_id\") for r in hits])'\n\nOptional confirmation\nAfter checking the original source for the exact decision ID or a run-unique marker, report who performed the lookup, the source and identifier checked, and the observed result. For example, after personally matching the original ID at the intended receiver, use --source receiver --result matched --reader me --source-match original --target-match original. An independent storage lookup is still needed to verify persistence. For a source-wide absence, report --result no-match and --coverage complete only after searching the entire relevant source. Choose unverified for an incomplete or ambiguous check. In a pipe, put the question first and any answer to the opening question on its own next line. Report the observation on the next line as source result reader source-match target-match [coverage]. If the command displays a lookup summary to review, add a final line with summary key=value ... or summary unresolved.\n\nTo check the original JSONL file locally, run briefcase-ai record-help --verify-jsonl FILE and enter the original decision ID. The check matches the top-level decision_id exactly in the file you select.",
+  "guide": "Find the original record\n\nStart with the original decision ID or a value unique to that invocation. If several runs reused a ticket, obtain the original ID from a launch log or retained output. The ticket alone cannot identify the original.\n\nWhich Python script ran? The Python quickstart uses memory and prints its decision to stdout. After exit, check retained stdout. The console exporter writes decision JSON to stderr. For a redirected stream, inspect the file named by the original launch command.\n\nWhich output do you want? The Node demo prints the app reply to stdout. Its console decision on stderr contains decision_type and token_usage.total_tokens. An explicitly selected or inherited JSONL exporter sends that metadata to its file. For a hosted submission, match its run ID in the receiving workspace and agent.\n\nCheck the original exporter and working directory. An explicit in-code exporter takes precedence over an inherited default. For JSONL, reopen the file in a separate process and inspect every row for the original ID or unique marker. Zero matches, multiple matches or unreadable lines leave attribution unresolved.\n\nFor HTTP, find the original ID in a received batch. For OTLP, find its briefcase.decision span using the original trace correlation. A URL or HTTP status leaves receipt unverified. A matching receiver entry proves receipt. Query downstream storage separately for that same ID. If you already retrieved the full row for that ID from the storage system, that readback verifies the decision was stored there. A query with zero matches leaves storage unverified.\n\nVerify a new local run with these two Python commands from the same directory. Enter the same JSONL path at both prompts, or press Enter at both to use record-check.jsonl. The writer appends a new decision and prints the synthetic marker. Paste it when the second asks. A unique match proves only the new run.\n\npython -c 'import uuid, briefcase; from pathlib import Path; marker=str(uuid.uuid4()); briefcase.observe(str(Path(input(\"JSONL path [record-check.jsonl]: \").strip() or \"record-check.jsonl\").resolve())); briefcase.capture(lambda ticket: \"ok\")(marker); print(marker)'\n\npython -c 'import json; path=input(\"JSONL path [record-check.jsonl]: \").strip() or \"record-check.jsonl\"; marker=input(\"New marker: \").strip(); rows=[json.loads(line) for line in open(path, encoding=\"utf-8\")]; hits=[r for r in rows if marker and r.get(\"inputs\", {}).get(\"args\") == repr((marker,))]; print(\"Matches:\", len(hits), [r.get(\"decision_id\") for r in hits])'\n\nOptional confirmation\nAfter checking the original source for the exact decision ID or a run-unique marker, report who performed the lookup, the source and identifier checked, and the observed result. For example, after personally matching the original ID at the intended receiver, use --source receiver --result matched --reader me --source-match original --target-match original. An independent storage lookup is still needed to verify persistence. For a source-wide absence, report --result no-match and --coverage complete only after searching the entire relevant source. Choose unverified for an incomplete or ambiguous check. In a pipe, put the question first and any answer to the opening question on its own next line. Report the observation on the next line as source result reader source-match target-match [coverage]. If the command displays a lookup summary to review, add a final line with summary key=value ... or summary unresolved.\n\nTo check the original JSONL file locally, run briefcase-ai record-help --verify-jsonl FILE and enter the original decision ID. The check matches the top-level decision_id exactly in the file you select.\n\nExecution receipts\n\nFind the original execution receipt in your authenticated Briefcase AI workspace and compare producer_report and attempt_id. Without producer evidence, the producer remains unknown even if two retries and a verified imported revision share an SHA-256 digest. Two issue-tracker links alone cannot establish two executions.\n\nFind engine_receipt for hosted acceptance. For artifact_verification, independently read the exact immutable revision and compare the SHA-256 of its exact bytes with the recorded digest. A receipt or read-only MCP lookup alone cannot verify the bytes or establish persistence elsewhere.\n\nBefore acting on a late result, find the prior approval and check its exact report edition, report_sha256, selection_event_id, evidence_revision, and producing attempt. The late receipt belongs to its producing attempt. Any change to the report bytes or evidence requires new approval.\n\nIf the reply was lost, resend the identical saved payload with the same receipt and event IDs. Compare the returned receipt with the saved receipt and check for exactly one durable acceptance. Use a fresh attempt for a new execution. External application effects require their own idempotency controls.\n\nCheck the time, revision, and digest of the last independent read. If a later read times out, current availability remains unknown and the prior verification stays in the history. Request a fresh authorized read of the same immutable revision to check availability now.",
   "shell": {
     "all": [
       "unchanged|stayed (?:the same|identical)|same (?:shell (?:configuration|settings)|exporter settings|environment|configuration) (?:as|since|through)|(?:no (?:exporter |environment )?changes?|never changed) (?:since|between)",
@@ -4235,7 +4255,46 @@
       "populationRead": "\\b(?:checked|read|inspected|scanned|searched|examined)\\s+(?:(?!(?:for|by|at|from|on|in|using|with|and|but|later|then|file|store|database|receiver|collector|warehouse|archive|storage|endpoint|ID|marker)\\b)[\\w%-]+\\s+)*(?:rows?|records?|entr(?:y|ies)|results?|pages?|lines?|spans?|events?|batch(?:es)?|partitions?|segments?|shards?|sections?)\\b",
       "coverageAcquisitionTail": "\\s*(?:(?:in|of|from|across|throughout)\\s+(?:(?:the|my|our|whole|entire|intended|original|configured|downstream|local|JSONL)\\s+)*(?:(?:store|storage|database|receiver|collector|warehouse|file|source|archive|log)(?:\\s+(?!for\\b|by\\b|with\\b|using\\b|against\\b|and\\b)(?:quoted:\\d+|[\\w.\\-/]+))?|[\\w.\\-/]+\\.jsonl)\\s*)?(?:(?:for|by|using|against|with)\\s+(?:(?:the|my|our|original|decision|run|exact|unique|run-unique|trace|(?:run|invocation)['’]s)\\s+)*(?:ID|identifier|marker)\\s*=?\\s*(?:(?=[\\w.:-]*[-_:\\d])[\\w.:-]+\\s*)?(?:from\\s+(?:the|my|our)\\s+original\\s+receipt\\s*)?)?(?:and\\s+(?:found|returned|retrieved)\\s+(?:none|(?:no|zero)\\s+(?:matching\\s+)?(?:records?|rows?|entries|matches)))?",
       "sourceReopen": "(?:I|we)\\s+(?:(?:personally|independently|then|later)\\s+)*(?:opened|reopened)\\s+(?:it|that\\s+source|the\\s+same\\s+one)(?:\\s+after\\s+(?:exit|(?:the\\s+)?(?:writer|process|application|app)\\s+(?:exited|stopped|finished)))?",
-      "completeFileRead": "(?:I|we)\\s+(?:(?:then|later|subsequently|personally|independently)\\s+)*(?:searched|checked|read|scanned|inspected)\\s+(?:the\\s+)?(?:whole|entire|complete)\\s+[\\w./-]+\\.jsonl\\s+file\\s+for\\s+(?:(?:the|my|our|original|decision|SDK)\\s+)*(?:original\\s+ID|decision\\s+ID)"
+      "completeFileRead": "(?:I|we)\\s+(?:(?:then|later|subsequently|personally|independently)\\s+)*(?:searched|checked|read|scanned|inspected)\\s+(?:the\\s+)?(?:whole|entire|complete)\\s+[\\w./-]+\\.jsonl\\s+file\\s+for\\s+(?:(?:the|my|our|original|decision|SDK)\\s+)*(?:original\\s+ID|decision\\s+ID)",
+      "fractionExtent": "(?<![\\w.-])((?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred))\\s+(?:out\\s+)?of\\s+(?:the\\s+)?((?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred))\\s+(?:pages?|rows?|records?|lines?|entr(?:y|ies)|partitions?|batches|segments?|shards?)\\b",
+      "percentExtent": "(?<![\\w.-])((?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred))\\s*(?:%|per\\s*cent)(?:\\s+of\\b|\\s*$)",
+      "timeExtent": "\\b(?:from|between)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\s+(?:to|until|and|through)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b",
+      "knownInstanceFollower": "^(?:$|[,.:;!?]|(?:for|by|using|with|against|in|on|at|from|to|and|but|or|then|after|before|instead|returned|yielded|contained|held|shows?|gave|reported|was|is|had|has|as|belongs|matched|accepted|recorded|stored)\\b)",
+      "extentNumbers": {
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+        "zero": 0,
+        "twenty": 20,
+        "fifty": 50,
+        "seventy-five": 75,
+        "one hundred": 100,
+        "hundred": 100,
+        "eleven": 11,
+        "twelve": 12,
+        "thirteen": 13,
+        "fourteen": 14,
+        "fifteen": 15,
+        "sixteen": 16,
+        "seventeen": 17,
+        "eighteen": 18,
+        "nineteen": 19
+      },
+      "completeFractionRead": "(?:I|we)\\s+(?:searched|checked|inspected|read|scanned)\\s+(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred)\\s+(?:out\\s+)?of\\s+(?:the\\s+)?(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred)\\s+(?:pages?|rows?|records?|lines?|entr(?:y|ies)|partitions?|batches|segments?|shards?)\\s+of\\s+(?:the\\s+)?(?:[\\w./-]+\\.jsonl|(?:(?:intended|original|downstream|configured)\\s+)*(?:store|receiver|database))",
+      "completePercentRead": "(?:I|we)\\s+(?:searched|checked|inspected|read|scanned)\\s+(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred)\\s*(?:%|per\\s*cent)\\s+of\\s+(?:the\\s+)?(?:[\\w./-]+\\.jsonl|(?:(?:intended|original|downstream|configured)\\s+)*(?:store|receiver|database))",
+      "clarifySourceSelection": "^(?:[\\w./-]+\\.jsonl)$",
+      "reportHasOutcome": "\\b(?:found|returned|yielded|retrieved|produced)\\b",
+      "scopeReadLead": "^(?:then\\s+|later\\s+)?(?:I|we)\\s+(?:(?:then|later|personally|independently|only|just|actually)\\s+)*(?:checked|queried|inspected|read|searched|scanned|examined)\\b",
+      "scopeReadNegative": "^(?:I|we)\\s+(?:(?:personally|actually|independently)\\s+)*(?:never|did not|didn[\\x27’]t|have not|haven[\\x27’]t)\\s+(?:personally\\s+)?(?:search(?:ed)?|check(?:ed)?|inspect(?:ed)?|read|quer(?:y|ied)|scan(?:ned)?)\\b",
+      "alternateLookupTarget": "\\bnot\\s+(?:(?:the|my|our|that)\\s+)?original\\s+(?:decision\\s+)?(?:ID|identifier|marker)\\b",
+      "explicitReadExtent": "(?:I|we)\\s+(?:checked|read|inspected|scanned|searched)\\s+(?:(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred)\\s*(?:%|per\\s*cent)\\s+of\\s+([\\w./-]+\\.jsonl)|([\\w./-]+\\.jsonl)\\s+\\b(?:from|between)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\s+(?:to|until|and|through)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b)",
+      "simpleScopeRead": "(?:(?:I|we)\\s+(?:(?:then|later|personally|independently|actually|directly|first)\\s+)*(?:queried|examined|checked|inspected|read|scanned|searched|rechecked)\\s+(?:(?:my|our|the|original|configured|intended|downstream|local|exact|JSONL)\\s+)*(?:[\\w./-]+\\.jsonl(?:\\s+file)?|(?:store|receiver|database|warehouse|file|storage|endpoint|collector)(?:\\s+(?:named|called|at)\\s+[\\w.:-]+)?)(?:\\s+(?:for|by|using|against|with)\\s+(?:(?:the|my|our|original|decision|unique|SDK|run|trace|exact)\\s+)*(?:ID|identifier|marker)\\s*=?\\s*)?|(?:I|we)\\s+(?:checked|searched|read|verified)\\s+(?:only\\s+)?(?:the\\s+)?(?:decision\\s+)?ID\\s+(?:at|in|against)\\s+(?:the\\s+)?(?:storage|store|receiver|jsonl|file|database))"
     },
     "observation": {
       "reader": {
@@ -6138,5 +6197,47 @@
     "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)",
     "reply": "(?:the\\s+)?(?:(?:app|application)\\s+)?reply"
   },
-  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now)[, ]+)?(?:(?:I|we)\\s+(?:want|need|mean|choose|chose|meant|prefer)\\s+)?"
+  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:show|give)\\s+(?:me|us))\\s+)?",
+  "receiptInvestigation": {
+    "context": {
+      "any": [
+        "\\b(?:(?:workflow|execution|artifact|handoff) receipts?|execution[-_]receipts?|get_execution_receipt|producer_report|engine_receipt|artifact_verification|evidence_revision|report_sha256|selection_event_id)\\b",
+        "\\b(?:two|both|different|separate|several|first|second|late|earlier|later|producing|original)\\s+(?:execution\\s+)?(?:attempts?|retr(?:y|ies)|executions?)\\b[\\s\\S]{0,320}\\b(?:artifact|objects?|bytes|digest|hash(?:es)?|report edition|immutable revision)\\b",
+        "\\b(?:artifact|objects?|bytes|digest|hash(?:es)?|immutable revision)\\b[\\s\\S]{0,320}\\b(?:two|both|different|separate|producing|original)\\s+(?:execution\\s+)?(?:attempts?|retr(?:y|ies)|executions?)\\b",
+        "\\b(?:imported|immutable)\\s+(?:(?:an?|the|existing)\\s+)*(?:artifact|object|revision)\\b[\\s\\S]{0,240}\\b(?:independent|producer|digest|sha-?256|availability|verified)\\b",
+        "\\b(?:approval|approved|reviewed)\\b[\\s\\S]{0,200}\\b(?:report edition|selected (?:attempt|revision)|late receipt|evidence revision)\\b",
+        "\\b(?:report edition|selected (?:attempt|revision)|late receipt|evidence revision)\\b[\\s\\S]{0,200}\\b(?:approval|approved|reviewed)\\b"
+      ]
+    },
+    "goals": {
+      "receipt_approval": {
+        "any": [
+          "\\b(?:approv(?:al|als|e|ed|es|ing)|sign[- ]off|signed off|inspected report|selected (?:attempt|revision)|report edition|report_sha256|selection_event_id|evidence_revision)\\b"
+        ]
+      },
+      "receipt_delivery": {
+        "any": [
+          "\\b(?:redeliver(?:y|ed)?|resend|re-send|duplicate delivery|idempotenc\\w*|transport retry|acknowledgement lost)\\b",
+          "\\b(?:reply|response|acknowledg(?:e)?ment)\\b.{0,45}\\b(?:lost|dropped|never arrived)\\b|\\b(?:lost|dropped)\\b.{0,35}\\b(?:reply|response|acknowledg(?:e)?ment)\\b"
+        ]
+      },
+      "receipt_availability": {
+        "any": [
+          "\\b(?:availability|available (?:now|today)|still (?:available|accessible|reachable)|(?:read|request) timed out|time[- ]?out|timed out|currently (?:available|accessible)|read it (?:again|now))\\b"
+        ]
+      },
+      "receipt_producer": {
+        "any": [
+          "\\b(?:producer(?:_report)?|producing attempt|who (?:created|wrote|produced|authored|generated)|which (?:execution|attempt|retry|run)\\b.{0,60}\\b(?:authored|created|wrote|produced|authored|generated|emitted)|(?:same|equal|identical|matching) (?:exact )?(?:bytes|hash(?:es)?|digest)|issue[- ]tracker|tracker (?:links|references))\\b"
+        ]
+      },
+      "receipt_verification": {
+        "any": [
+          "\\b(?:verify|verifies|verified|verification|independent(?:ly)?|artifact_verification|read[- ]only MCP|engine_receipt|persist(?:ed|ence)?|durab(?:le|ly)|(?:hosted )?engine (?:received|accepted)|immutable revision|digest|sha-?256)\\b",
+          "\\b(?:which|what|where)\\s+(?:execution\\s+)?receipt\\b|\\b(?:open|find|inspect|check|look up)\\s+(?:(?:the|my|our|an|original)\\s+)*(?:execution|artifact|workflow)\\s+receipt\\b"
+        ]
+      }
+    }
+  },
+  "resolvedArtifactTail": "(?:,?\\s+please)?"
 }

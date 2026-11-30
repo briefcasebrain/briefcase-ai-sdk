@@ -52,13 +52,20 @@ function validate(value: unknown, shape: Record<string, string>): void {
 export class PreparedEvent {
   readonly payload: string;
   constructor(payload: string) {
-    if (typeof payload !== "string" || payload.length > maxSize) throw new TypeError("Invalid workflow event payload");
-    const data: unknown = JSON.parse(payload);
+    if (typeof payload !== "string" || Buffer.byteLength(payload, "utf8") > maxSize) throw new TypeError("Invalid workflow event payload");
+    const data: unknown = JSON.parse(payload, (_key: string, value: unknown, context?: { source?: string }) => {
+      // JSON.parse converts numbers before validation. Inspect their raw token so a rounded
+      // fractional generation cannot become a different, valid integer on restoration.
+      if (typeof value === "number" && !/^-?(?:0|[1-9][0-9]*)$/.test(context?.source ?? "")) {
+        throw new TypeError("Expected an integer workflow event field");
+      }
+      return value;
+    });
     if (!fields(data) || typeof data.kind !== "string" || !Object.hasOwn(schema.kinds, data.kind)) {
       throw new TypeError("Unsupported workflow event kind");
     }
     validate(data, { ...schema.base, ...schema.kinds[data.kind as WorkflowEventKind] });
-    this.payload = JSON.stringify(data);
+    this.payload = payload;
     Object.freeze(this);
   }
   toObject(): Fields { return JSON.parse(this.payload) as Fields; }

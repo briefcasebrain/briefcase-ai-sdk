@@ -90,3 +90,55 @@ it("binds approval to the exact inspected bytes and evidence", async () => {
     expect(approval.evidence).toEqual(event.evidence);
   }
 });
+
+it("retains foreign payload bytes and rejects fractional JSON numbers before rounding", () => {
+  const incoming = JSON.stringify(wire[0], null, 2) + "\n";
+  expect(new PreparedEvent(incoming).payload).toBe(incoming);
+  const invalid = incoming.replace('"expected_generation": 1', '"expected_generation": 9007199254740990.5');
+  expect(() => new PreparedEvent(invalid)).toThrow();
+});
+
+it("dispatches the unchanged saved body after either runtime restores the other's event", async () => {
+  const { createServer } = await import("node:http");
+  const { spawn } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const seen: string[] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    seen.push(Buffer.concat(chunks).toString("utf8"));
+    res.end("{}");
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("invalid test address");
+    const origin = "http://127.0.0.1:" + addr.port;
+    const client = new ReceiptClient(origin, "test-only");
+    const local = ExecutionAttempt.start("workflow", "step").artifact("report", "r1", Buffer.from("hello"));
+    await client.send(local);
+    const python = spawn("python3", ["-c", [
+      "import sys",
+      "from briefcase.correlation import ExecutionAttempt, PreparedEvent, ReceiptClient",
+      "client = ReceiptClient(sys.argv[1], 'test-only')",
+      "client.send(PreparedEvent(sys.stdin.read()))",
+      "event = ExecutionAttempt.start('workflow', 'step').artifact('report', 'r1', b'hello')",
+      "client.send(event)",
+      "sys.stdout.write(event.payload)",
+    ].join("\n"), origin], { cwd: fileURLToPath(new URL("../../../", import.meta.url)) });
+    let output = "", error = "";
+    python.stdout.on("data", x => { output += x; });
+    python.stderr.on("data", x => { error += x; });
+    const done = new Promise<number | null>((resolve, reject) => {
+      python.once("error", reject);
+      python.once("close", resolve);
+    });
+    python.stdin.end(local.payload);
+    expect(await done, error).toBe(0);
+    await client.send(new PreparedEvent(output));
+    expect(seen).toEqual([local.payload, local.payload, output, output]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

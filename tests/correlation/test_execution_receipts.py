@@ -160,3 +160,11 @@ def test_approval_binds_inspected_bytes_and_their_evidence():
         assert event["evidence"] == manifest["evidence"] and event["selection_event_id"] == "event-selection"
     with pytest.raises(ValueError):
         attempt.approve_report("report", "edition-B", b'{"version":1}', expected_generation=3)
+
+
+def test_foreign_serialization_retains_wire_order_whitespace_and_exact_integers():
+    foreign_payload = json.dumps(WIRE[0], indent=2) + "\n"
+    assert PreparedEvent(foreign_payload).payload.encode() == foreign_payload.encode()
+    invalid = foreign_payload.replace('"expected_generation": 1', '"expected_generation": 9007199254740990.5')
+    with pytest.raises(ValueError):
+        PreparedEvent(invalid)

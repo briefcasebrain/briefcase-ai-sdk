@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import os
-from pathlib import Path
+from importlib.resources import files
 import re
 from typing import Any, Dict, Iterator, Optional
 from urllib.error import HTTPError
@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-_SCHEMA = json.loads(Path(__file__).with_name("workflow_events_v1.json").read_text())
+_SCHEMA = json.loads(files(__package__).joinpath("workflow_events_v1.json").read_text(encoding="utf-8"))
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", re.ASCII)
 _attempt: ContextVar[Optional["ExecutionAttempt"]] = ContextVar("briefcase_execution_attempt", default=None)
 
@@ -71,12 +71,12 @@ class PreparedEvent:
     payload: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.payload, str) or len(self.payload) > 65536:
+        if not isinstance(self.payload, str) or len(self.payload.encode("utf-8")) > 65536:
             raise ValueError("Invalid workflow event payload")
         value = json.loads(self.payload)
         if not isinstance(value, dict):
             raise ValueError("Expected a JSON workflow event")
-        object.__setattr__(self, "payload", _encode(value))
+        _encode(value)  # Validate the parsed value but preserve the saved wire bytes for redelivery.
 
     def to_dict(self) -> Dict[str, Any]:
         return json.loads(self.payload)

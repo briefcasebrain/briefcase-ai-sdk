@@ -1096,12 +1096,21 @@ def _report_files(table, clause, quoted_values):
     return values
 
 
+def _instance_operand(spec, match, clause):
+    value = match.group(1)
+    if re.fullmatch(spec["nonInstance"], value, re.I):
+        return False
+    prefix = clause[match.start():match.start(1)]
+    return (value.startswith("quoted:") or re.search(r"\b(?:named|called)\s+$", prefix, re.I)
+            or re.match(spec["knownInstanceFollower"], clause[match.end():].strip(), re.I))
+
+
 def _source_instances(table, clause, quoted):
     spec = table["confirmation"]["attribution"]
     instances = {"jsonl": _report_files(table, clause, quoted)}
     for source, pattern in spec["namedInstances"].items():
         instances[source] = {quoted.get(m.group(1), m.group(1)) for m in re.finditer(pattern, clause, re.I)
-                             if not re.fullmatch(spec["nonInstance"], m.group(1), re.I)}
+                             if _instance_operand(spec, m, clause)}
     return instances
 
 
@@ -1460,6 +1469,8 @@ def _returned_result(spec, clause, roles):
 def _accounted_read(table, clause, identifiers):
     """Check every operand of the acquisition before allowing its structured outcome."""
     spec = table["confirmation"]["attribution"]
+    if _quantified_extent(spec, clause) == "complete":
+        return True
     grammar = spec["readOperand"]
     clause = re.sub(grammar["selectedPart"], "", clause, flags=re.I)
     clause = re.sub(grammar["ageResult"], "", clause, flags=re.I)
@@ -1467,7 +1478,7 @@ def _accounted_read(table, clause, identifiers):
     clause = re.sub(grammar["identifier"], r"\1identityvalue", clause, flags=re.I)
     for pattern in spec["namedInstances"].values():
         for match in reversed(list(re.finditer(pattern, clause, re.I))):
-            if not re.fullmatch(spec["nonInstance"], match.group(1), re.I):
+            if _instance_operand(spec, match, clause):
                 start, end = match.span(1)
                 clause = clause[:start] + "sourcevalue" + clause[end:]
     for value in identifiers:
@@ -1693,7 +1704,39 @@ _EXHAUSTIVE_NEGATION = re.compile(
 )
 
 
+def _quantified_extent(spec, clause):
+    def number(token):
+        value = spec["extentNumbers"].get(token.lower())
+        if value is not None:
+            return value
+        # Larger literals may round to the same IEEE-754 value in the browser.
+        return float(token) if len(token) <= 15 else None
+
+    portion = re.search(spec["fractionExtent"], clause, re.I)
+    percent = re.search(spec["percentExtent"], clause, re.I)
+    if portion or percent:
+        checked = number((portion or percent).group(1))
+        total = number(portion.group(2)) if portion else 100
+        if checked is None or total is None:
+            return "unknown"
+        if checked == 0 and total > 0:
+            return "empty"
+        if total > 0 and checked == total:
+            shape = spec["completeFractionRead"] if portion else spec["completePercentRead"]
+            return "complete" if re.fullmatch(shape, clause.strip(), re.I) else "unknown"
+        return "partial" if 0 <= checked < total else "invalid"
+    return "partial" if re.search(spec["timeExtent"], clause, re.I) else None
+
+
+def _partial_coverage(spec, clause):
+    extent = _quantified_extent(spec, clause)
+    return extent in ("empty", "partial") if extent else bool(re.search(spec["partialCoverage"], clause, re.I))
+
+
 def _has_exhaustive_coverage(spec: Dict[str, Any], clause: str) -> bool:
+    extent = _quantified_extent(spec, clause)
+    if extent:
+        return extent == "complete"
     if re.search(spec["sampledCoverage"], clause, re.I):
         return False
     for match in re.finditer(spec["exhaustiveCoverage"], clause, re.I):
@@ -1702,13 +1745,16 @@ def _has_exhaustive_coverage(spec: Dict[str, Any], clause: str) -> bool:
     return False
 
 
-def _scope_constraints(spec, reports, quoted_values, source, result):
+def _scope_constraints(table, reports, quoted_values, source, result, source_instances):
     """Keep explicit restrictions on the reported lookup independent of result order."""
+    spec = table["confirmation"]["attribution"]
     active = {source}
     restrictions = {}
     subsequent = set()
     sourceless_partial = False
     saw_named_lookup = False
+    unconsumed_reads = set()
+    denied_instances = set()
     last_named: Set[str] = set()
     unverified_extent = False
     sourceless_inconsistent = False
@@ -1718,12 +1764,21 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
             roles, clause = _report_roles(spec, raw, quoted_values)
             clause = clause.strip()
             named = {kind for kind, pattern in spec["sources"].items() if re.search(pattern, clause, re.I)}
+            inspected = _source_instances(table, clause, quoted_values)[source]
+            contrary = (re.search(spec["scopeReadNegative"], clause, re.I)
+                        or re.search(spec["alternateLookupTarget"], clause, re.I))
+            # An unintroduced bare token following "store" can be a qualification,
+            # rather than a distinct object. Only displace a denial with an explicit name.
+            labeled = source == "jsonl" or re.search(r"\b(?:named|called)\s+|\bquoted:", clause, re.I)
+            if source_instances and inspected and source_instances.isdisjoint(inspected) and (not contrary or labeled):
+                continue
             corrected = re.search(spec["correctedInspection"], clause, re.I)
             performed = re.search(spec["lookupPerformed"], clause, re.I)
+            extent = _quantified_extent(spec, clause)
             exhaustive = _has_exhaustive_coverage(spec, clause)
             # A quantified population can still carry a limiting complement.
             # Only a source locator and the lookup target preserve its full scope.
-            if exhaustive and performed and re.search(spec["populationRead"], clause, re.I):
+            if exhaustive and extent != "complete" and performed and re.search(spec["populationRead"], clause, re.I):
                 exhaustive = any(
                     not _EXHAUSTIVE_NEGATION.search(clause[:match.start()])
                     and re.fullmatch(spec["coverageAcquisitionTail"], clause[match.end():], re.I)
@@ -1740,12 +1795,17 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 saw_named_lookup = True
                 for kind in named:
                     prior = restrictions.setdefault(kind, set())
+                    if kind in unconsumed_reads:
+                        prior.add("confirmation_unresolved_lookup")
                     if exhaustive:
                         prior.difference_update(("confirmation_partial", "confirmation_unresolved_lookup"))
                         if kind == source:
                             sourceless_partial = False
                             unverified_extent = False
-                    if re.search(spec["ledger"]["subsequentPersonalRead"], clause, re.I):
+                    if (re.search(spec["ledger"]["subsequentPersonalRead"], clause, re.I)
+                            or (kind == source and inspected and inspected == denied_instances
+                                and re.search(spec["scopeReadLead"], clause, re.I)
+                                and re.search(spec["lookupTargetRole"], clause, re.I))):
                         subsequent.add(kind)
                     if corrected and re.search(spec["original"], clause, re.I):
                         prior.difference_update(("confirmation_other_source", "confirmation_other_file"))
@@ -1773,8 +1833,22 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 for kind in set(spec["sources"]) - named:
                     restrictions.setdefault(kind, set()).add("confirmation_other_source")
                 continue
+            # Scope modifiers on an earlier acquisition must be consumed before a
+            # repeated lookup can receive a structured source-wide conclusion.
+            if named and performed:
+                unconsumed_reads.difference_update(named)
+                if ((source == "jsonl" or result == "no-match") and re.search(spec["scopeReadLead"], clause, re.I)
+                        and not exhaustive
+                        and not re.search(spec["reportHasOutcome"], clause, re.I)
+                        and not re.fullmatch(spec["simpleScopeRead"], clause, re.I)
+                        and not _permitted_continuation(spec, clause)):
+                    unconsumed_reads.update(named)
             reason = None
-            if re.fullmatch(spec["ledger"]["differentInstance"], clause, re.I):
+            if extent == "invalid" or (extent == "empty" and result == "matched"):
+                reason = "confirmation_inconsistent"
+            elif extent == "unknown":
+                reason = "confirmation_unresolved_lookup"
+            elif re.fullmatch(spec["ledger"]["differentInstance"], clause, re.I):
                 reason = "confirmation_other_file" if source == "jsonl" else "confirmation_other_source"
             elif (re.fullmatch(stages["delegatedRead"], clause, re.I)
                   or re.fullmatch(spec["ledger"]["exclusiveReader"], clause, re.I)):
@@ -1784,11 +1858,16 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 reason = "confirmation_unchecked"
             elif re.fullmatch(spec["ledger"]["deniedIdentity"], clause, re.I):
                 reason = "confirmation_inconsistent"
+            elif named and re.search(spec["scopeReadNegative"], clause, re.I):
+                denied_instances.update(inspected)
+                reason = "confirmation_unchecked"
+            elif named and performed and re.search(spec["alternateLookupTarget"], clause, re.I):
+                reason = "confirmation_other_run"
             elif (result == "no-match" or source == "jsonl") and (
                 re.search(spec["sampledCoverage"], clause, re.I)
                 or (result == "no-match" and re.search(spec["finiteRead"], clause, re.I) and not exhaustive)
                 or re.fullmatch(spec["ledger"]["partialExtent"], clause, re.I)
-                or (re.search(spec["partialCoverage"], clause, re.I)
+                or (_partial_coverage(spec, clause)
                     and not _has_exhaustive_coverage(spec, clause))
             ):
                 reason = "confirmation_partial"
@@ -1811,8 +1890,9 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
         restrictions.setdefault(source, set()).add("confirmation_inconsistent")
     if result == "no-match" and unverified_extent:
         restrictions.setdefault(source, set()).add("confirmation_unresolved_lookup")
-    priority = ("confirmation_other_source", "confirmation_other_file", "confirmation_unchecked",
-                "confirmation_inconsistent", "confirmation_partial", "confirmation_unresolved_lookup")
+    priority = ("confirmation_other_run", "confirmation_other_source", "confirmation_other_file",
+                "confirmation_unchecked", "confirmation_inconsistent", "confirmation_partial",
+                "confirmation_unresolved_lookup")
     return next((reason for reason in priority if reason in restrictions.get(source, ())), None)
 
 
@@ -1861,6 +1941,9 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
         if turn_index and not active and action in ("query_storage", "stored") and source == "storage":
             active = {source}
         for clause in clauses:
+            if (turn_index and re.fullmatch(spec["clarifySourceSelection"], clause.strip(), re.I)
+                    and _report_files(table, clause, quoted_values) == destinations["jsonl"]):
+                continue
             if re.fullmatch(table["lookupLanguage"]["phraseRoles"]["unreadDownstream"], clause.strip(), re.I):
                 attempts[origin["storage"]].unchecked = True
                 continue
@@ -2152,7 +2235,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                         spec["lookupTargetRole"], clause, re.I
                     ):
                         checks[target].referenced_check = True
-                    if re.search(spec["partialCoverage"], clause, re.I):
+                    if _partial_coverage(spec, clause):
                         checks[target].partial = True
                     elif _has_exhaustive_coverage(spec, clause):
                         checks[target].partial = False
@@ -2185,7 +2268,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                 if (re.search(spec["returnedIdentitySubject"], clause, re.I)
                         and re.search(spec["foreign"], clause, re.I)):
                     check.outcome = "no-match"
-                if "limitedSearch" in meaning or re.search(spec["partialCoverage"], clause, re.I):
+                if "limitedSearch" in meaning or _partial_coverage(spec, clause):
                     check.partial = True
                 if re.search(spec["returnedObject"], clause, re.I) and re.search(spec["unclearTarget"], clause, re.I):
                     check.unresolved_lookup = True
@@ -2325,7 +2408,14 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
         return "confirmation_other_run"
     original_check = attempts[origin[source]]
     last_check = attempts[latest[source]]
-    check = original_check if original_check.outcome or original_check.ambiguous else last_check
+    selected_key = origin[source] if original_check.outcome or original_check.ambiguous else latest[source]
+    if (source == "jsonl" and not last_check.outcome and not original_check.outcome
+            and not original_check.ambiguous and not origin[source][1] and latest[source][1]):
+        completed_files = [key for key, item in attempts.items() if key[0] == source and key[1]
+                           and item.original_target and item.outcome == result]
+        if len(completed_files) == 1 and completed_files[0][1].isdisjoint(latest[source][1]):
+            selected_key = completed_files[0]
+    check = attempts[selected_key]
     if source == "storage" and "foreignStoreComparison" in facts:
         return "confirmation_other_run"
     if source == "storage" and check.outcome is None:
@@ -2347,7 +2437,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
     if source in unresolved_stages and conflict in (None, "review_summary") and result != "unverified":
         return "confirmation_unresolved_lookup"
     if result != "unverified" and conflict in (None, "review_summary", "confirmation_unresolved_lookup"):
-        restriction = _scope_constraints(spec, reports, quoted_values, source, result)
+        restriction = _scope_constraints(table, reports, quoted_values, source, result, selected_key[1])
         if restriction:
             return restriction
     accounted_result = check.original_target and check.outcome == result
@@ -2398,8 +2488,12 @@ def _partial_file_action(table, turns):
     clauses = [c.strip() for turn in turns for c in re.split(table["split"], turn or "", flags=re.I) if c.strip()]
     if len(clauses) == 3:
         portion = re.fullmatch(evidence["portionOfFile"], clauses[0], re.I)
+        if not portion:
+            spec = table["confirmation"]["attribution"]
+            if _quantified_extent(spec, clauses[0]) == "partial":
+                portion = re.fullmatch(spec["explicitReadExtent"], clauses[0], re.I)
         search = re.fullmatch(evidence["originalFileSearch"], clauses[1], re.I)
-        if (portion and search and portion.group(1) == search.group(1)
+        if (portion and search and next((v for v in portion.groups() if v is not None), None) == search.group(1)
                 and re.fullmatch(evidence["singleFileResult"], clauses[2], re.I)):
             return "jsonl_partial_observed"
     observed = set()
@@ -2633,9 +2727,27 @@ def _resolved_artifact(table, turns):
                 selected = None
             elif pending:
                 for goal, pattern in table["artifactChoices"].items():
-                    if re.fullmatch(table["resolvedArtifactLead"] + pattern, clause, re.I):
+                    selection = table["resolvedArtifactLead"] + pattern + table["resolvedArtifactTail"]
+                    if re.fullmatch(selection, clause, re.I):
                         selected = goal
     return selected
+
+
+def _receipt_investigation(table, question, answer):
+    """Choose a fixed evidence check without interpreting any supplied receipt as authenticated."""
+    spec = table["receiptInvestigation"]
+    if not _matches(spec["context"], "\n".join(turn for turn in (question, answer) if turn)):
+        return None
+    text = "\n".join(_source_text(table, turn) for turn in (question, answer) if turn)
+    if not _matches(spec["context"], text):
+        return None
+    clauses = [part.strip() for part in re.split(table["split"], text, flags=re.I) if part.strip()]
+    # An explicit follow-up question takes priority over circumstances mentioned earlier.
+    for scope in [*reversed(clauses), text]:
+        for action, rule in spec["goals"].items():
+            if _matches(rule, scope):
+                return action
+    return None
 
 
 def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
@@ -2644,6 +2756,9 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
+    receipt = _receipt_investigation(table, question, answer)
+    if receipt:
+        return receipt, None
     origin = _GuideOrigin()
     key, facts = _next_step(table, question, answer, shell, inherited, privacy_notes, origin)
     turns = (question, answer)
@@ -2772,7 +2887,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                                               eligible=not missing, summary_out=summary_state)
             attribution = table["confirmation"]["attribution"]
             if (conflict == "confirmation_partial" and source == "jsonl" and result == "matched"
-                    and any(re.search(attribution["partialCoverage"], clause, re.I)
+                    and any(_partial_coverage(attribution, clause)
                             or re.fullmatch(attribution["ledger"]["partialExtent"], clause.strip(), re.I)
                             for turn in turns for clause in re.split(table["split"], turn or "", flags=re.I))):
                 conflict = missing or _partial_file_action(table, turns)
