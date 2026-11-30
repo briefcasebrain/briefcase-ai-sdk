@@ -1708,6 +1708,8 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
     restrictions = {}
     subsequent = set()
     sourceless_partial = False
+    saw_named_lookup = False
+    unverified_extent = False
     sourceless_inconsistent = False
     stages = spec["rowStages"]
     for clauses in reports:
@@ -1716,13 +1718,29 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
             clause = clause.strip()
             named = {kind for kind, pattern in spec["sources"].items() if re.search(pattern, clause, re.I)}
             corrected = re.search(spec["correctedInspection"], clause, re.I)
-            if named and re.search(spec["lookupPerformed"], clause, re.I):
+            performed = re.search(spec["lookupPerformed"], clause, re.I)
+            exhaustive = _has_exhaustive_coverage(spec, clause)
+            # A quantified population can still carry a limiting complement.
+            # Only a source locator and the lookup target preserve its full scope.
+            if exhaustive and performed and re.search(spec["populationRead"], clause, re.I):
+                exhaustive = any(
+                    not _EXHAUSTIVE_NEGATION.search(clause[:match.start()])
+                    and re.fullmatch(spec["coverageAcquisitionTail"], clause[match.end():], re.I)
+                    for match in re.finditer(spec["exhaustiveCoverage"], clause, re.I)
+                )
+            if performed and not named and not saw_named_lookup and not exhaustive:
+                # A detached acquisition has no established population. A later
+                # named query can certify its extent only by explicitly covering it.
+                unverified_extent = True
+            if named and performed:
+                saw_named_lookup = True
                 for kind in named:
                     prior = restrictions.setdefault(kind, set())
-                    if _has_exhaustive_coverage(spec, clause):
-                        prior.discard("confirmation_partial")
+                    if exhaustive:
+                        prior.difference_update(("confirmation_partial", "confirmation_unresolved_lookup"))
                         if kind == source:
                             sourceless_partial = False
+                            unverified_extent = False
                     if re.search(spec["ledger"]["subsequentPersonalRead"], clause, re.I):
                         subsequent.add(kind)
                     if corrected and re.search(spec["original"], clause, re.I):
@@ -1764,11 +1782,14 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                 reason = "confirmation_inconsistent"
             elif (result == "no-match" or source == "jsonl") and (
                 re.search(spec["sampledCoverage"], clause, re.I)
+                or (result == "no-match" and re.search(spec["finiteRead"], clause, re.I) and not exhaustive)
                 or re.fullmatch(spec["ledger"]["partialExtent"], clause, re.I)
                 or (re.search(spec["partialCoverage"], clause, re.I)
                     and not _has_exhaustive_coverage(spec, clause))
             ):
                 reason = "confirmation_partial"
+            elif result == "no-match" and re.search(spec["populationRead"], clause, re.I) and not exhaustive:
+                reason = "confirmation_unresolved_lookup"
             if reason:
                 if not (named or active):
                     if reason == "confirmation_partial":
@@ -1784,8 +1805,10 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
         restrictions.setdefault(source, set()).add("confirmation_partial")
     if sourceless_inconsistent:
         restrictions.setdefault(source, set()).add("confirmation_inconsistent")
+    if result == "no-match" and unverified_extent:
+        restrictions.setdefault(source, set()).add("confirmation_unresolved_lookup")
     priority = ("confirmation_other_source", "confirmation_other_file", "confirmation_unchecked",
-                "confirmation_inconsistent", "confirmation_partial")
+                "confirmation_inconsistent", "confirmation_partial", "confirmation_unresolved_lookup")
     return next((reason for reason in priority if reason in restrictions.get(source, ())), None)
 
 

@@ -59068,5 +59068,187 @@
       "targetMatch": "original",
       "coverage": "complete"
     }
+  },
+  {
+    "name": "Source population of preceding acquisition 0",
+    "question": "I checked a single row. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 1",
+    "question": "I checked several entries. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 2",
+    "question": "I inspected three pages in the intended store for the original ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 3",
+    "question": "I checked three rows from the intended store. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 4",
+    "question": "I read the rows. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 5",
+    "question": "I checked rows at intervals. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 6",
+    "question": "I checked a single row. I searched every record in the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmed_storage_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 7",
+    "question": "I looked up the first receipt. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 8",
+    "question": "I checked every record. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmed_storage_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 9",
+    "question": "I checked all rows except the last one. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 10",
+    "question": "I checked the first row in the intended store. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 11",
+    "question": "I read the selected rows in the intended store. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source population of preceding acquisition 12",
+    "question": "I checked all rows in the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmed_storage_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
   }
 ]
