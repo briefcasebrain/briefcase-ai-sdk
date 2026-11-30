@@ -1114,5 +1114,33 @@
     "omits": [
       "demo-17"
     ]
+  },
+  {
+    "name": "R79 fresh standalone requested reply",
+    "question": "{preface}show me the application reply.",
+    "variants": {
+      "preface": [
+        "Instead, ",
+        "Actually, ",
+        "Actually, instead ",
+        ""
+      ]
+    },
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "R79 fresh standalone requested hosted",
+    "question": "{preface}open the hosted run.",
+    "variants": {
+      "preface": [
+        "Instead, ",
+        "Actually, ",
+        "Actually, instead ",
+        ""
+      ]
+    },
+    "expected": "hosted",
+    "includes": []
   }
 ]

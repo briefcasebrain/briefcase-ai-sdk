@@ -6483,7 +6483,8 @@
     },
     "hostedAction": "hosted",
     "unsureLabel": "Still unsure",
-    "cliChoiceHelp": "For these four menu questions, enter the displayed number or the exact label. Start record-help again for a different task. Other clarification questions still accept free text."
+    "cliChoiceHelp": "For these four menu questions, enter the displayed number or the exact label. Start record-help again for a different task. Other clarification questions still accept free text.",
+    "freshRequestPreface": "^(?:(?:instead|actually)\\b[,\\s]+)+"
   },
   "receiptInvestigation": {
     "context": {

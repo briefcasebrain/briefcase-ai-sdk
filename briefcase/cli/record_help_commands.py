@@ -2981,6 +2981,10 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
+    preface = re.match(table["intentPolicy"]["freshRequestPreface"], question, re.I)
+    if preface and re.match(table["receiptInvestigation"]["requestObjectLead"], question[preface.end():], re.I):
+        # A fresh command has no prior selection to switch. Route its explicit request normally.
+        question = question[preface.end():]
     pending_prompt = None
     if answer is not None or confirmation:
         first, _ = _evaluate_route(table, question, None, shell, inherited, None, privacy_notes)
