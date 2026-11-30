@@ -140,7 +140,7 @@ export class ReceiptClient {
     const response = await fetch(this.#origin + path, {
       method, redirect: "manual", signal: AbortSignal.timeout(this.#timeout),
       headers: { Authorization: "Bearer " + this.#token, "Content-Type": contentType, Accept: "application/json" },
-      ...(body === undefined ? {} : { body }),
+      ...(body === undefined ? {} : { body: typeof body === "string" ? body : new Uint8Array(body).buffer }),
     });
     if (!response.ok) {
       await response.body?.cancel();
