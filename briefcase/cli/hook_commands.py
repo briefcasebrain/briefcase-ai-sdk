@@ -166,8 +166,7 @@ def cmd_hook_enforce(args, store=None, engine=None, stack=None) -> int:
     return dispatch(args.hook_tool, getattr(args, "hook_args", []) or [])
 
 
-def register(sub) -> None:
-    hook = sub.add_parser("hook", help="Tool hook entry points (installed by `briefcase-ai connect`).")
+def _register_tools(hook):
     hooks = hook.add_subparsers(dest="sub")
     cursor = hooks.add_parser(
         "cursor", add_help=False,
@@ -185,3 +184,16 @@ def register(sub) -> None:
         )
         enforce.add_argument("hook_args", nargs="*")
         enforce.set_defaults(func=cmd_hook_enforce, hook_tool=tool)
+
+    return hooks
+
+
+def register(sub) -> None:
+    hook = sub.add_parser("hook", help="Tool hook entry points (installed by `briefcase-ai connect`).")
+    _register_tools(hook)
+
+
+def print_hook_help(tool: str) -> int:
+    parser = argparse.ArgumentParser(prog="briefcase-ai hook")
+    _register_tools(parser).choices[tool].print_help()
+    return 0

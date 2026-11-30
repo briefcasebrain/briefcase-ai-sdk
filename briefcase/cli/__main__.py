@@ -279,6 +279,10 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     found = _hook_invocation(argv)
     if found is not None and found[0] == "":
         return _blocked_directly(argv)
+    if found is not None and found[1] in (["--help"], ["-h"]):
+        from briefcase.cli.hook_commands import print_hook_help
+
+        return print_hook_help(found[0])
     if found is not None:
         # Hook entry points: must stay silent and fail open (or block, when the command line binds them), so they
         # bypass argparse (which exits non-zero and prints on a bad flag), command discovery and the store. The import

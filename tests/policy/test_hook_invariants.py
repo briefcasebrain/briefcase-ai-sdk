@@ -26,6 +26,18 @@ ENTRY = ["module", "module_options_fail", "cli", "cli_broken_import", "launcher"
 ISOLATED = ["-I"] + (["-S"] if sys.version_info >= (3, 11) else [])
 
 
+@pytest.mark.parametrize("tool", TOOLS)
+@pytest.mark.parametrize("flag", ["-h", "--help"])
+def test_standalone_hook_help_uses_registered_parser(tool, flag, monkeypatch, capsys):
+    import briefcase_entry
+
+    monkeypatch.setattr(sys, "argv", ["briefcase-ai", "hook", tool, flag])
+    assert briefcase_entry.main() == 0
+    assert capsys.readouterr().out.startswith("usage: briefcase-ai hook " + tool + " ")
+    assert cli_main(["hook", tool, flag]) == 0
+    assert capsys.readouterr().out.startswith("usage: briefcase-ai hook " + tool + " ")
+
+
 def payload(tool, project):
     if tool == "cursor":
         return {"conversation_id": "c", "generation_id": "g", "model": "m", "hook_event_name": "beforeShellExecution",

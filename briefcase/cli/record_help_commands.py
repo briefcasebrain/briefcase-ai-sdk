@@ -2771,6 +2771,13 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
 
 
 def _explicit_artifact_choice(table, clause):
+    spec = table["receiptInvestigation"]
+    clause = re.sub(spec["answerPreface"], "", clause, flags=re.I)
+    # A rejected alternative is an explanation only when it names a specific artifact.
+    correction = re.split(r"\s*,?\s+\b(?:not|rather than|instead of)\s+", clause, maxsplit=1, flags=re.I)
+    if len(correction) == 2 and any(re.fullmatch(pattern, correction[1], re.I)
+                                    for pattern in table["artifactChoices"].values()):
+        clause = correction[0]
     lead = "(?:" + table["resolvedArtifactLead"] + "|" + table["receiptInvestigation"]["requestObjectLead"] + ")"
     for goal, pattern in table["artifactChoices"].items():
         selection = lead + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
@@ -2779,23 +2786,35 @@ def _explicit_artifact_choice(table, clause):
     return None
 
 
-def _resolved_artifact(table, turns):
-    """Use a subsequent explicit choice only after the competing request."""
-    pending = False
+def _competing_artifacts(table, clause):
+    """Identify distinct alternatives using the same artifact names as explicit selections."""
+    options = re.split(r"\b(?:or|versus|vs)\b", clause, flags=re.I)
+    if len(options) < 2:
+        between = re.search(r"\bbetween\s+(.+?)\s+and\s+(.+)", clause, re.I)
+        if not between:
+            return set()
+        options = between.groups()
+    names = [{goal for goal, pattern in table["artifactChoices"].items() if re.search(pattern, option, re.I)}
+             for option in options]
+    if sum(bool(goals) for goals in names) < 2:
+        return set()
+    choices = set().union(*names)
+    return choices if len(choices) > 1 else set()
+
+
+def _artifact_selection(table, turns):
+    """A later named choice resolves the most recent set of alternatives."""
+    competing = set()
     selected = None
     for turn in turns:
         for clause in re.split(table["split"], turn or "", flags=re.I):
             clause = clause.strip()
-            if not clause:
-                continue
-            if re.search(r"\bor\b", clause, re.I) and sum(
-                bool(re.search(pattern, clause, re.I)) for pattern in table["artifactChoices"].values()
-            ) >= 2:
-                pending = True
-                selected = None
-            elif pending:
+            alternatives = _competing_artifacts(table, clause)
+            if alternatives:
+                competing, selected = alternatives, None
+            elif competing:
                 selected = _explicit_artifact_choice(table, clause) or selected
-    return selected
+    return competing, selected
 
 
 def _investigation_next_step(table, key, turns, facts):
@@ -2808,7 +2827,7 @@ def _investigation_next_step(table, key, turns, facts):
         return any(_matches(spec[name], clause) for clause in clauses)
 
     if seen("goalChoice"):
-        selected = _resolved_artifact(table, turns)
+        selected = _artifact_selection(table, turns)[1]
         if not selected:
             return "ask_subject"
         if selected == "hosted":
@@ -2830,11 +2849,17 @@ def _investigation_next_step(table, key, turns, facts):
     return key
 
 
+def _receipt_boundary(spec):
+    # A coordinating word introduces a new goal only when followed by request language.
+    request = spec["requestLead"].lstrip("^")
+    return spec["subjectBoundary"] + r"|\s+(?:and|as|since|when|yet|then)\s+(?=" + request + ")"
+
+
 def _receipt_routing_text(spec, turn):
     if not turn:
         return turn
     # Keep unrelated source locators and ordinary request punctuation intact.
-    return "".join(re.sub(spec["subjectBoundary"], ". ", sentence, flags=re.I)
+    return "".join(re.sub(_receipt_boundary(spec), ". ", sentence, flags=re.I)
                    if _matches(spec["context"], sentence) else sentence
                    for sentence in re.split(spec["sentenceSeparator"], turn))
 
@@ -2848,13 +2873,15 @@ def _receipt_investigation(table, question, answer):
     if not _matches(spec["context"], text):
         return None
     clauses = [part.strip() for clause in re.split(table["split"], text, flags=re.I)
-               for part in re.split(spec["subjectBoundary"], clause, flags=re.I) if part.strip()]
+               for part in re.split(_receipt_boundary(spec), clause, flags=re.I) if part.strip()]
     if re.search(spec["disownedReceipt"], text, re.I):
         return None
     # Rank explicit questions and choices ahead of descriptive receipt context in either order.
     contextual = None
     ordinary_subject = False
     for scope in reversed(clauses):
+        if _competing_artifacts(table, scope) and not re.search(spec["explicitReceipt"], scope, re.I):
+            return None
         requested = re.match(spec["requestObjectLead"], scope, re.I)
         if requested and any(
             re.match("(?:" + pattern + ")" + spec["requestObjectTail"], scope[requested.end():], re.I)
@@ -2954,7 +2981,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         key = "node_demo_preview"
     elif "ranDefaultNodeDemo" in facts:
         if "ambiguousArtifacts" in roles:
-            chosen = _resolved_artifact(table, turns)
+            chosen = _artifact_selection(table, turns)[1]
             key = ("hosted" if chosen == "hosted" else _resolve_demo_streams(set(facts), chosen)
                    if chosen else "ask_subject")
         else:
@@ -2980,8 +3007,10 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 if not (resolved == "node_discarded_decision" and key == "console_discarded_metadata"
                         and "wantsDecisionRecord" not in roles and "requestedLocalRecord" not in facts):
                     key = resolved
-    elif "ambiguousArtifacts" in roles:
-        selected = _resolved_artifact(table, turns)
+    elif "ambiguousArtifacts" in roles or any(
+        re.search(receipt_spec["choiceUncertain"], turn or "", re.I) for turn in turns
+    ):
+        alternatives, selected = _artifact_selection(table, turns)
         if selected == "hosted":
             key = "hosted"
         elif selected == "decision":
@@ -2990,8 +3019,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = "ask_exporter"
         elif selected == "reply":
             key = _reply_stream(facts)
-        else:
-            key = "ask_run" if {"hosted", "local"} <= facts else "ask_subject"
+        elif alternatives:
+            key = "ask_run" if alternatives == {"hosted", "decision"} else "ask_subject"
     if {"unavailableOriginal", "reusedTicket"} <= roles and key in ("ask_path", "ask_subject"):
         key = "ask_id"
     if "explicitWorkerConsole" in roles and "redirectErr" in facts and key in ("ask_exporter", "ask_subject"):

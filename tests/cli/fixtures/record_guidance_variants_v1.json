@@ -738,5 +738,161 @@
     "includes": [
       "collector"
     ]
+  },
+  {
+    "name": "R75 alternatives hosted run",
+    "question": "{lead} {left} hosted run or {right} local decision{tail}.",
+    "expected": "ask_run",
+    "includes": [],
+    "variants": {
+      "lead": [
+        "I need",
+        "I might need",
+        "I am unsure whether I need"
+      ],
+      "left": [
+        "a",
+        "the",
+        "my"
+      ],
+      "right": [
+        "a",
+        "the",
+        "our"
+      ],
+      "tail": [
+        ", I'm unsure which",
+        "; I don't know which"
+      ]
+    }
+  },
+  {
+    "name": "R75 alternatives local decision",
+    "question": "{lead} {left} local decision or {right} hosted run{tail}.",
+    "expected": "ask_run",
+    "includes": [],
+    "variants": {
+      "lead": [
+        "I need",
+        "I might need",
+        "I am unsure whether I need"
+      ],
+      "left": [
+        "a",
+        "the",
+        "my"
+      ],
+      "right": [
+        "a",
+        "the",
+        "our"
+      ],
+      "tail": [
+        ", I'm unsure which",
+        "; I don't know which"
+      ]
+    }
+  },
+  {
+    "name": "R75 producer request with background",
+    "question": "{background}{join}{lead} {goal} of my execution receipt.",
+    "expected": "receipt_producer",
+    "includes": [],
+    "variants": {
+      "background": [
+        "A hosted run exists",
+        "I already found the local decision record"
+      ],
+      "join": [
+        ". ",
+        ", but ",
+        "; ",
+        " and "
+      ],
+      "lead": [
+        "Help me identify",
+        "I want",
+        "I am looking for",
+        "My objective is to find"
+      ],
+      "goal": [
+        "the producer",
+        "the producing attempt"
+      ]
+    }
+  },
+  {
+    "name": "R75 embedded hosted goal",
+    "question": "My execution receipt mentions a producer{join}{request} {name}.",
+    "expected": "hosted",
+    "includes": [],
+    "variants": {
+      "join": [
+        ". ",
+        " while ",
+        ", but ",
+        "; ",
+        " and ",
+        " yet "
+      ],
+      "request": [
+        "I'm trying to open",
+        "I am looking for",
+        "please open"
+      ],
+      "name": [
+        "the hosted run",
+        "my hosted dashboard run"
+      ]
+    }
+  },
+  {
+    "name": "R75 artifact answer preface",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "variants": {
+      "preface": [
+        "Yes, ",
+        "Okay, ",
+        "Yes please, ",
+        ""
+      ],
+      "request": [
+        "please open",
+        "could you open",
+        "I mean"
+      ],
+      "name": [
+        "the hosted run",
+        "my hosted dashboard run"
+      ],
+      "tail": [
+        "",
+        " for me",
+        ", thanks"
+      ]
+    },
+    "answer": "{preface}{request} {name}{tail}."
+  },
+  {
+    "name": "R75 undecided between two named artifacts",
+    "question": "I am {uncertain} between {left} local decision and {right} hosted run.",
+    "expected": "ask_run",
+    "includes": [],
+    "variants": {
+      "uncertain": [
+        "undecided",
+        "unsure"
+      ],
+      "left": [
+        "a",
+        "the"
+      ],
+      "right": [
+        "a",
+        "my"
+      ]
+    }
   }
 ]
