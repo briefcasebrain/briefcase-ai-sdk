@@ -61056,5 +61056,241 @@
     "question": "Local SDK metadata or application stdout? My execution receipt mentions a producer. ",
     "expected": "ask_subject",
     "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 0",
+    "question": "My execution receipt mentions a producer, please open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 1",
+    "question": "My execution receipt mentions a producer: please open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 2",
+    "question": "My execution receipt mentions a producer \u2014 please open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 3",
+    "question": "My execution receipt mentions a producer - please open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 4",
+    "question": "My execution receipt mentions a producer (please open the hosted run)",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 5",
+    "question": "Because my execution receipt mentions a producer, please open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 6",
+    "question": "please open the hosted run (my execution receipt mentions a producer).",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 7",
+    "question": "please open the hosted run \u2014 my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 8",
+    "question": "My execution receipt mentions a producer so please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 9",
+    "question": "My execution receipt mentions a producer, can you open the hosted dashboard run ID?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 10",
+    "question": "My execution receipt mentions a producer: can you open the hosted dashboard run ID?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 11",
+    "question": "My execution receipt mentions a producer \u2014 can you open the hosted dashboard run ID?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 12",
+    "question": "My execution receipt mentions a producer - can you open the hosted dashboard run ID?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 13",
+    "question": "My execution receipt mentions a producer (can you open the hosted dashboard run ID)",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 14",
+    "question": "Because my execution receipt mentions a producer, can you open the hosted dashboard run ID?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 15",
+    "question": "can you open the hosted dashboard run ID (my execution receipt mentions a producer).",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 16",
+    "question": "can you open the hosted dashboard run ID \u2014 my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 17",
+    "question": "My execution receipt mentions a producer so can you open the hosted dashboard run ID.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 18",
+    "question": "My execution receipt mentions a producer, where can I find my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 19",
+    "question": "My execution receipt mentions a producer: where can I find my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 20",
+    "question": "My execution receipt mentions a producer \u2014 where can I find my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 21",
+    "question": "My execution receipt mentions a producer - where can I find my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 22",
+    "question": "My execution receipt mentions a producer (where can I find my hosted run)",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 23",
+    "question": "Because my execution receipt mentions a producer, where can I find my hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 24",
+    "question": "where can I find my hosted run (my execution receipt mentions a producer).",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 25",
+    "question": "where can I find my hosted run \u2014 my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt clause boundary 26",
+    "question": "My execution receipt mentions a producer so where can I find my hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt question order across clauses 27",
+    "question": "Please open the hosted run, who produced the artifact on my execution receipt?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt question order across clauses 28",
+    "question": "Who produced the artifact on my execution receipt: please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt question order across clauses 29",
+    "question": "My execution receipt mentions the producer (the producing attempt).",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt question order across clauses 30",
+    "question": "I have a workflow receipt. Can you help?",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Separated receipt background and goal 0",
+    "question": "Open the hosted run & my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Separated receipt background and goal 1",
+    "question": "My execution receipt mentions a producer / please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Separated receipt background and goal 2",
+    "question": "My execution receipt mentions a producer | Can you open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Codex compound receipt control 0",
+    "question": "Since my execution receipt mentions a producer, please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Codex compound receipt control 1",
+    "question": "Can you help me find my local decision record, my execution receipt mentions a producer?",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Codex compound receipt control 2",
+    "question": "Hosted run or local decision record, my execution receipt mentions a producer?",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Polite artifact clarification 0",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "answer": "Could you open the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Polite artifact clarification 1",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "answer": "Would you show me the reply?",
+    "expected": "reply",
+    "includes": []
   }
 ]

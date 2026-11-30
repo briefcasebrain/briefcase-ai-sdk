@@ -7,7 +7,7 @@
   "docs_slug": "review/mcp-server",
   "status": "experimental",
   "requires_extra": "mcp",
-  "verified_against": "Server tools tested in-process with mcp 1.x. Registration run against Claude Code 2.1.330. The server needs mcp 1.x and refuses to start with mcp 2.x.",
+  "verified_against": "The SDK extra pins mcp>=1.2,<3. The registered tool get_execution_receipt takes receipt_id.",
   "docs_path": "README.md#using-with-ai-tools-cursor-claude-code-codex-",
   "status_id": "mcp"
 }

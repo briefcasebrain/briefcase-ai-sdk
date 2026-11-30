@@ -114,7 +114,8 @@ export class ExecutionAttempt implements AttemptIdentity {
     const report: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       (key: string, value: unknown, context?: { source?: string }) => {
         if (key === "version" && value === 1 && context?.source !== "1") {
-          return undefined;
+          // Preserve the key so schema validation can still reject unexpected evidence fields.
+          return context?.source ?? null;
         }
         return value;
       });

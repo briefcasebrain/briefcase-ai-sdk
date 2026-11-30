@@ -2771,8 +2771,9 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
 
 
 def _explicit_artifact_choice(table, clause):
+    lead = "(?:" + table["resolvedArtifactLead"] + "|" + table["receiptInvestigation"]["requestObjectLead"] + ")"
     for goal, pattern in table["artifactChoices"].items():
-        selection = table["resolvedArtifactLead"] + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
+        selection = lead + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
         if re.fullmatch(selection, clause, re.I):
             return goal
     return None
@@ -2827,6 +2828,15 @@ def _investigation_next_step(table, key, turns, facts):
     ):
         return "jsonl"
     return key
+
+
+def _receipt_routing_text(spec, turn):
+    if not turn:
+        return turn
+    # Keep unrelated source locators and ordinary request punctuation intact.
+    return "".join(re.sub(spec["subjectBoundary"], ". ", sentence, flags=re.I)
+                   if _matches(spec["context"], sentence) else sentence
+                   for sentence in re.split(spec["sentenceSeparator"], turn))
 
 
 def _receipt_investigation(table, question, answer):
@@ -2893,8 +2903,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
     if _matches(receipt_spec["context"], "\n".join(turn for turn in (question, answer) if turn)):
         # Preserve the ordinary guide's subject/clarification boundaries, even for
         # compound requests. Evidence reconciliation still receives the original report.
-        route_question = re.sub(receipt_spec["subjectBoundary"], ". ", question, flags=re.I)
-        route_answer = re.sub(receipt_spec["subjectBoundary"], ". ", answer, flags=re.I) if answer else answer
+        route_question = _receipt_routing_text(receipt_spec, question)
+        route_answer = _receipt_routing_text(receipt_spec, answer)
     key, facts = _next_step(table, route_question, route_answer, shell, inherited, privacy_notes, origin)
     turns = (question, answer)
     account = _lookup_account(table, turns)

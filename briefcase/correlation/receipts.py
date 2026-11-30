@@ -144,7 +144,7 @@ class ExecutionAttempt:
     def approve_report(self, report_ref: str, report_revision: str, report_bytes: bytes, *,
                        expected_generation: int) -> PreparedEvent:
         """Bind approval to the exact edition inspected and its recorded evidence."""
-        report = json.loads(report_bytes)
+        report = json.loads(report_bytes.decode("utf-8-sig"))
         if not isinstance(report, dict) or type(report.get("version")) is not int or report["version"] != 1:
             raise ValueError("Expected a version 1 report manifest")
         return self.prepare("approval", expected_generation=expected_generation, report_ref=report_ref,

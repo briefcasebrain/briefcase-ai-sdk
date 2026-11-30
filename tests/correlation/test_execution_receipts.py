@@ -157,6 +157,15 @@ def test_approval_binds_inspected_bytes_and_their_evidence():
         raw = json.dumps(manifest).replace('"version": 1', '"version": ' + numeric_token).encode()
         with pytest.raises(ValueError):
             attempt.approve_report("report", "edition-B", raw, expected_generation=3)
+    nested = dict(manifest, evidence=[dict(manifest["evidence"][0], version=1.0)])
+    with pytest.raises(ValueError, match="Unknown workflow event field"):
+        attempt.approve_report("report", "edition-B", json.dumps(nested).encode(), expected_generation=3)
+    for encoding in ("utf-16", "utf-32"):
+        with pytest.raises(ValueError):
+            attempt.approve_report("report", "edition-B", json.dumps(manifest).encode(encoding), expected_generation=3)
+    bom = json.dumps(manifest).encode("utf-8-sig")
+    approval = attempt.approve_report("report", "edition-B", bom, expected_generation=3)
+    assert approval.to_dict()["report_sha256"] == hashlib.sha256(bom).hexdigest()
     for indent in (None, 2):
         raw = json.dumps(manifest, indent=indent).encode()
         event = attempt.approve_report("report", "edition-B", raw, expected_generation=3).to_dict()

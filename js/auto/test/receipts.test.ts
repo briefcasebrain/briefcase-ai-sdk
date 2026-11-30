@@ -87,6 +87,14 @@ it("binds approval to the exact inspected bytes and evidence", async () => {
     const bytes = Buffer.from(JSON.stringify(manifest).replace('"version":1', '"version":' + raw));
     expect(() => attempt.approveReport("report", "edition-B", bytes, 3)).toThrow();
   }
+  const raw = JSON.stringify(manifest);
+  const nested = raw.replace('"evidence":[{', '"evidence":[{"version":1.0,');
+  expect(nested).not.toBe(raw);
+  expect(() => attempt.approveReport("report", "edition-B", Buffer.from(nested), 3)).toThrow("Unknown workflow event field");
+  expect(() => attempt.approveReport("report", "edition-B", Buffer.from(raw, "utf16le"), 3)).toThrow();
+  const bom = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(raw)]);
+  expect(attempt.approveReport("report", "edition-B", bom, 3).toObject().report_sha256)
+    .toBe(createHash("sha256").update(bom).digest("hex"));
   for (const indent of [0, 2]) {
     const bytes = Buffer.from(JSON.stringify(manifest, null, indent));
     const approval = attempt.approveReport("report", "edition-B", bytes, 3).toObject();
