@@ -107,16 +107,16 @@
     },
     "ask_run": {
       "kind": "ask",
-      "text": "Did the original launch create {first} or submit {second}? Check the launch command or submission receipt.",
+      "text": "How was the original job launched?",
       "replyPrefix": "Original artifact: ",
       "answerOptions": [
         {
           "subject": "decision",
-          "label": "a local SDK decision"
+          "label": "An SDK process ran locally"
         },
         {
           "subject": "hosted",
-          "label": "a hosted dashboard run"
+          "label": "A hosted dashboard run was submitted"
         }
       ]
     },
@@ -6482,31 +6482,8 @@
       "default": "ask_subject"
     },
     "hostedAction": "hosted",
-    "clarificationNames": {
-      "reply": "(?:the )?words returned to (?:the )?caller"
-    },
-    "switchLead": "^(?:(?:actually|on second thought)[, ]+)?(?:instead|new (?:task|question)|change of (?:plan|topic)|switching (?:tasks|topics))\\b[,:\\s]*",
-    "answerBinding": {
-      "uncertain": "\\b(?:still\\s+(?:waiting|deciding)|(?:unsure|uncertain|undecided|unclear)|not\\s+(?:sure|certain)|(?:can(?:not|[’']t)|could\\s+not)\\s+(?:tell|decide)|(?:haven[’']t|have\\s+not|hasn[’']t|has\\s+not)\\s+(?:yet\\s+)?(?:decided|chosen|selected)|(?:do\\s+not|don[’']t)\\s+(?:know|remember)\\s+(?:which|what)|maybe|perhaps|possibly|not\\s+(?:that|this)\\s+one)\\b",
-      "relayQuestion": "\\b(?:ask|confirm|learn|find\\s+out)\\s+(?:which|what)\\s+(?:they|the (?:customer|requester|operator))\\s+(?:want|need)\\b",
-      "relayPreference": "^(they|(?:the\\s+)?(?:customer|requester|operator|support))\\s+(?:wants?|needs?|means?|chooses?|prefers?)\\b",
-      "adoption": "^(?:(?:support|my (?:team|teammate)|the (?:customer|requester|operator))\\s+(?:asked\\s+(?:me|us)\\s+for|wants?|needs?)\\s+)(.+?),?\\s+(?:so\\s+)?that(?:['’]s|\\s+is)\\s+what\\s+(?:I|we)\\s+(?:want|need)\\s*$",
-      "hostedWitnessTail": "\\s+(?:that\\s+)?(?:I|we)\\s+(?:(?:already|personally|originally)\\s+)*(?:submitted|launched)\\s*$",
-      "desireToOpen": "^(?:I|we)\\s+(?:want|need|would\\s+like)\\s+to\\s+",
-      "identifyingLead": "^(?:it\\s+(?:was|is)|(?:the|my|our)\\s+(?:run|record|artifact|submission|output)\\s+(?:I|we)\\s+(?:mean|want|need|chose)\\s+is)\\s+",
-      "hostedMetadataTail": "(?:\\s+(?:in|to)\\s+(?:the\\s+)?|,\\s*)(?:workspace|run\\s+ID)\\b.*$",
-      "dashboardSubmission": "\\b(?:hosted\\s+)?dashboard\\s+(?:run|submission)\\b",
-      "originalLaunch": {
-        "hosted": "^(?:(?:I|we)\\s+(?:(?:personally|already|originally)\\s+)*(?:submitted\\s+(?:the\\s+)?(?:original\\s+)?hosted\\s+(?:dashboard\\s+)?run|(?:ran|used)\\s+briefcase-ai\\s+run\\s+submit))$",
-        "decision": "^(?:(?:I|we)\\s+(?:ran|launched)\\s+(?:the\\s+)?(?:original\\s+)?local\\s+(?:(?:Python|Node)\\s+)?SDK(?:\\s+(?:process|application|app))?|(?:the|my|our)\\s+original\\s+launch\\s+used\\s+(?:the\\s+)?local\\s+SDK)$"
-      },
-      "withdrawal": "\\b(?:I|we)\\s+(?:(?:take|withdraw)\\s+(?:that|my choice|our choice)(?:\\s+back)?|(?:changed|have changed)\\s+(?:my|our)\\s+mind|(?:do\\s+not|don[’']t|no\\s+longer)\\s+(?:actually\\s+)?(?:mean|want|choose|need)\\s+(?:that|this|it|the\\s+(?:hosted|local|application|app|SDK)))\\b",
-      "identifyingTail": "\\s+(?:(?:is|was)\\s+(?:the one|what)\\s+)?(?:I|we)\\s+(?:mean|want|need|chose)$",
-      "requestedOwner": "\\b(?:which|what)\\s+(?:(?:of\\s+(?:those|these)|one|artifact|run|record|output)\\s+)?(?:the\\s+)?(customer|requester|operator|support)\\s+(?:wants?|needs?|requested)\\b",
-      "originalRequester": "\\b(?:the\\s+)?(customer|requester|operator|support)\\s+(?:asked|requested)\\b",
-      "confirmedOwner": "^(?:I|we)\\s+(?:checked|confirmed)\\s+with\\s+(?:the\\s+)?(customer|requester|operator|support)\\s*[:,]\\s*(.+)$",
-      "confirmedPreference": "\\s+(?:is|was)\\s+(?:wanted|requested|needed|selected)$"
-    }
+    "unsureLabel": "Still unsure",
+    "cliChoiceHelp": "For these four menu questions, enter the displayed number or the exact label. Start record-help again for a different task. Other clarification questions still accept free text."
   },
   "receiptInvestigation": {
     "context": {

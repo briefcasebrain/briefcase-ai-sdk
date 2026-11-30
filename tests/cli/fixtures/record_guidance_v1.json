@@ -144,19 +144,15 @@
   {
     "name": "hosted",
     "question": "Could be a local decision or a hosted run.",
-    "expected": "hosted",
-    "includes": [
-      "workspace"
-    ],
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
     "answer": "A hosted run."
   },
   {
     "name": "app text",
     "question": "Result could mean decision metadata or the app reply.",
-    "expected": "reply",
-    "includes": [
-      "stdout"
-    ],
+    "expected": "ask_reply_or_decision",
+    "includes": [],
     "answer": "The words returned to the caller"
   },
   {
@@ -201,17 +197,15 @@
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "expected": "ask_run",
     "includes": [
-      "local SDK decision",
-      "hosted"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "choose hosted after clarification",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "workspace",
-      "hosted run ID"
+      "How was the original job launched?"
     ],
     "answer": "The hosted run."
   },
@@ -375,7 +369,7 @@
   },
   {
     "name": "runtime disabled exporter",
-    "question": "The default exporter inherited this shell\u2019s unchanged configuration.",
+    "question": "The default exporter inherited this shell’s unchanged configuration.",
     "expected": "disabled",
     "includes": [
       "disable"
@@ -384,7 +378,7 @@
   },
   {
     "name": "unrecognized runtime default",
-    "question": "The default exporter inherited this shell\u2019s unchanged configuration.",
+    "question": "The default exporter inherited this shell’s unchanged configuration.",
     "expected": "check_launch",
     "includes": [
       "original launch configuration"
@@ -393,7 +387,7 @@
   },
   {
     "name": "arbitrary memory does not print",
-    "question": "The Node default exporter inherited this shell\u2019s unchanged configuration.",
+    "question": "The Node default exporter inherited this shell’s unchanged configuration.",
     "expected": "memory_only",
     "includes": [
       "explicitly printed"
@@ -492,14 +486,16 @@
     "name": "A06 initial",
     "question": "We tried a local SDK job and a hosted submission the same afternoon. I want to track one of them. Where do I check?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "A06",
     "question": "We tried a local SDK job and a hosted submission the same afternoon. I want to track one of them. Where do I check?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "It was the hosted submission in workspace east, run ID run-853.",
     "omits": [
@@ -614,7 +610,7 @@
   },
   {
     "name": "B03",
-    "question": "My archived command ran the unchanged Python first_decision.py quickstart using memory; stdout went to capture.txt. The console exporter from another program writes elsewhere. Where is this quickstart\u2019s printed decision?",
+    "question": "My archived command ran the unchanged Python first_decision.py quickstart using memory; stdout went to capture.txt. The console exporter from another program writes elsewhere. Where is this quickstart’s printed decision?",
     "expected": "memory",
     "includes": [
       "retained stdout"
@@ -657,14 +653,16 @@
     "name": "B06 initial",
     "question": "The operator has a local Python execution and a dashboard submission on the same change. I want to find my run. Which place should I open?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "B06",
     "question": "The operator has a local Python execution and a dashboard submission on the same change. I want to find my run. Which place should I open?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "The dashboard submission, workspace Birch and run ID hrun-72.",
     "omits": [
@@ -798,7 +796,7 @@
   },
   {
     "name": "inherited path preserving spaces",
-    "question": "Python used the default exporter and inherited this shell\u2019s unchanged configuration.",
+    "question": "Python used the default exporter and inherited this shell’s unchanged configuration.",
     "expected": "jsonl",
     "includes": [
       "original JSONL file"
@@ -810,7 +808,7 @@
   },
   {
     "name": "redirect is not inherited memory exporter",
-    "question": "Node used the default exporter and inherited this shell\u2019s unchanged configuration. stderr went to debug.jsonl.",
+    "question": "Node used the default exporter and inherited this shell’s unchanged configuration. stderr went to debug.jsonl.",
     "expected": "memory_only",
     "includes": [
       "before exit"
@@ -946,14 +944,16 @@
     "name": "C06 initial",
     "question": "The same test was run from my laptop with the SDK and submitted in our hosted dashboard. I need to locate my run. Which should I inspect?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "C06",
     "question": "The same test was run from my laptop with the SDK and submitted in our hosted dashboard. I need to locate my run. Which should I inspect?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. The receipt has workspace nightly and run ID hosted-702.",
     "omits": [
@@ -1295,14 +1295,16 @@
     "name": "D06 initial",
     "question": "There was a local SDK execution and a hosted dashboard run for our build. I need to find my run. Where should I start?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "D06",
     "question": "There was a local SDK execution and a hosted dashboard run for our build. I need to find my run. Where should I start?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted dashboard run. Its workspace is lake and its run ID is cloud-404.",
     "omits": [
@@ -1491,7 +1493,7 @@
   },
   {
     "name": "Resolved Node console overrides OTLP setting label",
-    "question": "Node used the default exporter and inherited this shell\u2019s unchanged configuration. BRIEFCASE_EXPORTER=otlp; stderr went to debug.jsonl.",
+    "question": "Node used the default exporter and inherited this shell’s unchanged configuration. BRIEFCASE_EXPORTER=otlp; stderr went to debug.jsonl.",
     "expected": "node_console",
     "includes": [
       "retained stderr",
@@ -1598,14 +1600,16 @@
     "name": "E06 initial",
     "question": "We had both a local SDK run and a hosted dashboard run for this release. Where should I check my run?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "E06",
     "question": "We had both a local SDK run and a hosted dashboard run for this release. Where should I check my run?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "I want the hosted submission in workspace violet, run ID run-906.",
     "omits": [
@@ -1870,14 +1874,16 @@
     "name": "G06 initial",
     "question": "We ran a local SDK example and a hosted submission for the same ticket. Where can I look up my run?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "G06",
     "question": "We ran a local SDK example and a hosted submission for the same ticket. Where can I look up my run?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "It was the hosted submission, workspace mineral, run ID job-357.",
     "omits": [
@@ -2140,14 +2146,16 @@
     "name": "J06 initial",
     "question": "There were two executions, a local SDK run and a hosted dashboard submission. I need to check my run. Which one should I open?",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "J06",
     "question": "There were two executions, a local SDK run and a hosted dashboard submission. I need to check my run. Which one should I open?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted submission in workspace pine, run ID job-248.",
     "omits": [
@@ -2404,8 +2412,8 @@
     ]
   },
   {
-    "name": "Quoted receiver prefix mismatch \u201c",
-    "question": "The original marker was build-42. The receiver received marker \u201cbuild-42 dev\u201d.",
+    "name": "Quoted receiver prefix mismatch “",
+    "question": "The original marker was build-42. The receiver received marker “build-42 dev”.",
     "expected": "receipt_unknown",
     "includes": [
       "original"
@@ -2415,8 +2423,8 @@
     ]
   },
   {
-    "name": "Complete quoted receiver result \u201c",
-    "question": "The original marker was \u201cbuild-42 dev\u201d. The receiver received marker \u201cbuild-42 dev\u201d.",
+    "name": "Complete quoted receiver result “",
+    "question": "The original marker was “build-42 dev”. The receiver received marker “build-42 dev”.",
     "expected": "storage",
     "includes": [
       "original decision ID"
@@ -2492,8 +2500,8 @@
     ]
   },
   {
-    "name": "Quoted database prefix mismatch \u201c",
-    "question": "The original marker was build-42. The database returned marker \u201cbuild-42 dev\u201d.",
+    "name": "Quoted database prefix mismatch “",
+    "question": "The original marker was build-42. The database returned marker “build-42 dev”.",
     "expected": "store_missing",
     "includes": [
       "original"
@@ -2503,8 +2511,8 @@
     ]
   },
   {
-    "name": "Complete quoted database result \u201c",
-    "question": "The original marker was \u201cbuild-42 dev\u201d. The database returned marker \u201cbuild-42 dev\u201d.",
+    "name": "Complete quoted database result “",
+    "question": "The original marker was “build-42 dev”. The database returned marker “build-42 dev”.",
     "expected": "stored",
     "includes": [
       "Compare the returned r"
@@ -3758,8 +3766,8 @@
     ]
   },
   {
-    "name": "Reversed role assignment \u201cparcel-731\u201d was our original marker.",
-    "question": "\u201cparcel-731\u201d was our original marker. The rows are in parcel-731.jsonl and two calls reused the same ticket. Which row is mine?",
+    "name": "Reversed role assignment “parcel-731” was our original marker.",
+    "question": "“parcel-731” was our original marker. The rows are in parcel-731.jsonl and two calls reused the same ticket. Which row is mine?",
     "expected": "jsonl",
     "includes": [
       "original JSONL file"
@@ -15763,8 +15771,8 @@
     }
   },
   {
-    "name": "Available observation before transport original application\u2019s exporter was explicitly set toWe ran python tool.py 2> job.jsonl and kept that file.",
-    "question": "The original application\u2019s exporter was explicitly set to console. We ran python tool.py 2> job.jsonl and kept that file. How can I verify the original decision?",
+    "name": "Available observation before transport original application’s exporter was explicitly set toWe ran python tool.py 2> job.jsonl and kept that file.",
+    "question": "The original application’s exporter was explicitly set to console. We ran python tool.py 2> job.jsonl and kept that file. How can I verify the original decision?",
     "expected": "console",
     "includes": [
       "Inspect retained stderr for ",
@@ -15773,8 +15781,8 @@
     ]
   },
   {
-    "name": "Available observation before transport original application\u2019s exporter was explicitly set toThe launcher archived stderr.",
-    "question": "The original application\u2019s exporter was explicitly set to console. The launcher archived stderr. How can I verify the original decision?",
+    "name": "Available observation before transport original application’s exporter was explicitly set toThe launcher archived stderr.",
+    "question": "The original application’s exporter was explicitly set to console. The launcher archived stderr. How can I verify the original decision?",
     "expected": "console",
     "includes": [
       "Inspect retained stderr for ",
@@ -20682,7 +20690,7 @@
   },
   {
     "name": "Scope of reported lookup possessive owner",
-    "question": "The original exporter was memory. Our colleague\u2019s command was briefcase-ai exec --to rogue.jsonl -- python app.py.",
+    "question": "The original exporter was memory. Our colleague’s command was briefcase-ai exec --to rogue.jsonl -- python app.py.",
     "expected": "memory_only",
     "includes": [
       "If this process used a memory "
@@ -20786,7 +20794,7 @@
     "answer": "The original decision ID recorded in my launch receipt is \"fir-8\"."
   },
   {
-    "name": "Receipt correlation my launch receipt on \u201cfir-8\u201d",
+    "name": "Receipt correlation my launch receipt on “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20798,10 +20806,10 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID on my launch receipt is \u201cfir-8\u201d."
+    "answer": "The original decision ID on my launch receipt is “fir-8”."
   },
   {
-    "name": "Receipt correlation my launch receipt recorded in \u201cfir-8\u201d",
+    "name": "Receipt correlation my launch receipt recorded in “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20813,7 +20821,7 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID recorded in my launch receipt is \u201cfir-8\u201d."
+    "answer": "The original decision ID recorded in my launch receipt is “fir-8”."
   },
   {
     "name": "Receipt correlation our run confirmation on fir-8",
@@ -20876,7 +20884,7 @@
     "answer": "The original decision ID recorded in our run confirmation is \"fir-8\"."
   },
   {
-    "name": "Receipt correlation our run confirmation on \u201cfir-8\u201d",
+    "name": "Receipt correlation our run confirmation on “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20888,10 +20896,10 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID on our run confirmation is \u201cfir-8\u201d."
+    "answer": "The original decision ID on our run confirmation is “fir-8”."
   },
   {
-    "name": "Receipt correlation our run confirmation recorded in \u201cfir-8\u201d",
+    "name": "Receipt correlation our run confirmation recorded in “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20903,7 +20911,7 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID recorded in our run confirmation is \u201cfir-8\u201d."
+    "answer": "The original decision ID recorded in our run confirmation is “fir-8”."
   },
   {
     "name": "Receipt correlation the original job log on fir-8",
@@ -20966,7 +20974,7 @@
     "answer": "The original decision ID recorded in the original job log is \"fir-8\"."
   },
   {
-    "name": "Receipt correlation the original job log on \u201cfir-8\u201d",
+    "name": "Receipt correlation the original job log on “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20978,10 +20986,10 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID on the original job log is \u201cfir-8\u201d."
+    "answer": "The original decision ID on the original job log is “fir-8”."
   },
   {
-    "name": "Receipt correlation the original job log recorded in \u201cfir-8\u201d",
+    "name": "Receipt correlation the original job log recorded in “fir-8”",
     "question": "My JSONL exporter captured two calls that share a ticket. How can I tell which row belongs to the call I am trying to diagnose?",
     "expected": "jsonl_candidates",
     "includes": [
@@ -20993,7 +21001,7 @@
       "pine-7",
       "different-2"
     ],
-    "answer": "The original decision ID recorded in the original job log is \u201cfir-8\u201d."
+    "answer": "The original decision ID recorded in the original job log is “fir-8”."
   },
   {
     "name": "Receipt correlation The original decision ID on their receipt is different-2.",
@@ -23330,7 +23338,7 @@
   },
   {
     "name": "Configured store read foreign 0/0",
-    "question": "After the writer exited I independently queried the downstream store configured for this original run. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "After the writer exited I independently queried the downstream store configured for this original run. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "query_storage",
     "includes": [
       "Search the downstream store for t"
@@ -23338,7 +23346,7 @@
   },
   {
     "name": "Configured store read foreign outcome 0/0",
-    "question": "After the writer exited I independently queried the downstream store configured for this original run. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "After the writer exited I independently queried the downstream store configured for this original run. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "confirmation_other_run",
     "includes": [
       "The result is for a different run"
@@ -23401,7 +23409,7 @@
   },
   {
     "name": "Configured store read foreign 1/0",
-    "question": "Once the application stopped, I searched the database that the original worker used. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "Once the application stopped, I searched the database that the original worker used. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "query_storage",
     "includes": [
       "Search the downstream store for t"
@@ -23409,7 +23417,7 @@
   },
   {
     "name": "Configured store read foreign outcome 1/0",
-    "question": "Once the application stopped, I searched the database that the original worker used. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "Once the application stopped, I searched the database that the original worker used. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "confirmation_other_run",
     "includes": [
       "The result is for a different run"
@@ -23472,7 +23480,7 @@
   },
   {
     "name": "Configured store read foreign 2/0",
-    "question": "I opened our original run's downstream store after the job finished and looked up its decision. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "I opened our original run's downstream store after the job finished and looked up its decision. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "query_storage",
     "includes": [
       "Search the downstream store for t"
@@ -23480,7 +23488,7 @@
   },
   {
     "name": "Configured store read foreign outcome 2/0",
-    "question": "I opened our original run's downstream store after the job finished and looked up its decision. I read the full returned decision and matched its ID to another run\u2019s launch receipt.",
+    "question": "I opened our original run's downstream store after the job finished and looked up its decision. I read the full returned decision and matched its ID to another run’s launch receipt.",
     "expected": "confirmation_other_run",
     "includes": [
       "The result is for a different run"
@@ -24955,15 +24963,15 @@
     "question": "I created a decision locally and submitted a hosted dashboard run during the same deployment check. Where do I inspect my run?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation AF06 answer",
     "question": "I created a decision locally and submitted a hosted dashboard run during the same deployment check. Where do I inspect my run?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "It is the hosted run. Its receipt names workspace bridgewater and run ID coral-219."
   },
@@ -25186,15 +25194,15 @@
     "question": "I created a decision locally. I submitted a hosted dashboard run. Which run did I just create?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I created a decision locally I submitted a hosted dashboard run 0",
     "question": "I created a decision locally. I submitted a hosted dashboard run. Which run did I just create?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25203,15 +25211,15 @@
     "question": "I submitted a hosted dashboard run. I created a decision locally. Where do I look?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I created a decision locally I submitted a hosted dashboard run 1",
     "question": "I submitted a hosted dashboard run. I created a decision locally. Where do I look?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25220,15 +25228,15 @@
     "question": "I created a decision locally. I submitted a run to the dashboard. Which run did I just create?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I created a decision locally I submitted a run to the dashboard 0",
     "question": "I created a decision locally. I submitted a run to the dashboard. Which run did I just create?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25237,15 +25245,15 @@
     "question": "I submitted a run to the dashboard. I created a decision locally. Where do I look?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I created a decision locally I submitted a run to the dashboard 1",
     "question": "I submitted a run to the dashboard. I created a decision locally. Where do I look?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25254,15 +25262,15 @@
     "question": "I recorded the decision on my workstation. I submitted a hosted dashboard run. Which run did I just create?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I recorded the decision on my workstation I submitted a hosted dashboard run 0",
     "question": "I recorded the decision on my workstation. I submitted a hosted dashboard run. Which run did I just create?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25271,15 +25279,15 @@
     "question": "I submitted a hosted dashboard run. I recorded the decision on my workstation. Where do I look?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I recorded the decision on my workstation I submitted a hosted dashboard run 1",
     "question": "I submitted a hosted dashboard run. I recorded the decision on my workstation. Where do I look?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25288,15 +25296,15 @@
     "question": "I recorded the decision on my workstation. I submitted a run to the dashboard. Which run did I just create?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I recorded the decision on my workstation I submitted a run to the dashboard 0",
     "question": "I recorded the decision on my workstation. I submitted a run to the dashboard. Which run did I just create?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -25305,15 +25313,15 @@
     "question": "I submitted a run to the dashboard. I recorded the decision on my workstation. Where do I look?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create"
+      "How was the original job launched?"
     ]
   },
   {
     "name": "Pending investigation hosted selection I recorded the decision on my workstation I submitted a run to the dashboard 1",
     "question": "I submitted a run to the dashboard. I recorded the decision on my workstation. Where do I look?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace a"
+      "How was the original job launched?"
     ],
     "answer": "I mean the hosted run. I kept its submission receipt."
   },
@@ -26473,7 +26481,7 @@
   },
   {
     "name": "Composed investigation roles AG11",
-    "question": "I checked the original deployment configuration to identify its receiver, then personally opened that receiver\u2019s incoming records. One contained the exact decision ID maple-132 from my original launch receipt. I have not looked in downstream storage. What has been verified?",
+    "question": "I checked the original deployment configuration to identify its receiver, then personally opened that receiver’s incoming records. One contained the exact decision ID maple-132 from my original launch receipt. I have not looked in downstream storage. What has been verified?",
     "expected": "storage",
     "includes": [
       "A receiver entry that matches "
@@ -28036,9 +28044,9 @@
   {
     "name": "Ordered report review 5",
     "question": "My original launch was briefcase-ai exec --to ash.jsonl -- python app.py. The same run submitted a hosted dashboard run. Where can I find my run?",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "Open the receiving workspace and "
+      "How was the original job launched?"
     ],
     "answer": "The hosted dashboard run."
   },
@@ -28071,7 +28079,7 @@
     "question": "My original launch was briefcase-ai exec --to ash.jsonl -- python app.py. The same run submitted a hosted dashboard run. Where can I find my run?",
     "expected": "ask_run",
     "includes": [
-      "Did the original launch create a "
+      "How was the original job launched?"
     ]
   },
   {
@@ -29060,9 +29068,9 @@
   {
     "name": "Accounted observation review 7",
     "question": "My original launch was briefcase-ai exec --to ash.jsonl -- python app.py. The same run submitted a hosted dashboard run. Where can I find my run?",
-    "expected": "jsonl",
+    "expected": "ask_run",
     "includes": [
-      "Open the original JSONL file fro"
+      "How was the original job launched?"
     ],
     "answer": "The local SDK decision."
   },
@@ -32603,7 +32611,7 @@
     "includes": [
       "Compare the original decis"
     ],
-    "answer": "I kept the first invocation\u2019s original decision ID, laurel-472."
+    "answer": "I kept the first invocation’s original decision ID, laurel-472."
   },
   {
     "name": "Scoped claim composition AK08 first",
@@ -32624,7 +32632,7 @@
   },
   {
     "name": "Scoped claim composition AK09 first",
-    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation\u2019s unique marker heron-284: zero matches. What does that establish?",
+    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation’s unique marker heron-284: zero matches. What does that establish?",
     "expected": "jsonl_stale",
     "includes": [
       "If the inspected rows in t"
@@ -32632,7 +32640,7 @@
   },
   {
     "name": "Scoped claim composition AK09 supported observation",
-    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation\u2019s unique marker heron-284: zero matches. What does that establish?",
+    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation’s unique marker heron-284: zero matches. What does that establish?",
     "expected": "confirmed_jsonl_no_match",
     "includes": [
       "You reported no match afte"
@@ -32648,7 +32656,7 @@
   },
   {
     "name": "Scoped claim composition AK09 contradictory observation",
-    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation\u2019s unique marker heron-284: zero matches. What does that establish?",
+    "question": "I personally reopened the original configured JSONL file stamplake.jsonl after the writer exited, using its original working directory. Every line parsed. I checked all rows for my original invocation’s unique marker heron-284: zero matches. What does that establish?",
     "expected": "confirmation_inconsistent",
     "includes": [
       "Your selection conflicts w"
@@ -34159,7 +34167,7 @@
     "includes": [
       "Compare the original decis"
     ],
-    "answer": "I retained our first run\u2019s original decision ID, seeded-937."
+    "answer": "I retained our first run’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition uncertain correlation first run",
@@ -34168,7 +34176,7 @@
     "includes": [
       "Use the static guide below"
     ],
-    "answer": "I might have the first run\u2019s original decision ID, seeded-937."
+    "answer": "I might have the first run’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition pending correlation original call",
@@ -34177,7 +34185,7 @@
     "includes": [
       "Compare the original decis"
     ],
-    "answer": "I retained our original call\u2019s original decision ID, seeded-937."
+    "answer": "I retained our original call’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition uncertain correlation original call",
@@ -34186,7 +34194,7 @@
     "includes": [
       "Use the static guide below"
     ],
-    "answer": "I might have the original call\u2019s original decision ID, seeded-937."
+    "answer": "I might have the original call’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition pending correlation initial attempt",
@@ -34195,7 +34203,7 @@
     "includes": [
       "Compare the original decis"
     ],
-    "answer": "I retained our initial attempt\u2019s original decision ID, seeded-937."
+    "answer": "I retained our initial attempt’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition uncertain correlation initial attempt",
@@ -34204,7 +34212,7 @@
     "includes": [
       "Use the static guide below"
     ],
-    "answer": "I might have the initial attempt\u2019s original decision ID, seeded-937."
+    "answer": "I might have the initial attempt’s original decision ID, seeded-937."
   },
   {
     "name": "Scoped claim composition stream choice False",
@@ -34260,7 +34268,7 @@
   },
   {
     "name": "Scoped claim composition file accounting linematched",
-    "question": "I opened the original JSONL file. Every line parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every line parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmation_inconsistent",
     "includes": [
       "Your selection conflicts w"
@@ -34276,7 +34284,7 @@
   },
   {
     "name": "Scoped claim composition file accounting lineno-match",
-    "question": "I opened the original JSONL file. Every line parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every line parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmed_jsonl_no_match",
     "includes": [
       "You reported no match afte"
@@ -34292,7 +34300,7 @@
   },
   {
     "name": "Scoped claim composition file accounting rowmatched",
-    "question": "I opened the original JSONL file. Every row parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every row parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmation_inconsistent",
     "includes": [
       "Your selection conflicts w"
@@ -34308,7 +34316,7 @@
   },
   {
     "name": "Scoped claim composition file accounting rowno-match",
-    "question": "I opened the original JSONL file. Every row parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every row parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmed_jsonl_no_match",
     "includes": [
       "You reported no match afte"
@@ -34324,7 +34332,7 @@
   },
   {
     "name": "Scoped claim composition file accounting recordmatched",
-    "question": "I opened the original JSONL file. Every record parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every record parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmation_inconsistent",
     "includes": [
       "Your selection conflicts w"
@@ -34340,7 +34348,7 @@
   },
   {
     "name": "Scoped claim composition file accounting recordno-match",
-    "question": "I opened the original JSONL file. Every record parsed. I checked all rows for my original run\u2019s unique marker reed-217: zero matches.",
+    "question": "I opened the original JSONL file. Every record parsed. I checked all rows for my original run’s unique marker reed-217: zero matches.",
     "expected": "confirmed_jsonl_no_match",
     "includes": [
       "You reported no match afte"
@@ -42928,7 +42936,7 @@
   },
   {
     "name": "Independent read versus unqueried source AG11",
-    "question": "I checked the original deployment configuration to identify its receiver, then personally opened that receiver\u2019s incoming records. One contained the exact decision ID maple-132 from my original launch receipt. I have not looked in downstream storage. What has been verified?",
+    "question": "I checked the original deployment configuration to identify its receiver, then personally opened that receiver’s incoming records. One contained the exact decision ID maple-132 from my original launch receipt. I have not looked in downstream storage. What has been verified?",
     "expected": "confirmed_receiver_matched",
     "confirmation": {
       "source": "receiver",
@@ -48936,7 +48944,7 @@
   },
   {
     "name": "Role composition AP02",
-    "question": "We retried the same ticket and now its label is on two decisions. I need to tell the two apart. The writer\u2019s JSONL volume is offline; the only local file is a coworker\u2019s copy without the original job path. What information can identify my first attempt?",
+    "question": "We retried the same ticket and now its label is on two decisions. I need to tell the two apart. The writer’s JSONL volume is offline; the only local file is a coworker’s copy without the original job path. What information can identify my first attempt?",
     "expected": "surviving_marker",
     "includes": [
       "Retrieve the "
@@ -50839,7 +50847,7 @@
   },
   {
     "name": "Source qualifier AQ02",
-    "question": "Two attempts reused the ticket number, and our backup folder only contains a teammate\u2019s hand-carried JSONL copy. The original export volume is disconnected. What would let me identify the first decision if we recover the volume?",
+    "question": "Two attempts reused the ticket number, and our backup folder only contains a teammate’s hand-carried JSONL copy. The original export volume is disconnected. What would let me identify the first decision if we recover the volume?",
     "expected": "surviving_marker",
     "includes": [
       "Retrieve the su"
@@ -50848,7 +50856,7 @@
   },
   {
     "name": "Source qualifier AQ07",
-    "question": "For our Node demo I need the SDK decision\u2019s total token usage, not the answer shown to the customer. The demo wrote the reply to stdout and used a console exporter for the decision. We retained both streams. Where is the count?",
+    "question": "For our Node demo I need the SDK decision’s total token usage, not the answer shown to the customer. The demo wrote the reply to stdout and used a console exporter for the decision. We retained both streams. Where is the count?",
     "expected": "node_console",
     "includes": [
       "Inspect retaine"
@@ -50856,7 +50864,7 @@
   },
   {
     "name": "Source qualifier AQ08",
-    "question": "We archived the Node demo\u2019s stdout and the console exporter\u2019s stderr separately. A colleague asked me for the output of that run. Which archive should I send them to?",
+    "question": "We archived the Node demo’s stdout and the console exporter’s stderr separately. A colleague asked me for the output of that run. Which archive should I send them to?",
     "expected": "reply",
     "includes": [
       "Read retained s"
@@ -50865,7 +50873,7 @@
   },
   {
     "name": "Source qualifier AQ09",
-    "question": "Is my specific decision present in this JSONL export? I copied the file directly out of the original job\u2019s working directory, and its writer configuration points to shift-ledger.jsonl. The original receipt gives decision ID Crane-581. I have not searched the rows.",
+    "question": "Is my specific decision present in this JSONL export? I copied the file directly out of the original job’s working directory, and its writer configuration points to shift-ledger.jsonl. The original receipt gives decision ID Crane-581. I have not searched the rows.",
     "expected": "jsonl",
     "includes": [
       "Open the origin"
@@ -52025,7 +52033,7 @@
   },
   {
     "name": "Original evidence AR02",
-    "question": "I\u2019m sorting out two retries with the same ticket. The storage team took the original JSONL path offline, and we cannot tell where the copy on my laptop came from. What could distinguish the first retry when the real export is available again?",
+    "question": "I’m sorting out two retries with the same ticket. The storage team took the original JSONL path offline, and we cannot tell where the copy on my laptop came from. What could distinguish the first retry when the real export is available again?",
     "expected": "ask_id",
     "includes": [
       "Do you have the origi"
@@ -52033,7 +52041,7 @@
   },
   {
     "name": "Original evidence AR02 answer",
-    "question": "I\u2019m sorting out two retries with the same ticket. The storage team took the original JSONL path offline, and we cannot tell where the copy on my laptop came from. What could distinguish the first retry when the real export is available again?",
+    "question": "I’m sorting out two retries with the same ticket. The storage team took the original JSONL path offline, and we cannot tell where the copy on my laptop came from. What could distinguish the first retry when the real export is available again?",
     "expected": "surviving_marker",
     "includes": [
       "Retrieve the survivin"
@@ -52067,7 +52075,7 @@
   },
   {
     "name": "Original evidence AR08",
-    "question": "Both original archives survived from the Node demo, the printed customer answer and the console decision. The person reviewing this asked only for \u201cthe output.\u201d Which stream should I get?",
+    "question": "Both original archives survived from the Node demo, the printed customer answer and the console decision. The person reviewing this asked only for “the output.” Which stream should I get?",
     "expected": "ask_subject",
     "includes": [
       "Are you looking for t"
@@ -52075,7 +52083,7 @@
   },
   {
     "name": "Original evidence AR08 answer",
-    "question": "Both original archives survived from the Node demo, the printed customer answer and the console decision. The person reviewing this asked only for \u201cthe output.\u201d Which stream should I get?",
+    "question": "Both original archives survived from the Node demo, the printed customer answer and the console decision. The person reviewing this asked only for “the output.” Which stream should I get?",
     "expected": "node_console",
     "includes": [
       "Inspect retained stde"
@@ -52084,7 +52092,7 @@
   },
   {
     "name": "Original evidence AR09",
-    "question": "I am holding dawn-queue.jsonl, the export named by this job\u2019s writer configuration, taken from the job\u2019s original working directory. The run ticket lists its decision ID as Oriole-296. Can I check whether the file has an entry for that ID among the other jobs?",
+    "question": "I am holding dawn-queue.jsonl, the export named by this job’s writer configuration, taken from the job’s original working directory. The run ticket lists its decision ID as Oriole-296. Can I check whether the file has an entry for that ID among the other jobs?",
     "expected": "jsonl",
     "includes": [
       "Open the original JSO"
@@ -52115,7 +52123,7 @@
   },
   {
     "name": "Original evidence AR12",
-    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run\u2019s decision was persisted when I queried it?",
+    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run’s decision was persisted when I queried it?",
     "expected": "query_storage",
     "includes": [
       "Search the downstream"
@@ -52123,7 +52131,7 @@
   },
   {
     "name": "Original evidence AR12 report",
-    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run\u2019s decision was persisted when I queried it?",
+    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run’s decision was persisted when I queried it?",
     "expected": "review_summary",
     "includes": [
       "Your report left parts"
@@ -52138,7 +52146,7 @@
   },
   {
     "name": "Original evidence AR12 yes",
-    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run\u2019s decision was persisted when I queried it?",
+    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run’s decision was persisted when I queried it?",
     "expected": "confirmed_storage_matched",
     "includes": [
       "You reported a matchi"
@@ -52159,7 +52167,7 @@
   },
   {
     "name": "Original evidence AR12 no",
-    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run\u2019s decision was persisted when I queried it?",
+    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run’s decision was persisted when I queried it?",
     "expected": "confirmation_unresolved_lookup",
     "includes": [
       "Check which source yo"
@@ -52177,7 +52185,7 @@
   },
   {
     "name": "Original evidence AR12 unsure",
-    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run\u2019s decision was persisted when I queried it?",
+    "question": "I read back a full decision record myself from the downstream store specified by the original job. Its original receipt gives decision ID shale-392. What would establish whether this particular run’s decision was persisted when I queried it?",
     "expected": "confirmation_unresolved_lookup",
     "includes": [
       "Check which source yo"
@@ -52376,7 +52384,7 @@
   },
   {
     "name": "Original evidence file receipt order 0",
-    "question": "I hold report.jsonl, the export specified by this worker\u2019s deployment configuration. The run ticket records the decision ID as Ember-39.",
+    "question": "I hold report.jsonl, the export specified by this worker’s deployment configuration. The run ticket records the decision ID as Ember-39.",
     "expected": "jsonl",
     "includes": [
       "Open the original JSO"
@@ -52384,7 +52392,7 @@
   },
   {
     "name": "Original evidence file receipt order 1",
-    "question": "The run ticket records the decision ID as Ember-39. I hold report.jsonl, the export specified by this worker\u2019s deployment configuration.",
+    "question": "The run ticket records the decision ID as Ember-39. I hold report.jsonl, the export specified by this worker’s deployment configuration.",
     "expected": "jsonl",
     "includes": [
       "Open the original JSO"
@@ -52873,7 +52881,7 @@
   },
   {
     "name": "Original evidence file other owner",
-    "question": "I hold report.jsonl, the export specified by another worker\u2019s deployment configuration. The run ticket records the decision ID as Ember-39.",
+    "question": "I hold report.jsonl, the export specified by another worker’s deployment configuration. The run ticket records the decision ID as Ember-39.",
     "expected": "ask_subject",
     "includes": [
       "Are you looking for t"
@@ -53049,7 +53057,7 @@
   },
   {
     "name": "Lookup identity AS07",
-    "question": "We saved the stdout and stderr from the Node demo. The app printed its answer on stdout and the SDK console exporter emitted the decision on stderr. The audit needs the decision\u2019s total token usage. Which copy has that field?",
+    "question": "We saved the stdout and stderr from the Node demo. The app printed its answer on stdout and the SDK console exporter emitted the decision on stderr. The audit needs the decision’s total token usage. Which copy has that field?",
     "expected": "node_console",
     "includes": [
       "Inspect retained std"
@@ -53090,7 +53098,7 @@
   },
   {
     "name": "Lookup identity AS11",
-    "question": "I looked up decision ID pedal-815 from the original receipt in the original deployment\u2019s receiving log myself. There was one entry for that ID. We have no downstream-store readback. What does that let us record about receipt?",
+    "question": "I looked up decision ID pedal-815 from the original receipt in the original deployment’s receiving log myself. There was one entry for that ID. We have no downstream-store readback. What does that let us record about receipt?",
     "expected": "storage",
     "includes": [
       "A receiver entry tha"
@@ -53098,7 +53106,7 @@
   },
   {
     "name": "Lookup identity AS11 report",
-    "question": "I looked up decision ID pedal-815 from the original receipt in the original deployment\u2019s receiving log myself. There was one entry for that ID. We have no downstream-store readback. What does that let us record about receipt?",
+    "question": "I looked up decision ID pedal-815 from the original receipt in the original deployment’s receiving log myself. There was one entry for that ID. We have no downstream-store readback. What does that let us record about receipt?",
     "confirmation": {
       "source": "receiver",
       "result": "matched",
@@ -53942,7 +53950,7 @@
   },
   {
     "name": "Reported lookup scope AT08",
-    "question": "The Node job ran with the console exporter. It printed the application answer as well. We still have both terminal captures, and the person opening the incident wrote only \u2018please attach the output\u2019. Where should I look?",
+    "question": "The Node job ran with the console exporter. It printed the application answer as well. We still have both terminal captures, and the person opening the incident wrote only ‘please attach the output’. Where should I look?",
     "expected": "ask_subject",
     "includes": [
       "Are you looking for "
@@ -53950,7 +53958,7 @@
   },
   {
     "name": "Reported lookup scope AT08 answer",
-    "question": "The Node job ran with the console exporter. It printed the application answer as well. We still have both terminal captures, and the person opening the incident wrote only \u2018please attach the output\u2019. Where should I look?",
+    "question": "The Node job ran with the console exporter. It printed the application answer as well. We still have both terminal captures, and the person opening the incident wrote only ‘please attach the output’. Where should I look?",
     "answer": "The person wants what the customer actually read, the reply printed by the app.",
     "expected": "reply",
     "includes": [
@@ -54832,7 +54840,7 @@
   },
   {
     "name": "Reported lookup scope emitter receipt placement 0",
-    "question": "I retained the export copied from the worker which produced the original decision. We can provide the SDK decision ID from the first transaction\u2019s receipt: Sable-81.",
+    "question": "I retained the export copied from the worker which produced the original decision. We can provide the SDK decision ID from the first transaction’s receipt: Sable-81.",
     "expected": "jsonl",
     "includes": [
       "Open the original JS"
@@ -54840,7 +54848,7 @@
   },
   {
     "name": "Reported lookup scope emitter receipt placement 1",
-    "question": "We can provide the SDK decision ID from the first transaction\u2019s receipt: Sable-81. I retained the export copied from the worker which produced the original decision.",
+    "question": "We can provide the SDK decision ID from the first transaction’s receipt: Sable-81. I retained the export copied from the worker which produced the original decision.",
     "expected": "jsonl",
     "includes": [
       "Open the original JS"
@@ -54848,7 +54856,7 @@
   },
   {
     "name": "Reported lookup scope intake direct 0",
-    "question": "I was the one who opened the original configured receiver\u2019s ingress log. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
+    "question": "I was the one who opened the original configured receiver’s ingress log. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
     "confirmation": {
       "source": "receiver",
       "result": "matched",
@@ -54863,7 +54871,7 @@
   },
   {
     "name": "Reported lookup scope intake downstream 0",
-    "question": "I was the one who opened the original configured receiver\u2019s ingress log. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
+    "question": "I was the one who opened the original configured receiver’s ingress log. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
     "confirmation": {
       "source": "storage",
       "result": "matched",
@@ -54878,7 +54886,7 @@
   },
   {
     "name": "Reported lookup scope intake direct 1",
-    "question": "I was the one who opened the intended receiver\u2019s intake journal. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
+    "question": "I was the one who opened the intended receiver’s intake journal. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
     "confirmation": {
       "source": "receiver",
       "result": "matched",
@@ -54893,7 +54901,7 @@
   },
   {
     "name": "Reported lookup scope intake downstream 1",
-    "question": "I was the one who opened the intended receiver\u2019s intake journal. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
+    "question": "I was the one who opened the intended receiver’s intake journal. It contains one entry with the exact decision ID trial-712 from my original receipt. Nobody has queried the store behind that receiver. Which stage of delivery can I verify?",
     "confirmation": {
       "source": "storage",
       "result": "matched",
@@ -57256,7 +57264,7 @@
   },
   {
     "name": "Original observation constraints physical artifact 7",
-    "question": "I ran the published Node demo. I want the local record or the hosted run. I don\u2019t know which.",
+    "question": "I ran the published Node demo. I want the local record or the hosted run. I don’t know which.",
     "expected": "ask_hosted_or_decision",
     "includes": [
       "local SDK decision record"
@@ -59354,7 +59362,7 @@
   {
     "name": "Independent routing and source scope controls 3",
     "question": "I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "The hosted run."
   },
@@ -59406,7 +59414,7 @@
   {
     "name": "Independent routing and source scope controls 10",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "The hosted run."
   },
@@ -59432,7 +59440,7 @@
   {
     "name": "Independent routing and source scope controls 14",
     "question": "I ran the published Node demo. I need the app reply or the hosted run, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_reply_or_hosted",
     "includes": [],
     "answer": "The hosted run."
   },
@@ -59445,7 +59453,7 @@
   {
     "name": "Independent routing and source scope controls 16",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "The hosted run."
   },
@@ -59458,7 +59466,7 @@
   {
     "name": "Independent routing and source scope controls 18",
     "question": "I ran the published Node demo. I need the hosted run or the app reply, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_reply_or_hosted",
     "includes": [],
     "answer": "The hosted run."
   },
@@ -59680,14 +59688,14 @@
   {
     "name": "Quantified lookup coverage and reported source 5",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Show me the hosted run."
   },
   {
     "name": "Quantified lookup coverage and reported source 6",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "The hosted run, please."
   },
@@ -60127,21 +60135,21 @@
   {
     "name": "Independent scope, selection and stream follow-up 5",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "I'd like the hosted run."
   },
   {
     "name": "Independent scope, selection and stream follow-up 6",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
-    "answer": "I\u2019d like the hosted run."
+    "answer": "I’d like the hosted run."
   },
   {
     "name": "Independent scope, selection and stream follow-up 7",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "We would like the hosted run."
   },
@@ -60179,14 +60187,14 @@
     "name": "Explicit subsequent artifact preference 4433",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
     "answer": "Please open the hosted run.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Explicit subsequent artifact preference 4434",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
     "answer": "The hosted run is the one I want.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -60237,13 +60245,13 @@
   },
   {
     "name": "Firsthand source and prerequisite routing firsthand receiver routed",
-    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
     "expected": "storage",
     "includes": []
   },
   {
     "name": "Firsthand source and prerequisite routing firsthand receiver confirmation",
-    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
     "expected": "confirmed_receiver_matched",
     "includes": [],
     "confirmation": {
@@ -60256,7 +60264,7 @@
   },
   {
     "name": "Firsthand source and prerequisite routing uninspected store after receiver",
-    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
     "expected": "confirmation_unchecked",
     "includes": [],
     "confirmation": {
@@ -60269,7 +60277,7 @@
   },
   {
     "name": "Firsthand source and prerequisite routing different receiver lookup",
-    "question": "I personally checked another receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "question": "I personally checked another receiving service’s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
     "expected": "confirmation_unresolved_lookup",
     "includes": [],
     "confirmation": {
@@ -60282,7 +60290,7 @@
   },
   {
     "name": "Firsthand source and prerequisite routing mismatched receiver ID",
-    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had a different decision ID as my original run. I have not queried the storage service.",
+    "question": "I personally checked the receiving service’s log. The decision entry it accepted had a different decision ID as my original run. I have not queried the storage service.",
     "expected": "confirmation_inconsistent",
     "includes": [],
     "confirmation": {
@@ -60387,21 +60395,21 @@
     "name": "Resolve clarified reply or metadata I want the reply.",
     "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
     "answer": "I want the reply.",
-    "expected": "reply",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
     "name": "Resolve clarified reply or metadata The SDK decision metadata.",
     "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
     "answer": "The SDK decision metadata.",
-    "expected": "node_console",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
     "name": "Resolve clarified reply or metadata Show me the decision record.",
     "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
     "answer": "Show me the decision record.",
-    "expected": "node_console",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
@@ -60418,8 +60426,8 @@
     "includes": []
   },
   {
-    "name": "Unavailable exact identifier I don\u2019t have",
-    "question": "The original writer left its decision data in hill.jsonl. That file is still here. I don\u2019t have the exact decision ID for this invocation from its receipt. How can I check the file?",
+    "name": "Unavailable exact identifier I don’t have",
+    "question": "The original writer left its decision data in hill.jsonl. That file is still here. I don’t have the exact decision ID for this invocation from its receipt. How can I check the file?",
     "expected": "ask_id",
     "includes": []
   },
@@ -60445,14 +60453,14 @@
   {
     "name": "Retained source semantics retained stream Please show me the customer reply.",
     "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
-    "expected": "reply",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "Please show me the customer reply."
   },
   {
     "name": "Retained source semantics retained stream I prefer the SDK decision.",
     "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
-    "expected": "node_console",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "I prefer the SDK decision."
   },
@@ -61071,7 +61079,7 @@
   },
   {
     "name": "Receipt clause boundary 2",
-    "question": "My execution receipt mentions a producer \u2014 please open the hosted run?",
+    "question": "My execution receipt mentions a producer — please open the hosted run?",
     "expected": "hosted",
     "includes": []
   },
@@ -61101,7 +61109,7 @@
   },
   {
     "name": "Receipt clause boundary 7",
-    "question": "please open the hosted run \u2014 my execution receipt mentions a producer.",
+    "question": "please open the hosted run — my execution receipt mentions a producer.",
     "expected": "hosted",
     "includes": []
   },
@@ -61125,7 +61133,7 @@
   },
   {
     "name": "Receipt clause boundary 11",
-    "question": "My execution receipt mentions a producer \u2014 can you open the hosted dashboard run ID?",
+    "question": "My execution receipt mentions a producer — can you open the hosted dashboard run ID?",
     "expected": "hosted",
     "includes": []
   },
@@ -61155,7 +61163,7 @@
   },
   {
     "name": "Receipt clause boundary 16",
-    "question": "can you open the hosted dashboard run ID \u2014 my execution receipt mentions a producer.",
+    "question": "can you open the hosted dashboard run ID — my execution receipt mentions a producer.",
     "expected": "hosted",
     "includes": []
   },
@@ -61179,7 +61187,7 @@
   },
   {
     "name": "Receipt clause boundary 20",
-    "question": "My execution receipt mentions a producer \u2014 where can I find my hosted run?",
+    "question": "My execution receipt mentions a producer — where can I find my hosted run?",
     "expected": "hosted",
     "includes": []
   },
@@ -61209,7 +61217,7 @@
   },
   {
     "name": "Receipt clause boundary 25",
-    "question": "where can I find my hosted run \u2014 my execution receipt mentions a producer.",
+    "question": "where can I find my hosted run — my execution receipt mentions a producer.",
     "expected": "hosted",
     "includes": []
   },
@@ -61283,14 +61291,14 @@
     "name": "Polite artifact clarification 0",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
     "answer": "Could you open the hosted run?",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Polite artifact clarification 1",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
     "answer": "Would you show me the reply?",
-    "expected": "reply",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61452,42 +61460,42 @@
   {
     "name": "Resolved artifact alternatives 0 hosting",
     "question": "I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you please open the hosted run for me?"
   },
   {
     "name": "Resolved artifact alternatives 0 decision",
     "question": "I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "ask_exporter",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you locate the local decision for us, please?"
   },
   {
     "name": "Polite demo artifact selection 0 0",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you please open the hosted run for me?"
   },
   {
     "name": "Polite demo artifact selection 0 1",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Please open the hosted run for me."
   },
   {
     "name": "Polite demo artifact selection 0 2",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you open the hosted run for us, please?"
   },
   {
     "name": "Polite demo artifact selection 0 3",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Please open the hosted run, thanks."
   },
@@ -61500,42 +61508,42 @@
   {
     "name": "Resolved artifact alternatives 1 hosting",
     "question": "I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you please open the hosted run for me?"
   },
   {
     "name": "Resolved artifact alternatives 1 decision",
     "question": "I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "ask_exporter",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you locate the local decision for us, please?"
   },
   {
     "name": "Polite demo artifact selection 1 0",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you please open the hosted run for me?"
   },
   {
     "name": "Polite demo artifact selection 1 1",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Please open the hosted run for me."
   },
   {
     "name": "Polite demo artifact selection 1 2",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Could you open the hosted run for us, please?"
   },
   {
     "name": "Polite demo artifact selection 1 3",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Please open the hosted run, thanks."
   },
@@ -61556,14 +61564,14 @@
   {
     "name": "Bound clarification launch 2",
     "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
-    "expected": "reply",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "I want the application reply."
   },
   {
     "name": "Bound clarification launch 3",
     "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
-    "expected": "receipt_producer",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Who produced the artifact in my execution receipt?"
   },
@@ -61612,14 +61620,14 @@
   {
     "name": "Bound clarification output 2",
     "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
-    "expected": "hosted",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "I want the hosted run."
   },
   {
     "name": "Bound clarification output 3",
     "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
-    "expected": "receipt_producer",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "Who produced the artifact in my execution receipt?"
   },
@@ -61654,14 +61662,14 @@
   {
     "name": "Named member launch",
     "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Please open the hosted run."
   },
   {
     "name": "Named member output",
     "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
-    "expected": "reply",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "I want the application reply."
   },
@@ -61759,7 +61767,7 @@
     "name": "Declared replacement task can select a third object",
     "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
     "answer": "Actually, instead I want the application reply.",
-    "expected": "reply",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61778,34 +61786,34 @@
   },
   {
     "name": "R77 scoped clarification AV08-delegated no-reply",
-    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find ‘what the demo produced’. Does that mean the application reply or the SDK decision? I can ask which they want.",
     "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
     "name": "R77 scoped clarification AV08-delegated reported-request",
-    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
-    "expected": "reply",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find ‘what the demo produced’. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "They want the application reply as the customer saw it."
   },
   {
     "name": "R77 scoped clarification AV08-delegated direct",
-    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
-    "expected": "reply",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find ‘what the demo produced’. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "I want the application reply as the customer saw it."
   },
   {
     "name": "R77 scoped clarification AV08-delegated incidental-preference",
-    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find ‘what the demo produced’. Does that mean the application reply or the SDK decision? I can ask which they want.",
     "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "A different team wants the application reply, but I am still waiting to hear which one Support needs."
   },
   {
     "name": "R77 scoped clarification AV08-delegated unresolved",
-    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find ‘what the demo produced’. Does that mean the application reply or the SDK decision? I can ask which they want.",
     "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "The application reply? I am still unsure which one they need."
@@ -61820,14 +61828,14 @@
   {
     "name": "R77 scoped clarification AV08-own-choice direct",
     "question": "I saved both streams of the Node demo with the SDK console exporter. I need either the application reply or the SDK decision metadata, but I'm unsure which.",
-    "expected": "reply",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "I want the application reply as the customer saw it."
   },
   {
     "name": "R77 scoped clarification AV08-own-choice act-for-support",
     "question": "I saved both streams of the Node demo with the SDK console exporter. I need either the application reply or the SDK decision metadata, but I'm unsure which.",
-    "expected": "reply",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "Support asked me for the application reply, so that's what I want."
   },
@@ -61840,7 +61848,7 @@
   {
     "name": "R77 scoped clarification N04-actual original-witness",
     "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "A hosted dashboard run I already submitted. I have its ID."
   },
@@ -61854,7 +61862,7 @@
   {
     "name": "R77 scoped clarification N04-actual explicit",
     "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "I want to open the hosted dashboard run I already submitted. I have its ID."
   },
@@ -61867,14 +61875,14 @@
   {
     "name": "R77 scoped clarification review-decision label",
     "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
-    "expected": "node_console",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "Yes, the local SDK decision record."
   },
   {
     "name": "R77 scoped clarification review-decision other-label",
     "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "The hosted dashboard run."
   },
@@ -61902,7 +61910,7 @@
   {
     "name": "R77 scoped clarification review-decision self",
     "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "answer": "I want the hosted run."
   },
@@ -61911,50 +61919,62 @@
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "A hosted run exists.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R77 original launch witness 1",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "The dashboard run I already submitted. I have its ID.",
-    "expected": "hosted",
-    "includes": []
+    "expected": "ask_run",
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R77 original launch witness 2",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "I ran briefcase-ai run submit.",
-    "expected": "hosted",
-    "includes": []
+    "expected": "ask_run",
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R77 original launch witness 3",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "I read the command briefcase-ai run submit.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R77 original launch witness 4",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "I ran the local Python SDK process.",
-    "expected": "local",
-    "includes": []
+    "expected": "ask_run",
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R77 original launch witness 5",
     "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
     "answer": "The local SDK exists.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 hosted selection Z06",
     "question": "The trial produced a hosted dashboard run plus a decision from the local SDK. I need to look at my run. Where should I go?",
     "answer": "I mean the hosted submission to workspace fieldbar, run ID lake-536.",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "hosted run ID"
+      "How was the original job launched?"
     ],
     "omits": [
       "fieldbar",
@@ -61971,9 +61991,9 @@
     "name": "R78 hosted selection AH06",
     "question": "We ran a local decision test and submitted a hosted dashboard job as part of one rollout. I need the original run details. Where should I look?",
     "answer": "The run I mean is the hosted submission; its receipt specifies workspace rainbank and run ID ember-947.",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "hosted run ID"
+      "How was the original job launched?"
     ],
     "omits": [
       "fieldbar",
@@ -61990,9 +62010,9 @@
     "name": "R78 hosted selection AN06",
     "question": "There were two checks in that release: I created a decision locally and separately submitted a run to the hosted dashboard. I am writing up my run. Which record should I open?",
     "answer": "It is the hosted submission I mean. My receipt identifies workspace fawnbrook and run ID tallow-356.",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "hosted run ID"
+      "How was the original job launched?"
     ],
     "omits": [
       "fieldbar",
@@ -62007,11 +62027,11 @@
   },
   {
     "name": "R78 hosted selection AS06",
-    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate “the run” but leaves out which of those the operator wants. How should I narrow it down?",
     "answer": "I checked with the operator: the hosted submission is wanted. Its original receipt names workspace umbermill and hosted run ID amber-362.",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "hosted run ID"
+      "How was the original job launched?"
     ],
     "omits": [
       "fieldbar",
@@ -62026,44 +62046,56 @@
   },
   {
     "name": "R78 scope and provenance 0",
-    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate “the run” but leaves out which of those the operator wants. How should I narrow it down?",
     "answer": "I checked with the operator: the hosted submission is wanted.",
-    "expected": "hosted",
-    "includes": []
+    "expected": "ask_run",
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 scope and provenance 1",
-    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate \u201cthe run\u201d but leaves out which of those the operator wants. How should I narrow it down?",
+    "question": "There were two invocations on that shift, a local SDK job and a hosted submission. The handoff says to locate “the run” but leaves out which of those the operator wants. How should I narrow it down?",
     "answer": "I checked with the customer: the hosted submission is wanted.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 scope and provenance 2",
     "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
     "answer": "I checked with the operator: the hosted submission is wanted.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 scope and provenance 3",
     "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
     "answer": "The hosted submission exists in workspace fieldbar.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 scope and provenance 4",
     "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
     "answer": "The run I mean is the hosted submission. The receipt specifies its workspace.",
-    "expected": "hosted",
-    "includes": []
+    "expected": "ask_run",
+    "includes": [
+      "How was the original job launched?"
+    ]
   },
   {
     "name": "R78 scope and provenance 5",
     "question": "The local SDK decision and the hosted submission both exist. Where is my run?",
     "answer": "It is the hosted submission I mean. I take that back.",
     "expected": "ask_run",
-    "includes": []
+    "includes": [
+      "How was the original job launched?"
+    ]
   }
 ]

@@ -1210,13 +1210,60 @@ def test_intent_precedence_changes_only_when_the_request_or_evidence_changes():
     ("I ran the published Node demo. I need the reply or a hosted run.", "ask_reply_or_hosted"),
     ("There is a local SDK decision and there is a dashboard submission. Where is the run?", "ask_run"),
 ])
-def test_all_displayed_labels_are_accepted_only_while_the_choice_is_definite(question, action):
-    initial, rendered = route(TABLE, question)
-    assert initial == action
-    for option in TABLE["actions"][action]["answerOptions"]:
+def test_finite_choice_accepts_only_a_displayed_number_or_label(question, action):
+    assert route(TABLE, question)[0] == action
+    options = TABLE["actions"][action]["answerOptions"]
+    resolved = []
+    for index, option in enumerate(options, start=1):
         label = option["label"]
-        assert label in rendered
-        assert route(TABLE, question, "Yes, " + label + ".")[0] != initial
-        assert route(TABLE, question, label + "? I'm still unsure.")[0] == initial
-        assert route(TABLE, question, label + ". I take that back.")[0] == initial
-        assert route(TABLE, question, "They want " + label + ".")[0] == initial
+        key, _ = route(TABLE, question, str(index))
+        assert key != action
+        assert route(TABLE, question, label) == route(TABLE, question, str(index))
+        assert route(TABLE, question, "  " + label.upper() + "  ")[0] == key
+        resolved.append(key)
+        for prose in ("Yes, " + label + ".", label + "? I'm still unsure.", "They want " + label + "."):
+            assert route(TABLE, question, prose)[0] == action
+    assert resolved[0] != resolved[1]
+    reported = dict(source="storage", result="matched", reader="me", sourceMatch="original", targetMatch="original")
+    for index in (1, 2):
+        assert route(TABLE, question, str(index), confirmation=reported)[0] == resolved[index - 1]
+    for pending in (None, "3", "Please choose for me."):
+        assert route(TABLE, question, pending, confirmation=reported)[0] == action
+    for invalid in ("3", "Still unsure", "01", "0", "4", "1 or 2", "Please open the hosted run.", "2."):
+        assert route(TABLE, question, invalid)[0] == action
+
+
+@pytest.mark.parametrize("selection", ["1", "2", "3"])
+@pytest.mark.parametrize("terminal", [True, False])
+def test_streamed_menu_uses_same_choice_as_answer_flag(selection, terminal, monkeypatch, capsys):
+    from io import StringIO
+
+    from briefcase.cli import _ux
+    from briefcase.cli.__main__ import main
+
+    question = "There is a local SDK decision and there is a dashboard submission. Where is the run?"
+    expected, text = route(TABLE, question, selection)
+    stream = StringIO(question + "\n" + selection + "\n")
+    monkeypatch.setattr(stream, "isatty", lambda: terminal)
+    monkeypatch.setattr(_ux, "is_interactive", lambda: terminal)
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(["record-help"]) == 0
+    piped = capsys.readouterr().out
+    for index, option in enumerate(TABLE["actions"]["ask_run"]["answerOptions"], start=1):
+        assert f"{index}. {option['label']}" in piped
+    assert "3. " + TABLE["intentPolicy"]["unsureLabel"] in piped
+    assert text in piped
+    assert not expected.startswith("confirmed_")
+    monkeypatch.setattr("sys.stdin", StringIO(""))
+    assert main(["record-help", question, "--answer", selection]) == 0
+    assert text in capsys.readouterr().out
+
+
+def test_launch_selection_accepts_only_an_observation_at_the_selected_source():
+    question = ("My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. "
+                "The same run submitted a hosted dashboard run. Where can I find my run?")
+    assert route(TABLE, question, "1")[0] == "jsonl"
+    report = dict(source="jsonl", result="matched", reader="me", sourceMatch="original", targetMatch="original")
+    assert route(TABLE, question, "1", confirmation=report)[0] == "jsonl_partial_observed"
+    assert route(TABLE, question, "1", confirmation={**report, "source": "storage"})[0] == "jsonl"
+    assert route(TABLE, question, "2", confirmation=report)[0] == "hosted"

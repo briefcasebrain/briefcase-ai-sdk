@@ -38,7 +38,8 @@ def register(sub) -> None:
 
     parser.error = private_syntax_error
     parser.add_argument("question", nargs="?", help="Question and known facts about the original run.")
-    parser.add_argument("--answer", action="append", help="Answer to the guide's one clarification.")
+    parser.add_argument("--answer", action="append",
+                        help="For menu questions, enter the displayed number or exact label. Otherwise, use free text.")
     parser.add_argument("--evidence-reply", action="append", help=argparse.SUPPRESS)
     parser.add_argument("--verify-jsonl", metavar="FILE", action="append",
                         help="Check a local JSONL file for the original decision ID. Enter the ID at the hidden prompt "
@@ -2772,7 +2773,7 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
     return "confirmation_unresolved_lookup"
 
 
-def _explicit_artifact_choice(table, clause, options=()):
+def _explicit_artifact_choice(table, clause):
     spec = table["receiptInvestigation"]
     clause = re.sub(spec["answerPreface"], "", clause, flags=re.I)
     # A rejected alternative is an explanation only when it names a specific artifact.
@@ -2781,12 +2782,6 @@ def _explicit_artifact_choice(table, clause, options=()):
                                     for pattern in table["artifactChoices"].values()):
         clause = correction[0]
     lead = "(?:" + table["resolvedArtifactLead"] + "|" + table["receiptInvestigation"]["requestObjectLead"] + ")"
-    # The names printed in the previous question are accepted directly.
-    for option in options:
-        label = re.sub(r"^(?:a|an|the)\s+", "", option["label"], flags=re.I)
-        literal = r"(?:(?:the|an?|my|our)\s+)?" + re.escape(label)
-        if re.fullmatch(lead + "(?:" + literal + ")" + table["resolvedArtifactTail"], clause, re.I):
-            return option["subject"]
     for goal, pattern in table["artifactChoices"].items():
         selection = lead + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
         if re.fullmatch(selection, clause, re.I):
@@ -2870,77 +2865,13 @@ def _choose_intent(policy, candidates):
     return max(candidates, key=score)
 
 
-def _bounded_response(table, prompt, question, answer, turn):
-    """Bind a whole reply to the choices actually offered by the previous question."""
-    policy = table["intentPolicy"]
-    binding = policy["answerBinding"]
-    spec = table["receiptInvestigation"]
-    options = table["actions"][prompt]["answerOptions"]
-    eligible = {option["subject"] for option in options}
-    owner = re.search(binding["requestedOwner"], question, re.I)
-    relayed = re.search(binding["relayQuestion"], question, re.I)
-    if not owner and relayed:
-        owner = re.search(binding["originalRequester"], question, re.I)
-    principal = owner.group(1).lower() if owner else "they" if relayed else None
-    clauses = re.split("(" + table["split"] + ")", answer, flags=re.I)
-    result = None
-    for pos in range(0, len(clauses), 2):
-        clause = clauses[pos].strip()
-        if not clause:
-            continue
-        if re.search(binding["uncertain"], clause, re.I) or re.search(binding["withdrawal"], clause, re.I):
-            result = None
-            continue
-        change = re.match(policy["switchLead"], clause, re.I)
-        scope = clause[change.end():].strip() if change else clause
-        scope = re.sub(spec["answerPreface"], "", scope, flags=re.I)
-        adoption = re.fullmatch(binding["adoption"], scope, re.I)
-        if adoption:
-            scope = adoption.group(1)
-        confirmation = re.fullmatch(binding["confirmedOwner"], scope, re.I)
-        if confirmation:
-            if confirmation.group(1).lower() != principal:
-                continue
-            scope = re.sub(binding["confirmedPreference"], "", confirmation.group(2), flags=re.I)
-        preference = re.match(binding["relayPreference"], scope, re.I)
-        if preference:
-            speaker = preference.group(1).lower().removeprefix("the ")
-            if not principal or speaker not in (principal, "they"):
-                continue
-            scope = scope[preference.end():].strip()
-        explicit = bool(change or adoption or re.match(spec["requestLead"], scope, re.I))
-        # An interrogative noun phrase is tentative. A polite request to open it is actionable.
-        if pos + 1 < len(clauses) and clauses[pos + 1] == "?" and not explicit:
-            result = None
-            continue
-        scope = re.sub(binding["identifyingLead"], "", scope, flags=re.I)
-        scope = re.sub(binding["identifyingTail"], "", scope, flags=re.I)
-        scope = re.sub(binding["desireToOpen"], "", scope, flags=re.I)
-        selected = _explicit_artifact_choice(table, scope, options)
-        if not selected:
-            # Only the named hosted object may carry first-person submission evidence
-            # or its workspace coordinates. Mere existence and possession do not select it.
-            witness = re.sub(binding["hostedWitnessTail"], "", scope, flags=re.I)
-            witness = re.sub(binding["hostedMetadataTail"], "", witness, flags=re.I)
-            witness = re.sub(binding["dashboardSubmission"], "hosted submission", witness, flags=re.I)
-            if witness != scope and _explicit_artifact_choice(table, witness, options) == "hosted":
-                selected = "hosted"
-        if not selected and prompt == "ask_run":
-            selected = next((name for name, pattern in binding["originalLaunch"].items()
-                             if re.fullmatch(pattern, scope, re.I)), None)
-        if not selected:
-            selected = next((name for name, pattern in policy["clarificationNames"].items()
-                             if re.fullmatch(pattern, scope, re.I)), None)
-        if selected and (selected in eligible or explicit):
-            if result and result.subject != selected and not explicit:
-                result = None
-            else:
-                result = _Intent("selection", turn, pos, selected)
-        elif explicit and _matches(spec["context"], scope):
-            topic = next((name for name, rule in spec["goals"].items() if _matches(rule, scope)), None)
-            if topic:
-                result = _Intent("receiptRequest", turn, pos, "receipt", topic)
-    return result
+def _selected_option(options, answer):
+    """Accept one whole label or its displayed number, scoped to this menu."""
+    response = answer.strip().lower()
+    for index, option in enumerate(options, start=1):
+        if response == str(index) or response == option["label"].lower():
+            return option
+    return None
 
 
 def _intent_candidates(table, turns, pending_prompt=None):
@@ -2955,11 +2886,9 @@ def _intent_candidates(table, turns, pending_prompt=None):
     attribution = table["confirmation"]["attribution"]
     for turn_index, text in enumerate(texts):
         if turn_index and pending_prompt:
-            chosen = _bounded_response(table, pending_prompt, texts[0], text, turn_index)
-            if chosen is not None:
-                candidates.append(chosen)
-            else:
-                candidates.append(_Intent("alternatives", turn_index, 0, "pending", pending_prompt))
+            choice = _selected_option(table["actions"][pending_prompt]["answerOptions"], turns[turn_index])
+            if choice is not None:
+                candidates.append(_Intent("selection", turn_index, 0, choice["subject"]))
             continue
         scopes = [part.strip() for sentence in re.split(table["split"], text, flags=re.I)
                   for part in re.split(_receipt_boundary(spec), sentence, flags=re.I) if part.strip()]
@@ -3053,10 +2982,22 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
     pending_prompt = None
-    if answer:
+    if answer is not None or confirmation:
         first, _ = _evaluate_route(table, question, None, shell, inherited, None, privacy_notes)
         if table["actions"][first].get("answerOptions"):
             pending_prompt = first
+            choice = _selected_option(table["actions"][first]["answerOptions"], answer or "")
+            if choice is None:
+                # Unknown, an invalid entry and the explicitly unsure choice all leave this prompt open.
+                return first, None
+            answer = choice["label"]
+            if confirmation:
+                # A menu selection is a request or launch attestation. Only an observation at
+                # the source requested by its next step can change that guidance into a result.
+                selected, _ = _evaluate_route(table, question, answer, shell, inherited, None, privacy_notes)
+                source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
+                if table["confirmation"]["next"].get(selected) != source:
+                    return selected, None
     origin = _GuideOrigin()
     route_question, route_answer = question, answer
     receipt_spec = table["receiptInvestigation"]
@@ -4045,6 +3986,12 @@ def _guide_session(args) -> int:
 
     def show_action(action, message):
         print(message, flush=True)
+        options = table["actions"][action].get("answerOptions")
+        if options:
+            labels = [option["label"] for option in options] + [table["intentPolicy"]["unsureLabel"]]
+            for index, label in enumerate(labels, start=1):
+                print(f"  {index}. {label}", flush=True)
+            print(table["intentPolicy"]["cliChoiceHelp"], flush=True)
         if action in table["localFileCheck"]["eligibleActions"]:
             print(table["localFileCheck"]["cliDiscovery"], flush=True)
 
@@ -4069,8 +4016,9 @@ def _guide_session(args) -> int:
         if answer is None:
             if not interactive:
                 return 0
-            question, answer, confirmation = read_turn("Answer (or unknown): ")
-    if answer is not None and table["actions"][key]["kind"] == "ask":
+            prompt = "> " if table["actions"][key].get("answerOptions") else "Answer (or unknown): "
+            question, answer, confirmation = read_turn(prompt)
+    if answer is not None and table["actions"][key]["kind"] == "ask" and not table["actions"][key].get("answerOptions"):
         shell, inherited = _session_environment(table, question + "\n" + answer)
     check_summary_allowed(confirmation)
     key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))
@@ -4094,7 +4042,8 @@ def _guide_session(args) -> int:
             turns.extend(queued)
             question, answer, confirmation = _session(table, args, turns)
             shell, inherited = _session_environment(table, question)
-            if answer and table["actions"][route(table, question, None, shell, inherited)[0]]["kind"] == "ask":
+            initial = table["actions"][route(table, question, None, shell, inherited)[0]]
+            if answer and initial["kind"] == "ask" and not initial.get("answerOptions"):
                 shell, inherited = _session_environment(table, question + "\n" + answer)
             check_summary_allowed(confirmation)
             key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns))

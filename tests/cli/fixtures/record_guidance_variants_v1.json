@@ -156,9 +156,9 @@
     "name": "Hosted reply provides authoritative slot",
     "question": "A local SDK job and a hosted dashboard run are both possible. Where can I find it?",
     "answer": "I mean the hosted run. Its workspace{join}{token} and its run ID is proof-650.",
-    "expected": "hosted",
+    "expected": "ask_run",
     "includes": [
-      "receiving workspace"
+      "How was the original job launched?"
     ],
     "variants": {
       "join": [
@@ -849,7 +849,7 @@
   {
     "name": "R75 artifact answer preface",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "hosted",
+    "expected": "ask_hosted_or_decision",
     "includes": [],
     "variants": {
       "preface": [
@@ -894,5 +894,225 @@
         "my"
       ]
     }
+  },
+  {
+    "name": "R79 finite option ask_hosted_or_decision hosted",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I have not decided which.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "1",
+        "the hosted dashboard run"
+      ]
+    },
+    "expected": "hosted",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_hosted_or_decision node_console",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I have not decided which.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "2",
+        "the local SDK decision record"
+      ]
+    },
+    "expected": "node_console",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_hosted_or_decision ask_hosted_or_decision",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I have not decided which.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "3",
+        "Still unsure",
+        "0",
+        "4",
+        "01",
+        "1; 2",
+        "I want the hosted dashboard run. I am unsure which workspace received it.",
+        "A hosted submission, run ID demo-17, exists for an unrelated launch.",
+        "Please start a different task."
+      ]
+    },
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_decision reply",
+    "question": "I ran the published Node demo. I need the application reply or the SDK metadata.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "1",
+        "the application's reply"
+      ]
+    },
+    "expected": "reply",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_decision node_console",
+    "question": "I ran the published Node demo. I need the application reply or the SDK metadata.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "2",
+        "the SDK decision metadata"
+      ]
+    },
+    "expected": "node_console",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_decision ask_reply_or_decision",
+    "question": "I ran the published Node demo. I need the application reply or the SDK metadata.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "3",
+        "Still unsure",
+        "0",
+        "4",
+        "01",
+        "1; 2",
+        "I want the hosted dashboard run. I am unsure which workspace received it.",
+        "A hosted submission, run ID demo-17, exists for an unrelated launch.",
+        "Please start a different task."
+      ]
+    },
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_hosted reply",
+    "question": "I ran the published Node demo. I need the reply or a hosted run.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "1",
+        "the application's reply"
+      ]
+    },
+    "expected": "reply",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_hosted hosted",
+    "question": "I ran the published Node demo. I need the reply or a hosted run.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "2",
+        "the hosted dashboard run"
+      ]
+    },
+    "expected": "hosted",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_reply_or_hosted ask_reply_or_hosted",
+    "question": "I ran the published Node demo. I need the reply or a hosted run.",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "3",
+        "Still unsure",
+        "0",
+        "4",
+        "01",
+        "1; 2",
+        "I want the hosted dashboard run. I am unsure which workspace received it.",
+        "A hosted submission, run ID demo-17, exists for an unrelated launch.",
+        "Please start a different task."
+      ]
+    },
+    "expected": "ask_reply_or_hosted",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_run local",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "1",
+        "An SDK process ran locally"
+      ]
+    },
+    "expected": "local",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_run hosted",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "2",
+        "A hosted dashboard run was submitted"
+      ]
+    },
+    "expected": "hosted",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
+  },
+  {
+    "name": "R79 finite option ask_run ask_run",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "{selection}",
+    "variants": {
+      "selection": [
+        "3",
+        "Still unsure",
+        "0",
+        "4",
+        "01",
+        "1; 2",
+        "I want the hosted dashboard run. I am unsure which workspace received it.",
+        "A hosted submission, run ID demo-17, exists for an unrelated launch.",
+        "Please start a different task."
+      ]
+    },
+    "expected": "ask_run",
+    "includes": [],
+    "omits": [
+      "demo-17"
+    ]
   }
 ]
