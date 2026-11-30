@@ -2851,12 +2851,18 @@ def _receipt_investigation(table, question, answer):
             return None
         if _explicit_artifact_choice(table, scope) or re.search(spec["otherSubject"], scope, re.I):
             return None
+        explicit_request = re.search(spec["requestLead"], scope, re.I)
         for action, rule in spec["goals"].items():
             if _matches(rule, scope):
-                if re.search(spec["requestLead"], scope, re.I):
+                if explicit_request:
                     return action
                 contextual = contextual or action
                 break
+        else:
+            if explicit_request:
+                ordinary, _ = _next_step(table, scope)
+                if ordinary != table["fallback"] and table["actions"][ordinary]["kind"] == "action":
+                    return None
     if contextual:
         return contextual
     for action, rule in spec["goals"].items():

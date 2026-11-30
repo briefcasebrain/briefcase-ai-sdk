@@ -60864,5 +60864,41 @@
     "question": "My execution receipt mentions a producer. Where can I find the hosted run?",
     "expected": "hosted",
     "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 0",
+    "question": "Can you point me to the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 1",
+    "question": "My execution receipt mentions a producer. Can you point me to the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 2",
+    "question": "Can you point me to the hosted run? My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 3",
+    "question": "How do I get to the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 4",
+    "question": "My execution receipt mentions a producer. How do I get to the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary requested action before incidental receipt 5",
+    "question": "How do I get to the hosted run? My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
   }
 ]
