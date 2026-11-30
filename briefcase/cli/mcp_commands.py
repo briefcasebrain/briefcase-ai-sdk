@@ -17,6 +17,7 @@ LINK_TOOLS = ("cursor", "claude-code", "codex", "vscode-copilot")
 # What the briefcase-ai-mcp server offers (kept equal to briefcase.mcp.server by tests/test_mcp_records.py;
 # not imported from there because that needs the mcp extra).
 SERVER_TOOLS = (
+    ("get_execution_receipt", "read hosted receipt, producer and artifact-verification evidence"),
     ("search_decisions", "find recorded decisions by time, type, model, tool, session or trace"),
     ("get_decision", "one record; content only with include_content=true"),
     ("get_trace", "a trace, session or workflow as a tree with durations, tokens and cost"),

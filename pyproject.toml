@@ -245,6 +245,7 @@ python-packages = ["briefcase_entry"]
 # wheel — see check_imports.py).
 include = [
     "briefcase/cli/record_guidance_v1.json",
+    "briefcase/correlation/workflow_events_v1.json",
     "briefcase/connect/conformance.json",
     "briefcase/connect/conformance-report.json",
     "briefcase/_features/*.json",

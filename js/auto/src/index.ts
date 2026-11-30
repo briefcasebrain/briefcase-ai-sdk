@@ -33,3 +33,4 @@ export { withWorkflow, currentWorkflow, type WorkflowContext } from "./context.j
 export { SCHEMA_VERSION, type DecisionRecord, type TokenUsage } from "./record.js";
 export type { PipelineStats } from "./pipeline.js";
 export type { ProviderReport } from "./instrument/core.js";
+export { ExecutionAttempt, PreparedEvent, ReceiptClient, ReceiptError, currentAttempt, type WorkflowEventKind } from "./receipts.js";

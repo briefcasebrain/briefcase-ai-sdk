@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { undo } from "../src/auto.js";
 import { currentWorkflow, resetOtelForTests, withWorkflow } from "../src/context.js";
+import { ExecutionAttempt } from "../src/receipts.js";
 import { shutdown } from "../src/observe.js";
 import { SECRET_KEY, fakeFetch, fresh, json, records } from "./helpers.js";
 
@@ -76,4 +77,17 @@ describe("correlation", () => {
       resetOtelForTests();
     }
   });
+});
+
+
+it("binds provider captures to their own producing attempt across interleaved workflows", async () => {
+  const mem = await fresh({ only: ["openai"] });
+  const attempts = [ExecutionAttempt.start("w-a", "step"), ExecutionAttempt.start("w-b", "step")];
+  await Promise.all(attempts.map(attempt => withWorkflow("task", () => attempt.activate(
+    () => client().chat.completions.create({ model: "gpt-4o-mini", messages: [] })
+  ), { workflowId: attempt.workflow_id })));
+  const captured = await records(mem, 2);
+  for (const attempt of attempts) expect(captured).toContainEqual(expect.objectContaining({
+    workflow_id: attempt.workflow_id, step_id: attempt.step_id, attempt_id: attempt.attempt_id,
+  }));
 });

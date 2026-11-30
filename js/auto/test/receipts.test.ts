@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ExecutionAttempt, PreparedEvent, ReceiptClient, currentAttempt } from "../src/receipts.js";
+import { startRecord } from "../src/record.js";
+
+const wire: Record<string, unknown>[] = JSON.parse(readFileSync(
+  new URL("../../../tests/fixtures/workflow_events_v1.json", import.meta.url), "utf8"));
+
+describe("execution receipts", () => {
+  it("reads all shared event kinds after a restart", () => {
+    for (const event of wire) expect(new PreparedEvent(JSON.stringify(event)).toObject()).toEqual(event);
+  });
+  it("separates a new execution from a repeated delivery", () => {
+    const [a, b] = [ExecutionAttempt.start("workflow", "step"), ExecutionAttempt.start("workflow", "step")] as const;
+    const first = a.artifact("report", "edition", Buffer.from("same"), { kind: "result" });
+    const second = b.artifact("report", "edition", Buffer.from("same"), { kind: "result" });
+    expect(first.toObject().sha256).toBe(second.toObject().sha256);
+    for (const key of ["receipt_id", "attempt_id", "event_id"]) expect(first.toObject()[key]).not.toBe(second.toObject()[key]);
+    expect(new PreparedEvent(first.payload).payload).toBe(first.payload);
+    const offer = a.offer("recipient");
+    expect(ExecutionAttempt.acknowledge(offer).toObject().handoff_id).toBe(offer.toObject().handoff_id);
+    expect(() => a.prepare("attempt", { expected_generation: false })).toThrow();
+    expect(() => a.prepare("attempt", { expected_generation: 0, producer: "untrusted" })).toThrow();
+    expect(() => ExecutionAttempt.acknowledge(first)).toThrow();
+  });
+  it("isolates concurrent attempts and preserves legacy capture", async () => {
+    const attempts = [ExecutionAttempt.start("first", "job"), ExecutionAttempt.start("second", "job")];
+    const results = await Promise.all(attempts.map(attempt => attempt.activate(async () => {
+      await new Promise(resolve => setImmediate(resolve));
+      expect(currentAttempt()).toBe(attempt);
+      return startRecord("call", "task", undefined).record;
+    })));
+    expect(results.map(r => r.attempt_id)).toEqual(attempts.map(a => a.attempt_id));
+    expect(startRecord("call", "legacy", undefined).record).not.toHaveProperty("attempt_id");
+    expect(currentAttempt()).toBeUndefined();
+  });
+  it("restricts credentials to the configured origin", () => {
+    expect(() => new ReceiptClient("http://example.org", "token")).toThrow();
+    expect(() => new ReceiptClient("https://key@test.invalid", "token")).toThrow();
+  });
+});
+
+it("preserves sender, receiver and verifier evidence from HTTP", async () => {
+  const { createServer } = await import("node:http");
+  const sent: [string, string, string, string][] = [];
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    sent.push([req.method!, req.url!, req.headers.authorization!, Buffer.concat(chunks).toString()]);
+    if (req.url?.endsWith("redirect")) { res.writeHead(302, { Location: "/unexpected" }); }
+    else if (req.url?.endsWith("missing") || req.url?.endsWith("foreign")) res.writeHead(404);
+    res.end(JSON.stringify({ producer_report: null, engine_receipt: { receipt_id: "original" } }));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("invalid test address");
+    const client = new ReceiptClient("http://127.0.0.1:" + addr.port, "test-only");
+    const data = Buffer.from("stored");
+    const event = ExecutionAttempt.start("one", "step").artifact("report", "r1", data);
+    await client.putObject("report", "r1", data);
+    await client.send(event);
+    await client.send(new PreparedEvent(event.payload));
+    expect(sent[1]).toEqual(sent[2]);
+    expect((await client.lookup("original")).producer_report).toBeNull();
+    await client.verify("original");
+    for (const id of ["missing", "foreign", "redirect"]) {
+      await expect(client.lookup(id)).rejects.toMatchObject({ status: id === "redirect" ? 302 : 404 });
+    }
+    expect(sent).toHaveLength(8);
+    expect(sent[0]).toEqual(["PUT", "/v1/evidence-objects/report/r1", "Bearer test-only", "stored"]);
+    expect(sent[3]?.[1]).toBe("/v1/execution-receipts/original");
+    expect(sent[4]?.[1]).toBe("/v1/execution-receipts/original/verify");
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+
+it("binds approval to the exact inspected bytes and evidence", async () => {
+  const { createHash } = await import("node:crypto");
+  const event = wire.find(value => value.kind === "approval")!;
+  const manifest = { version: 1, selection_event_id: event.selection_event_id, evidence: event.evidence };
+  const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(event)));
+  for (const indent of [0, 2]) {
+    const bytes = Buffer.from(JSON.stringify(manifest, null, indent));
+    const approval = attempt.approveReport("report", "edition-B", bytes, 3).toObject();
+    expect(approval.report_sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(approval.evidence).toEqual(event.evidence);
+  }
+});

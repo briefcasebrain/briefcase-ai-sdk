@@ -6,7 +6,9 @@ from typing import Optional, List
 from uuid import uuid4
 from datetime import datetime
 from contextlib import contextmanager
-import threading
+from contextvars import ContextVar, Token
+
+from briefcase.correlation.receipts import ExecutionAttempt
 from briefcase._logging import get_logger
 
 from briefcase._otel import trace, context, Status, StatusCode, HAS_OTEL
@@ -14,8 +16,7 @@ from briefcase.semantic_conventions import workflow as workflow_attrs
 
 logger = get_logger(__name__)
 
-# Thread-local storage for workflow context
-_thread_local = threading.local()
+_workflow: ContextVar[Optional["BriefcaseWorkflowContext"]] = ContextVar("briefcase_workflow", default=None)
 
 
 class BriefcaseWorkflowContext:
@@ -45,7 +46,7 @@ class BriefcaseWorkflowContext:
         self._tracer = None
         self._workflow_span = None
         self._token = None
-        self._prev_context = None
+        self._workflow_token: Optional[Token] = None
         self._agent_chain: List[str] = []
         self._agent_count = 0
         self._started_at = None
@@ -76,9 +77,7 @@ class BriefcaseWorkflowContext:
             except Exception as e:
                 logger.error(f"Failed to create workflow span: {e}")
 
-        # Store in thread-local for agent access, keeping any enclosing context
-        self._prev_context = getattr(_thread_local, 'workflow_context', None)
-        _thread_local.workflow_context = self
+        self._workflow_token = _workflow.set(self)
 
         return self
 
@@ -130,14 +129,15 @@ class BriefcaseWorkflowContext:
             except Exception as e:
                 logger.error(f"Failed to finalize workflow span: {e}")
 
-        # Restore the enclosing workflow context, if any
-        if self._prev_context is not None:
-            _thread_local.workflow_context = self._prev_context
-        elif hasattr(_thread_local, 'workflow_context'):
-            delattr(_thread_local, 'workflow_context')
-        self._prev_context = None
+        if self._workflow_token is not None:
+            _workflow.reset(self._workflow_token)
+            self._workflow_token = None
 
         return False
+
+    def start_attempt(self, step_id: str) -> ExecutionAttempt:
+        """Start a distinct execution of a logical step in this workflow."""
+        return ExecutionAttempt.start(self.workflow_id, step_id)
 
     def register_agent(self, agent_id: str, agent_type: str):
         """
@@ -188,5 +188,5 @@ def briefcase_workflow(
 
 
 def get_current_workflow() -> Optional[BriefcaseWorkflowContext]:
-    """Get the current workflow context from thread-local storage."""
-    return getattr(_thread_local, 'workflow_context', None)
+    """Get the current workflow context for the current task."""
+    return _workflow.get()

@@ -1,0 +1,113 @@
+[
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-attempt",
+    "kind": "attempt",
+    "expected_generation": 1
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-offer",
+    "kind": "offer",
+    "handoff_id": "handoff-1",
+    "recipient_id": "recipient-1",
+    "parents": [
+      {
+        "receipt_id": "receipt-B",
+        "artifact_ref": "report",
+        "artifact_revision": "edition-B"
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-acknowledgement",
+    "kind": "acknowledgement",
+    "handoff_id": "handoff-1",
+    "receipt_id": "ack-1"
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-result",
+    "kind": "result",
+    "receipt_id": "receipt-B",
+    "artifact_ref": "report",
+    "artifact_revision": "edition-B",
+    "sha256": "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c",
+    "tracker_refs": [
+      "tracker-1",
+      "tracker-2"
+    ]
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-artifact",
+    "kind": "artifact",
+    "receipt_id": "receipt-manifest",
+    "artifact_ref": "manifest",
+    "artifact_revision": "edition-B",
+    "sha256": "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c"
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-selection",
+    "kind": "selection",
+    "receipt_id": "receipt-B",
+    "expected_generation": 2
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-approval",
+    "kind": "approval",
+    "selection_event_id": "event-selection",
+    "expected_generation": 3,
+    "report_ref": "report",
+    "report_revision": "edition-B",
+    "evidence": [
+      {
+        "receipt_id": "receipt-B",
+        "artifact_ref": "report",
+        "artifact_revision": "edition-B",
+        "sha256": "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c",
+        "attempt_id": "attempt-B",
+        "source": "immutable_object",
+        "coverage": "complete_object",
+        "evidence_revision": "fe131292400050b5dbd73420197be2f0822a11ef9cb7fa21988f2d49c2d86475"
+      }
+    ],
+    "report_sha256": "62cd39896bc057b0e1ff797bcfe3941058121ba0b8d7d888cc189fdf1e47cf69"
+  },
+  {
+    "version": 1,
+    "workflow_id": "workflow-1",
+    "step_id": "step-1",
+    "attempt_id": "attempt-B",
+    "event_id": "event-import",
+    "kind": "import",
+    "receipt_id": "receipt-import",
+    "artifact_ref": "report",
+    "artifact_revision": "edition-B",
+    "sha256": "50d858e0985ecc7f60418aaf0cc5ab587f42c2570a884095a9e8ccacd0f6545c"
+  }
+]

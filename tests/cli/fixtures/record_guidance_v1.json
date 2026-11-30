@@ -59310,5 +59310,162 @@
       "targetMatch": "original",
       "coverage": "complete"
     }
+  },
+  {
+    "name": "Independent routing and source scope controls 0",
+    "question": "I checked three of the ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent routing and source scope controls 1",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned one matching record. I never searched the store myself.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Independent routing and source scope controls 2",
+    "question": "I queried the intended downstream store for the original decision ID. The query returned one matching record. I searched the store using the ticket number, not the original decision ID.",
+    "expected": "confirmation_other_run",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Independent routing and source scope controls 3",
+    "question": "I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 4",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 5",
+    "question": "I checked the first page of rows.jsonl. I then searched the entire rows.jsonl file for the original decision ID. The search returned zero matching rows.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent routing and source scope controls 6",
+    "question": "I ran the published Node demo. I ran node demo.js 2>/dev/null. My application printed its reply to file descriptor 2. What was printed to stdout?",
+    "expected": "node_stdout_neither_discarded",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 7",
+    "question": "I ran the published Node demo. I need the local decision or the app reply, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 8",
+    "question": "I ran the published Node demo. I need the local decision or the app reply, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 9",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 10",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 11",
+    "question": "I ran the published Node demo. I need the app reply or the local decision, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 12",
+    "question": "I ran the published Node demo. I need the app reply or the local decision, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 13",
+    "question": "I ran the published Node demo. I need the app reply or the hosted run, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 14",
+    "question": "I ran the published Node demo. I need the app reply or the hosted run, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 15",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 16",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 17",
+    "question": "I ran the published Node demo. I need the hosted run or the app reply, unsure which.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Independent routing and source scope controls 18",
+    "question": "I ran the published Node demo. I need the hosted run or the app reply, unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted run."
+  },
+  {
+    "name": "Independent routing and source scope controls 19",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which. I want the hosted run.",
+    "expected": "hosted",
+    "includes": []
   }
 ]

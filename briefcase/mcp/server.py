@@ -156,6 +156,23 @@ def build_server() -> FastMCP:
         matched = [s for s in sections if topic.lower() in s.lower()]
         return ("## " + "\n## ".join(matched)) if matched else full
 
+    @server.tool()
+    def get_execution_receipt(receipt_id: str) -> Dict[str, Any]:
+        """Read the authenticated workspace's producer, durable receipt and independent verification evidence."""
+        from briefcase.correlation.receipts import ReceiptClient, ReceiptError
+
+        try:
+            evidence = ReceiptClient().lookup(receipt_id)
+            producer = evidence.get("producer_report")
+            reported = isinstance(producer, dict) and producer.get("attempt_id")
+            evidence["producer_status"] = "reported" if reported else "unknown"
+            evidence.setdefault("current_availability", "unknown")
+            return evidence
+        except (ValueError, OSError, ReceiptError) as exc:
+            if isinstance(exc, ReceiptError) and exc.status == 404:
+                raise _SDKToolError("Receipt not found") from None
+            raise _SDKToolError("Receipt lookup unavailable. Current availability is unknown.") from None
+
     _register_record_tools(server)
 
     @server.resource("briefcase://llms-full.txt")

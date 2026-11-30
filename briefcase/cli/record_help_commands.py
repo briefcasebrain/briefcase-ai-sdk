@@ -2028,6 +2028,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                     and not roles["declaredIdentifier"]):
                 for name in named or active:
                     permitted = (_permitted_continuation(spec, source_scope)
+                                 or re.fullmatch(spec["completeFileRead"], source_scope, re.I)
                                  or re.fullmatch(spec["ledger"]["uninspectedSource"], source_scope.strip(), re.I))
                     if not permitted:
                         checks[name].unaccounted = True
@@ -2394,6 +2395,13 @@ def _observation_action(report):
 def _partial_file_action(table, turns):
     """Attribute a partial hit only when both the original search and comparison are explicit."""
     evidence = table["lookupEvidence"]
+    clauses = [c.strip() for turn in turns for c in re.split(table["split"], turn or "", flags=re.I) if c.strip()]
+    if len(clauses) == 3:
+        portion = re.fullmatch(evidence["portionOfFile"], clauses[0], re.I)
+        search = re.fullmatch(evidence["originalFileSearch"], clauses[1], re.I)
+        if (portion and search and portion.group(1) == search.group(1)
+                and re.fullmatch(evidence["singleFileResult"], clauses[2], re.I)):
+            return "jsonl_partial_observed"
     observed = set()
     for turn in turns:
         for clause in re.split(table["split"], turn or "", flags=re.I):
@@ -2609,6 +2617,27 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
     return "confirmation_unresolved_lookup"
 
 
+def _resolved_artifact(table, turns):
+    """Use a subsequent explicit choice only after the competing request."""
+    pending = False
+    selected = None
+    for turn in turns:
+        for clause in re.split(table["split"], turn or "", flags=re.I):
+            clause = clause.strip()
+            if not clause:
+                continue
+            if re.search(r"\bor\b", clause, re.I) and sum(
+                bool(re.search(pattern, clause, re.I)) for pattern in table["artifactChoices"].values()
+            ) >= 2:
+                pending = True
+                selected = None
+            elif pending:
+                for goal, pattern in table["artifactChoices"].items():
+                    if re.fullmatch(table["resolvedArtifactLead"] + pattern, clause, re.I):
+                        selected = goal
+    return selected
+
+
 def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
                     shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
                     confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
@@ -2661,7 +2690,9 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         key = "node_demo_preview"
     elif "ranDefaultNodeDemo" in facts:
         if "ambiguousArtifacts" in roles:
-            key = "ask_subject"
+            chosen = _resolved_artifact(table, turns)
+            key = ("hosted" if chosen == "hosted" else _resolve_demo_streams(set(facts), chosen)
+                   if chosen else "ask_subject")
         else:
             stream_facts = set(facts)
             if "onlyStderr" in roles and facts.isdisjoint(("stderrMergedIntoStdout", "stdoutAtOriginalStderr")):
