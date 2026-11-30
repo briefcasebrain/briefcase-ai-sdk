@@ -788,7 +788,7 @@ def test_r57_recovery_variants(followup, expected):
      "The only returned row bore ID Fern. The returned row had decision ID Fern.",
      {"source": "jsonl", "result": "matched", "reader": "me",
       "sourceMatch": "original", "targetMatch": "original"},
-     "confirmed_jsonl_matched"),
+     "jsonl_partial_observed"),
     ("I searched rows.jsonl for the original decision ID.",
      {"source": "jsonl", "result": "matched", "reader": "me",
       "sourceMatch": "original", "targetMatch": "original", "coverage": "partial"},
@@ -1028,7 +1028,7 @@ def test_r57_summary_cli_errors_and_acceptance_5_6(monkeypatch, capsys):
      "The query returned a row bearing ID Fern. The returned row had decision ID Fern.",
      {"source": "jsonl", "result": "matched", "reader": "me",
       "sourceMatch": "original", "targetMatch": "original"},
-     "confirmed_jsonl_matched"),
+     "jsonl_partial_observed"),
     ("My original decision ID was Fern. I searched rows.jsonl for the original decision ID. "
      "The query returned a row bearing ID fern. The returned row had decision ID Fern.",
      {"source": "jsonl", "result": "matched", "reader": "me",

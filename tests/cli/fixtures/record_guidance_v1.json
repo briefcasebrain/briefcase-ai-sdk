@@ -3140,9 +3140,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one match"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -7669,9 +7669,9 @@
     "name": "Source attribution and readback jsonl matched 3",
     "question": "The JSONL result I am reporting is for a different run.",
     "answer": "I independently rechecked JSONL for the original decision ID and returned the matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -7747,9 +7747,9 @@
   {
     "name": "Source attribution and readback jsonl matched 8",
     "question": "The receiver result I am reporting is for another run.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -9211,9 +9211,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -9242,9 +9242,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -10118,9 +10118,9 @@
   {
     "name": "Source inspection roles jsonl 3 initial matched",
     "question": "My original decision ID was teal-34. jsonl has never been checked. I later checked jsonl for the original decision ID. A matching record was found.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -10149,9 +10149,9 @@
   {
     "name": "Source inspection roles jsonl 3 clarification matched",
     "question": "My original decision ID was teal-34. ",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "jsonl has never been checked. I later checked jsonl for the original decision ID. A matching record was found.",
     "confirmation": {
@@ -10246,9 +10246,9 @@
   {
     "name": "Source inspection roles jsonl 5 initial matched",
     "question": "My original decision ID was teal-34. I searched jsonl for the original decision ID. The jsonl returned a full row with decision ID teal-34.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -10277,9 +10277,9 @@
   {
     "name": "Source inspection roles jsonl 5 clarification matched",
     "question": "My original decision ID was teal-34. ",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "I searched jsonl for the original decision ID. The jsonl returned a full row with decision ID teal-34.",
     "confirmation": {
@@ -11478,9 +11478,9 @@
   {
     "name": "Reported evidence order jsonlbeforefern-16",
     "question": "My original decision ID was \"fern-16\".",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "I checked only decision ID \"fern-16\" at jsonl.",
     "confirmation": {
@@ -11510,9 +11510,9 @@
   {
     "name": "Reported evidence order jsonlafterfern-16",
     "question": "I checked only decision ID \"fern-16\" at jsonl.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "My original decision ID was \"fern-16\".",
     "confirmation": {
@@ -12101,9 +12101,9 @@
   {
     "name": "Reported confirmation eligibility jsonl matched  3 question",
     "question": "My original decision ID was alpha. The jsonl returned a full row with decision ID alpha.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -12116,9 +12116,9 @@
   {
     "name": "Reported confirmation eligibility jsonl matched  3 answer",
     "question": "My original decision ID was alpha.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "The jsonl returned a full row with decision ID alpha.",
     "confirmation": {
@@ -12287,9 +12287,9 @@
   {
     "name": "Reported confirmation eligibility jsonl matched \" 3 question",
     "question": "My original decision ID was \"alpha\". The jsonl returned a full row with decision ID \"alpha\".",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -12302,9 +12302,9 @@
   {
     "name": "Reported confirmation eligibility jsonl matched \" 3 answer",
     "question": "My original decision ID was \"alpha\".",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "The jsonl returned a full row with decision ID \"alpha\".",
     "confirmation": {
@@ -14312,9 +14312,9 @@
   {
     "name": "Reported confirmation eligibility bound file  True question",
     "question": "The original run used green.jsonl. My original decision ID was lapis. I searched green.jsonl for decision ID lapis and found a matching row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -14327,9 +14327,9 @@
   {
     "name": "Reported confirmation eligibility bound file  True answer",
     "question": "The original run used green.jsonl. My original decision ID was lapis.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "I searched green.jsonl for decision ID lapis and found a matching row.",
     "confirmation": {
@@ -14374,9 +14374,9 @@
   {
     "name": "Reported confirmation eligibility bound file \" True question",
     "question": "The original run used \"green.jsonl\". My original decision ID was lapis. I searched \"green.jsonl\" for decision ID lapis and found a matching row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -14389,9 +14389,9 @@
   {
     "name": "Reported confirmation eligibility bound file \" True answer",
     "question": "The original run used \"green.jsonl\". My original decision ID was lapis.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "I searched \"green.jsonl\" for decision ID lapis and found a matching row.",
     "confirmation": {
@@ -14436,9 +14436,9 @@
   {
     "name": "Reported confirmation eligibility jsonl corrected named source",
     "question": "My original decision ID was juniper. I checked only decision ID cobalt at the jsonl.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "I rechecked the jsonl for decision ID juniper and found one matching record.",
     "confirmation": {
@@ -14535,9 +14535,9 @@
   {
     "name": "Reported confirmation eligibility Original file references 0",
     "question": "The original run used green.jsonl. My original decision ID was lapis.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "I searched blue.jsonl for decision ID lapis. I later opened the original file for decision ID lapis and found a matching row.",
     "confirmation": {
@@ -14551,9 +14551,9 @@
   {
     "name": "Reported confirmation eligibility Original file references 1",
     "question": "The original run used green.jsonl. My original decision ID was lapis.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "I searched green.jsonl for decision ID lapis and found a matching row. I never opened blue.jsonl.",
     "confirmation": {
@@ -15038,9 +15038,9 @@
   {
     "name": "Source-bound lookup continuation jsonl row chronology 0 matched",
     "question": "The original run used fir.jsonl. My original decision ID was fern. I scanned the original file for decision ID fern. It returned a row with decision ID fern. It also returned a row with decision ID moss.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -15069,9 +15069,9 @@
   {
     "name": "Source-bound lookup continuation jsonl row chronology 1 matched",
     "question": "The original run used fir.jsonl. My original decision ID was fern. I scanned the original file for decision ID fern. It returned a row with decision ID moss. It also returned a row with decision ID fern.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16698,9 +16698,9 @@
   {
     "name": "Available observation before transport bound source jsonl True True True True",
     "question": "The original run used north.jsonl. I searched south.jsonl for the original decision ID and found a matching record. I searched north.jsonl for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16729,9 +16729,9 @@
   {
     "name": "Available observation before transport bound source jsonl True True False True",
     "question": "The original run used north.jsonl. I searched north.jsonl for the original decision ID and found a matching record. I searched south.jsonl for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16760,9 +16760,9 @@
   {
     "name": "Available observation before transport bound source jsonl True False True True",
     "question": "The original run used north.jsonl. I searched south.jsonl for the original decision ID and found no matching record. I searched north.jsonl for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16791,9 +16791,9 @@
   {
     "name": "Available observation before transport bound source jsonl True False False True",
     "question": "The original run used north.jsonl. I searched north.jsonl for the original decision ID and found a matching record. I searched south.jsonl for the original decision ID and found no matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16946,9 +16946,9 @@
   {
     "name": "Available observation before transport independent ID miss jsonl True True",
     "question": "The original run used north.jsonl. My original decision ID was cedar. I scanned north.jsonl for decision ID cedar. There were no matching rows for decision ID birch. It returned a row with decision ID cedar.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -16977,9 +16977,9 @@
   {
     "name": "Available observation before transport independent ID miss jsonl False True",
     "question": "The original run used north.jsonl. My original decision ID was cedar. I scanned north.jsonl for decision ID cedar. It returned a row with decision ID cedar. There were no matching rows for decision ID birch.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -17008,9 +17008,9 @@
   {
     "name": "Available observation before transport unique independent jsonl",
     "question": "My original marker was tile-12. That marker was shared by both runs. My original decision ID was cedar. I searched the original file for decision ID cedar and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -17053,9 +17053,9 @@
   {
     "name": "Available observation before transport wrapper accepted pool.jsonl True",
     "question": "My original Python launch was briefcase-ai exec --to pool.jsonl -- python app.py. I searched pool.jsonl for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -17083,9 +17083,9 @@
   {
     "name": "Available observation before transport wrapper accepted \"my logs/pool.jsonl\" True",
     "question": "My original Python launch was briefcase-ai exec --to \"my logs/pool.jsonl\" -- python app.py. I searched \"my logs/pool.jsonl\" for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -18215,9 +18215,9 @@
   {
     "name": "Composed source evidence slots jsonlTrueTrue",
     "question": "The original run used red.events.jsonl. My original decision ID was lark-Q21. I searched red.events.jsonl for decision ID lark-Q21 and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -19237,9 +19237,9 @@
   {
     "name": "Scope of reported lookup 0 True True True matched decision_id=",
     "question": "My original run used ledger.jsonl. My original decision ID was leaf-A. I searched every entry in the file ledger.jsonl for decision_id=leaf-A and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -19252,9 +19252,9 @@
   {
     "name": "Scope of reported lookup 0 True True True matched decision ID ",
     "question": "My original run used ledger.jsonl. My original decision ID was leaf-A. I searched every entry in the file ledger.jsonl for decision ID leaf-A and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -21293,9 +21293,9 @@
   {
     "name": "Reader observation jsonl matched coverage complete",
     "question": "Help me interpret an original decision lookup.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -21324,9 +21324,9 @@
   {
     "name": "Reader observation jsonl matched independent reader 0",
     "question": "I searched the file ledger.jsonl for the original decision ID and found a matching record. My teammate searched the file ledger.jsonl for their own decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -21339,9 +21339,9 @@
   {
     "name": "Reader observation jsonl matched independent reader 1",
     "question": "My teammate searched the file ledger.jsonl for their own decision ID and found a matching record. I searched the file ledger.jsonl for the original decision ID and found a matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -23637,9 +23637,9 @@
   {
     "name": "Lookup agreement jsonl I personally matched",
     "question": "I personally searched the original file for the original decision ID. The lookup returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -23668,9 +23668,9 @@
   {
     "name": "Lookup agreement jsonl After my job finished I matched",
     "question": "After my job finished I searched the original file for the original decision ID. The lookup returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -23882,9 +23882,9 @@
   {
     "name": "Lookup agreement jsonl target fern matched",
     "question": "My original decision ID was fern. I searched the original file for fern and found one matching row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -25604,9 +25604,9 @@
   {
     "name": "Completed lookup details jsonl matched 1",
     "question": "I personally searched the original file for the original decision ID. The two identifiers were equal.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -25694,9 +25694,9 @@
   {
     "name": "Completed lookup details jsonl matched 7",
     "question": "I personally searched the original file for the original decision ID. The lookup returned one matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching re"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -26750,9 +26750,9 @@
   {
     "name": "Composed investigation roles reported result 0",
     "question": "The original run wrote slate.jsonl. I searched the original file for the original decision ID. I read one matching record with the same decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -27068,9 +27068,9 @@
   {
     "name": "Composed investigation roles bounded account jsonl/3/0",
     "question": "I checked the original JSONL file for the original decision ID. The returned record had the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -27083,9 +27083,9 @@
   {
     "name": "Composed investigation roles bounded account jsonl/3/1",
     "question": "I checked the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "answer": "The returned record had the original decision ID.",
     "confirmation": {
@@ -27099,9 +27099,9 @@
   {
     "name": "Composed investigation roles bounded account jsonl/4/0",
     "question": "I checked the original JSONL file for the original decision ID. ",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -27114,9 +27114,9 @@
   {
     "name": "Composed investigation roles bounded account jsonl/4/1",
     "question": "I checked the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching reco"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -28077,9 +28077,9 @@
   {
     "name": "Ordered report jsonl completed after pending turn 0",
     "question": "The original decision ID was coast-819. I searched the original JSONL file for the original decision ID. My query was pending. The query returned a full record with that same ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -28093,9 +28093,9 @@
   {
     "name": "Ordered report jsonl completed after pending turn 1",
     "question": "The original decision ID was coast-819. I searched the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record "
+      "You reported finding a matching row"
     ],
     "answer": "My query was pending. The query returned a full record with that same ID.",
     "confirmation": {
@@ -28176,9 +28176,9 @@
   {
     "name": "Ordered report jsonl personal completion turn 0",
     "question": "The original decision ID was coast-819. I searched the original JSONL file for the original decision ID. My teammate got a full record with that same ID. My own query returned a full record with that same ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -28192,9 +28192,9 @@
   {
     "name": "Ordered report jsonl personal completion turn 1",
     "question": "The original decision ID was coast-819. I searched the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record "
+      "You reported finding a matching row"
     ],
     "answer": "My teammate got a full record with that same ID. My own query returned a full record with that same ID.",
     "confirmation": {
@@ -29258,9 +29258,9 @@
   {
     "name": "Accounted observation jsonl 0 The query returned a full record with that same ID.",
     "question": "My original decision ID was tulip-510. I searched the original JSONL file for the original decision ID. The query returned a full record with that same ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -29274,9 +29274,9 @@
   {
     "name": "Accounted observation jsonl 1 The query returned a full record with that same ID.",
     "question": "My original decision ID was tulip-510. I searched the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a full record with that same ID.",
     "confirmation": {
@@ -30128,9 +30128,9 @@
   {
     "name": "Attributed lookup jsonl The query returned a full record with the same ID. matched 0",
     "question": "My original decision ID was alder-412. I queried the original JSONL file for the original decision ID. The query returned a full record with the same ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -30144,9 +30144,9 @@
   {
     "name": "Attributed lookup jsonl The query returned a full record with the same ID. matched 1",
     "question": "My original decision ID was alder-412. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a full record with the same ID.",
     "confirmation": {
@@ -30359,9 +30359,9 @@
   {
     "name": "Attributed lookup jsonl What does that verify? matched 0",
     "question": "My original decision ID was alder-412. I queried the original JSONL file for the original decision ID. What does that verify?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -30375,9 +30375,9 @@
   {
     "name": "Attributed lookup jsonl What does that verify? matched 1",
     "question": "My original decision ID was alder-412. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "answer": "What does that verify?",
     "confirmation": {
@@ -31151,9 +31151,9 @@
   {
     "name": "Attributed lookup writer and retained key 0",
     "question": "My worker wrote two records with identical ticket text to entries.jsonl. I retained the original decision ID perch-478. Which record corresponds to my invocation?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -31201,9 +31201,9 @@
   {
     "name": "Attributed lookup writer and retained key 1",
     "question": "I kept the original decision ID perch-478. My worker wrote two records with identical ticket text to entries.jsonl. Which record corresponds to my invocation?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -31251,9 +31251,9 @@
   {
     "name": "Attributed lookup writer and retained key 2",
     "question": "Our service appended three entries sharing the same input to the original JSONL export. I saved the original ID perch-478. Which record corresponds to my invocation?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -31540,9 +31540,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned the full original record."
   },
@@ -31556,9 +31556,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -31571,9 +31571,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -31586,9 +31586,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned the one matching entry."
   },
@@ -31602,9 +31602,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -31617,9 +31617,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -31632,9 +31632,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a complete decision with the same decision ID."
   },
@@ -31648,9 +31648,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -31663,9 +31663,9 @@
       "targetMatch": "original",
       "sourceMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record in"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -33075,9 +33075,9 @@
   {
     "name": "Scoped claim composition jsonl 10 direct",
     "question": "I queried the original JSONL file for the original decision ID. A full matching record was returned.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -33091,9 +33091,9 @@
   {
     "name": "Scoped claim composition jsonl 10 clarified",
     "question": "I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "A full matching record was returned.",
     "confirmation": {
@@ -33141,9 +33141,9 @@
   {
     "name": "Scoped claim composition jsonl 12 direct",
     "question": "I queried the original JSONL file for the original decision ID. The query returned a complete record and I compared its identifier against the receipt for the original invocation.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -33157,9 +33157,9 @@
   {
     "name": "Scoped claim composition jsonl 12 clarified",
     "question": "I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a complete record and I compared its identifier against the receipt for the original invocation.",
     "confirmation": {
@@ -33174,9 +33174,9 @@
   {
     "name": "Scoped claim composition jsonl 13 direct",
     "question": "I queried the original JSONL file for the original decision ID. The query returned one matching record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -33190,9 +33190,9 @@
   {
     "name": "Scoped claim composition jsonl 13 clarified",
     "question": "I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "The query returned one matching record.",
     "confirmation": {
@@ -34774,9 +34774,9 @@
   {
     "name": "Report reconciliation jsonl 9 False",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "My query was pending. The query has now finished. The query returned a full record with that same ID.",
     "confirmation": {
@@ -34791,9 +34791,9 @@
   {
     "name": "Report reconciliation jsonl 9 True",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID. My query was pending. The query has now finished. The query returned a full record with that same ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -34824,9 +34824,9 @@
   {
     "name": "Report reconciliation jsonl matched gap yes",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching r"
+      "You reported finding a matching row"
     ],
     "answer": "My written notes do not specify which identifier I searched.",
     "confirmation": {
@@ -36039,9 +36039,9 @@
   {
     "name": "Configured lookup link jsonl matched False yes",
     "question": "I inspected the JSONL file from the original worker configuration for its original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -36100,9 +36100,9 @@
   {
     "name": "Configured lookup link jsonl matched False known",
     "question": "I inspected the JSONL file from the original worker configuration for its original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -36277,9 +36277,9 @@
   {
     "name": "Configured lookup link jsonl matched True yes",
     "question": "I inspected the JSONL file from the original worker configuration for its original decision ID. I want to report my file lookup. What does my check establish?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -36338,9 +36338,9 @@
   {
     "name": "Configured lookup link jsonl matched True known",
     "question": "I inspected the JSONL file from the original worker configuration for its original decision ID. I want to report my file lookup. What does my check establish?",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -37694,9 +37694,9 @@
   {
     "name": "Source-bound outcome jsonl matched result 3",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "The query returned one matching record. It also returned a record with ID pine-19.",
     "confirmation": {
@@ -37711,9 +37711,9 @@
   {
     "name": "Source-bound outcome jsonl matched result 4",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a record with ID pine-19. It also returned one matching record.",
     "confirmation": {
@@ -37728,9 +37728,9 @@
   {
     "name": "Source-bound outcome jsonl matched result 5",
     "question": "My original decision ID was oak-17. I queried the original JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching "
+      "You reported finding a matching row"
     ],
     "answer": "My query was pending. The file query has now finished. The file returned a full record with that same ID.",
     "confirmation": {
@@ -41297,9 +41297,9 @@
   {
     "name": "Composed original lookup one matching jsonl matched 0",
     "question": "I searched the intended JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ],
     "omits": [
       "mint-614",
@@ -41441,9 +41441,9 @@
   {
     "name": "Composed original lookup one matching jsonl matched 1",
     "question": "I searched the intended JSONL file for the original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ],
     "omits": [
       "mint-614",
@@ -43973,9 +43973,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -44075,9 +44075,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -44177,9 +44177,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -44279,9 +44279,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -44504,9 +44504,9 @@
   {
     "name": "Row stage object identity jsonl 2 0 0",
     "question": "I searched entries.jsonl for my original decision ID quartz-64. The query returned a record. The original receipt contained the same ID as the returned row.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -44520,9 +44520,9 @@
   {
     "name": "Row stage object identity jsonl 2 0 1",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a record. The original receipt contained the same ID as the returned row.",
     "confirmation": {
@@ -44537,9 +44537,9 @@
   {
     "name": "Row stage object identity jsonl 2 1 0",
     "question": "I searched entries.jsonl for my original decision ID quartz-64. The original receipt contained the same ID as the returned row. The query returned a record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -44553,9 +44553,9 @@
   {
     "name": "Row stage object identity jsonl 2 1 1",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The original receipt contained the same ID as the returned row. The query returned a record.",
     "confirmation": {
@@ -44570,9 +44570,9 @@
   {
     "name": "Row stage object identity jsonl 3 0 0",
     "question": "I searched entries.jsonl for my original decision ID quartz-64. The query returned a record. The returned row had the same ID as the original receipt.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -44586,9 +44586,9 @@
   {
     "name": "Row stage object identity jsonl 3 0 1",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a record. The returned row had the same ID as the original receipt.",
     "confirmation": {
@@ -44603,9 +44603,9 @@
   {
     "name": "Row stage object identity jsonl 3 1 0",
     "question": "I searched entries.jsonl for my original decision ID quartz-64. The returned row had the same ID as the original receipt. The query returned a record.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -44619,9 +44619,9 @@
   {
     "name": "Row stage object identity jsonl 3 1 1",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The returned row had the same ID as the original receipt. The query returned a record.",
     "confirmation": {
@@ -44636,9 +44636,9 @@
   {
     "name": "Row stage mixed objects jsonl 0 matched",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a record with the original ID. It also returned a record with a different ID.",
     "confirmation": {
@@ -44670,9 +44670,9 @@
   {
     "name": "Row stage mixed objects jsonl 1 matched",
     "question": "I searched entries.jsonl for my original decision ID quartz-64.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one ma"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a record with a different ID. It also returned a record with the original ID.",
     "confirmation": {
@@ -47715,9 +47715,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matchin"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -47732,9 +47732,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matchin"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -47981,9 +47981,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matchin"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -47998,9 +47998,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matchin"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -48831,9 +48831,9 @@
   {
     "name": "Source and record roles jsonl 4 0",
     "question": "I searched entries.jsonl for my original decision ID. The query was pending. It then returned a record with the original ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -48847,9 +48847,9 @@
   {
     "name": "Source and record roles jsonl 4 1",
     "question": "I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -48864,9 +48864,9 @@
   {
     "name": "Source and record roles jsonl 5 0",
     "question": "I searched entries.jsonl for my original decision ID. The query was pending. The query then returned a record with the original ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -48880,9 +48880,9 @@
   {
     "name": "Source and record roles jsonl 5 1",
     "question": "I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -51924,9 +51924,9 @@
   {
     "name": "Source qualifier excluded secondary 0 False",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a row with ID quartz-64. The other row never contained the original ID.",
     "confirmation": {
@@ -51941,9 +51941,9 @@
   {
     "name": "Source qualifier excluded secondary 0 True",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "The other row never contained the original ID. The query returned a row with ID quartz-64.",
     "confirmation": {
@@ -51958,9 +51958,9 @@
   {
     "name": "Source qualifier excluded secondary 1 False",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a row with ID quartz-64. Another row did not match the original decision ID.",
     "confirmation": {
@@ -51975,9 +51975,9 @@
   {
     "name": "Source qualifier excluded secondary 1 True",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "Another row did not match the original decision ID. The query returned a row with ID quartz-64.",
     "confirmation": {
@@ -51992,9 +51992,9 @@
   {
     "name": "Source qualifier excluded secondary 2 False",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "The query returned a row with ID quartz-64. The second entry bore a different ID.",
     "confirmation": {
@@ -52009,9 +52009,9 @@
   {
     "name": "Source qualifier excluded secondary 2 True",
     "question": "My original decision ID was quartz-64. I searched entries.jsonl for my original decision ID.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported on"
+      "You reported finding a matching row"
     ],
     "answer": "The second entry bore a different ID. The query returned a row with ID quartz-64.",
     "confirmation": {
@@ -53327,9 +53327,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -53343,9 +53343,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -53725,9 +53725,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -53741,9 +53741,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -56957,9 +56957,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -56990,9 +56990,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one mat"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -58213,9 +58213,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -58229,9 +58229,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one m"
+      "You reported finding a matching row"
     ]
   },
   {
@@ -58463,9 +58463,9 @@
       "sourceMatch": "original",
       "targetMatch": "original"
     },
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "omits": [
       "fern",
@@ -58647,9 +58647,9 @@
   {
     "name": "R57 blocker B1 returned a row restated match",
     "question": "My original decision ID was Fern. I searched rows.jsonl for the original decision ID. The query returned a row bearing ID Fern. The returned row had decision ID Fern.",
-    "expected": "confirmed_jsonl_matched",
+    "expected": "jsonl_partial_observed",
     "includes": [
-      "You reported one matching record"
+      "You reported finding a matching row"
     ],
     "confirmation": {
       "source": "jsonl",
@@ -59694,8 +59694,10 @@
   {
     "name": "Quantified lookup coverage and reported source 7",
     "question": "I checked ten of the ten pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "result": "matched",
@@ -59780,8 +59782,10 @@
   {
     "name": "Quantified lookup coverage and reported source 13",
     "question": "I checked ten of 10 pages of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "result": "matched",
@@ -59822,8 +59826,10 @@
   {
     "name": "Quantified lookup coverage and reported source 16",
     "question": "I checked 100% of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "result": "matched",
@@ -60105,8 +60111,10 @@
   {
     "name": "Independent scope, selection and stream follow-up 4",
     "question": "I checked every page of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "result": "matched",
@@ -60558,8 +60566,10 @@
   {
     "name": "Stopped read scope: I stopped reading after all pages.",
     "question": "I stopped reading after all pages. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "reader": "me",
@@ -60584,8 +60594,10 @@
   {
     "name": "Stopped unrelated source scope",
     "question": "I stopped reading another.jsonl after one page. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
-    "expected": "confirmed_jsonl_matched",
-    "includes": [],
+    "expected": "jsonl_partial_observed",
+    "includes": [
+      "You reported finding a matching row"
+    ],
     "confirmation": {
       "source": "jsonl",
       "reader": "me",
@@ -60607,6 +60619,178 @@
       "coverage": "complete",
       "sourceMatch": "original",
       "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Explicit artifact request following receipt context Please open the hosted run.",
+    "question": "My execution receipt mentions a producer. Please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Explicit artifact request following receipt context Please open the hosted run. Thanks.",
+    "question": "My execution receipt mentions a producer. Please open the hosted run. Thanks.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Explicit artifact request following receipt context Please open the hosted run. Who produced the artifact on my execution receipt?",
+    "question": "My execution receipt mentions a producer. Please open the hosted run. Who produced the artifact on my execution receipt?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Whole-file coverage: Passive page limit",
+    "question": "The search was limited to page one. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Unspecified population",
+    "question": "I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Explicit file and ID search",
+    "question": "I searched every row in rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Named whole-file hit",
+    "question": "I searched all rows in rows.jsonl for the original decision ID and found exactly one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Previous known other file",
+    "question": "I searched every row in other.jsonl for the original decision ID. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Earlier second-hand exhaustive search",
+    "question": "They searched every row in rows.jsonl for the original decision ID. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Unquantified hit even after full search",
+    "question": "I searched every row in rows.jsonl for the original decision ID. The search returned a matching record.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Whole-file coverage: Later unrelated coverage",
+    "question": "I searched rows.jsonl for the original decision ID. The search returned one matching row. I personally searched every entry in other.jsonl for another ID.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Later full read after named initial one",
+    "question": "I initially checked one page of rows.jsonl for the original decision ID. Then I searched every row in rows.jsonl for the original decision ID. That full search returned exactly one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "targetMatch": "original",
+      "sourceMatch": "original"
+    }
+  },
+  {
+    "name": "Neutral question after complete search",
+    "question": "I searched every row in rows.jsonl for the original decision ID. The search returned exactly one matching row. What does that establish?",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "targetMatch": "original",
+      "sourceMatch": "original"
+    }
+  },
+  {
+    "name": "Intervening incomplete read",
+    "question": "I searched every row in rows.jsonl for the original decision ID. The search returned one matching row. I searched other.jsonl for the original decision ID. The search returned one matching row. What does that establish?",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "targetMatch": "original",
+      "sourceMatch": "original"
     }
   }
 ]

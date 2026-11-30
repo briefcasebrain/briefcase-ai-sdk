@@ -1904,6 +1904,41 @@ def _scope_constraints(table, reports, quoted_values, source, result, source_ins
     return next((reason for reason in priority if reason in restrictions.get(source, ())), None)
 
 
+def _filewide_match_coverage(table, reports, quoted_values, source_instances, original_ids):
+    """Require a firsthand full-file ID search followed by its own matching-row report."""
+    spec = table["confirmation"]["attribution"]
+    clauses = [clause.strip() for turn in reports for clause in turn if clause.strip()]
+    while clauses and re.fullmatch(spec["filewideNeutralTail"], clauses[-1], re.I):
+        clauses.pop()
+    if not clauses:
+        return False, False
+    last = clauses.pop()
+    if re.fullmatch(spec["filewideResult"], last, re.I) and clauses:
+        last = clauses.pop()
+    elif not re.search(r"\band\s+(?:found|got|saw|observed)\s+", last, re.I):
+        return False, False
+    roles, scope = _report_roles(spec, last, quoted_values)
+    if not re.fullmatch(spec["filewideSearch"], scope.strip(), re.I):
+        return False, False
+    files = _report_files(table, last, quoted_values)
+    if source_instances and files != source_instances:
+        return False, False
+    target_ids = set(roles["lookupIdentifier"])
+    original_target = (len(target_ids) == 1 and target_ids == original_ids if target_ids
+                       else bool(re.search(r"\boriginal\s+(?:decision\s+)?ID\b", scope, re.I)))
+    if not original_target:
+        return False, False
+    # Only discharge an unparsed narrative when every preceding statement describes
+    # an earlier limited inspection of this same file. Other qualifications stand.
+    limited_history = all(
+        (re.fullmatch(spec["earlierLimitedFileSearch"], clause, re.I)
+         or re.fullmatch(spec["detachedPortion"], clause, re.I))
+        and _report_files(table, clause, quoted_values).issubset(files)
+        for clause in clauses
+    )
+    return True, limited_history
+
+
 def _confirmation_conflict(table, source, result, turns, action, facts, guide_origin, eligible,
                            summary_out: Optional[Dict[str, Any]] = None):
     """Bind an observation to its source and target before interpreting a structured outcome."""
@@ -2437,11 +2472,20 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
         elif "storageIDMismatch" in facts:
             check.outcome = "no-match"
     conflict = check.compare(source, result, action, facts)
+    filewide_match, complete_account = (False, False)
+    if source == "jsonl" and result == "matched":
+        filewide_match, complete_account = _filewide_match_coverage(
+            table, reports, quoted_values, selected_key[1], original_ids
+        )
+        if (complete_account and conflict == "confirmation_unresolved_lookup"
+                and check.original_target and check.outcome == "matched"):
+            conflict = None
     if summary_out is not None:
         summary_out.update({
             "check": check,
             "inspected_sources": inspected_sources,
             "narrative_gap": narrative_gap,
+            "filewide_match": filewide_match,
             "exhaustive": any(
                 _has_exhaustive_coverage(spec, c)
                 for turn in turns for c in re.split(table["split"], turn or "", flags=re.I)
@@ -2726,6 +2770,14 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
     return "confirmation_unresolved_lookup"
 
 
+def _explicit_artifact_choice(table, clause):
+    for goal, pattern in table["artifactChoices"].items():
+        selection = table["resolvedArtifactLead"] + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
+        if re.fullmatch(selection, clause, re.I):
+            return goal
+    return None
+
+
 def _resolved_artifact(table, turns):
     """Use a subsequent explicit choice only after the competing request."""
     pending = False
@@ -2741,10 +2793,7 @@ def _resolved_artifact(table, turns):
                 pending = True
                 selected = None
             elif pending:
-                for goal, pattern in table["artifactChoices"].items():
-                    selection = table["resolvedArtifactLead"] + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
-                    if re.fullmatch(selection, clause, re.I):
-                        selected = goal
+                selected = _explicit_artifact_choice(table, clause) or selected
     return selected
 
 
@@ -2793,7 +2842,7 @@ def _receipt_investigation(table, question, answer):
         return None
     # An explicit follow-up question takes priority over circumstances mentioned earlier.
     for scope in reversed(clauses):
-        if re.search(spec["otherSubject"], scope, re.I):
+        if _explicit_artifact_choice(table, scope) or re.search(spec["otherSubject"], scope, re.I):
             return None
         for action, rule in spec["goals"].items():
             if _matches(rule, scope):
@@ -2985,6 +3034,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = _resolve_summary_outcome(source, result, outcome, candidate_summary, submitted)
             else:
                 key = missing if conflict == "review_summary" else conflict or missing or outcome
+            if key == "confirmed_jsonl_matched" and not summary_state.get("filewide_match"):
+                key = "jsonl_partial_observed"
     return key, candidate_summary
 
 
