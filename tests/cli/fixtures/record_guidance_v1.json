@@ -59250,5 +59250,65 @@
       "targetMatch": "original",
       "coverage": "complete"
     }
+  },
+  {
+    "name": "Source reference after declared destination 0",
+    "question": "Explicit JSONL to audit.jsonl.",
+    "answer": "I reopened it after exit.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source reference after declared destination 1",
+    "question": "Explicit JSONL to audit.jsonl.",
+    "answer": "I reopened it after the writer exited.",
+    "expected": "confirmed_jsonl_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source reference after declared destination 2",
+    "question": "I checked a single row.",
+    "answer": "I reopened it after exit. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Source reference after declared destination 3",
+    "question": "Explicit JSONL to audit.jsonl.",
+    "answer": "I checked a single row. I reopened it after exit.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
   }
 ]

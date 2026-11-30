@@ -1709,6 +1709,7 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
     subsequent = set()
     sourceless_partial = False
     saw_named_lookup = False
+    last_named: Set[str] = set()
     unverified_extent = False
     sourceless_inconsistent = False
     stages = spec["rowStages"]
@@ -1728,7 +1729,10 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
                     and re.fullmatch(spec["coverageAcquisitionTail"], clause[match.end():], re.I)
                     for match in re.finditer(spec["exhaustiveCoverage"], clause, re.I)
                 )
-            if performed and not named and not saw_named_lookup and not exhaustive:
+            if named:
+                last_named = named
+            source_reopen = last_named == {source} and re.fullmatch(spec["sourceReopen"], clause, re.I)
+            if performed and not named and not saw_named_lookup and not exhaustive and not source_reopen:
                 # A detached acquisition has no established population. A later
                 # named query can certify its extent only by explicitly covering it.
                 unverified_extent = True
