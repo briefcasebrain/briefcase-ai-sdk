@@ -60900,5 +60900,161 @@
     "question": "How do I get to the hosted run? My execution receipt mentions a producer.",
     "expected": "hosted",
     "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 0",
+    "question": "My execution receipt mentions a producer. Please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 1",
+    "question": "Please open the hosted run. My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 2",
+    "question": "My execution receipt mentions a producer, so Please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 3",
+    "question": "Please open the hosted run because my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 4",
+    "question": "My execution receipt mentions a producer. My goal is to find the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 5",
+    "question": "My goal is to find the hosted run. My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 6",
+    "question": "My execution receipt mentions a producer, so My goal is to find the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 7",
+    "question": "My goal is to find the hosted run because my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 8",
+    "question": "My execution receipt mentions a producer. Can you help me find my local decision record?",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 9",
+    "question": "Can you help me find my local decision record? My execution receipt mentions a producer.",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 10",
+    "question": "My execution receipt mentions a producer, so Can you help me find my local decision record?",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 11",
+    "question": "Can you help me find my local decision record because my execution receipt mentions a producer.",
+    "expected": "ask_exporter",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 12",
+    "question": "My execution receipt mentions a producer. Hosted run or local decision record?",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 13",
+    "question": "Hosted run or local decision record? My execution receipt mentions a producer.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 14",
+    "question": "My execution receipt mentions a producer, so Hosted run or local decision record?",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 15",
+    "question": "Hosted run or local decision record because my execution receipt mentions a producer.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 16",
+    "question": "My execution receipt mentions a producer. Where can I find the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 17",
+    "question": "Where can I find the hosted run? My execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 18",
+    "question": "My execution receipt mentions a producer, so Where can I find the hosted run?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Background receipt preserves the ordinary question 19",
+    "question": "Where can I find the hosted run because my execution receipt mentions a producer.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 0",
+    "question": "My execution receipt mentions a producer. My goal is to inspect the original JSONL file.",
+    "expected": "ask_path",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 1",
+    "question": "My goal is to inspect the original JSONL file. My execution receipt mentions a producer. ",
+    "expected": "ask_path",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 2",
+    "question": "My execution receipt mentions a producer. My goal is to check the original receiver log.",
+    "expected": "ask_protocol",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 3",
+    "question": "My goal is to check the original receiver log. My execution receipt mentions a producer. ",
+    "expected": "ask_protocol",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 4",
+    "question": "My execution receipt mentions a producer. Local SDK metadata or application stdout?",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Ordinary clarification stays specific with receipt context 5",
+    "question": "Local SDK metadata or application stdout? My execution receipt mentions a producer. ",
+    "expected": "ask_subject",
+    "includes": []
   }
 ]

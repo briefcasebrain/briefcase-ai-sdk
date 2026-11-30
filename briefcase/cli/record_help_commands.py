@@ -2837,11 +2837,13 @@ def _receipt_investigation(table, question, answer):
     text = "\n".join(_source_text(table, turn) for turn in (question, answer) if turn)
     if not _matches(spec["context"], text):
         return None
-    clauses = [part.strip() for part in re.split(table["split"], text, flags=re.I) if part.strip()]
+    clauses = [part.strip() for clause in re.split(table["split"], text, flags=re.I)
+               for part in re.split(spec["subjectBoundary"], clause, flags=re.I) if part.strip()]
     if re.search(spec["disownedReceipt"], text, re.I):
         return None
     # Rank explicit questions and choices ahead of descriptive receipt context in either order.
     contextual = None
+    ordinary_subject = False
     for scope in reversed(clauses):
         requested = re.match(spec["requestObjectLead"], scope, re.I)
         if requested and any(
@@ -2859,10 +2861,15 @@ def _receipt_investigation(table, question, answer):
                 contextual = contextual or action
                 break
         else:
-            if explicit_request:
-                ordinary, _ = _next_step(table, scope)
-                if ordinary != table["fallback"] and table["actions"][ordinary]["kind"] == "action":
+            # Even an ordinary clarification is a useful route. A courtesy such
+            # as "Can you help?" yields no subject facts and cannot displace a receipt.
+            ordinary, facts = _next_step(table, scope)
+            if facts or ordinary not in (table["fallback"], "ask_subject"):
+                if explicit_request:
                     return None
+                ordinary_subject = True
+    if ordinary_subject:
+        return None
     if contextual:
         return contextual
     for action, rule in spec["goals"].items():
@@ -2881,7 +2888,14 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
     if receipt:
         return receipt, None
     origin = _GuideOrigin()
-    key, facts = _next_step(table, question, answer, shell, inherited, privacy_notes, origin)
+    route_question, route_answer = question, answer
+    receipt_spec = table["receiptInvestigation"]
+    if _matches(receipt_spec["context"], "\n".join(turn for turn in (question, answer) if turn)):
+        # Preserve the ordinary guide's subject/clarification boundaries, even for
+        # compound requests. Evidence reconciliation still receives the original report.
+        route_question = re.sub(receipt_spec["subjectBoundary"], ". ", question, flags=re.I)
+        route_answer = re.sub(receipt_spec["subjectBoundary"], ". ", answer, flags=re.I) if answer else answer
+    key, facts = _next_step(table, route_question, route_answer, shell, inherited, privacy_notes, origin)
     turns = (question, answer)
     account = _lookup_account(table, turns)
     roles, target_ids, paths, results, unknown = _phrase_observation(table, turns)
