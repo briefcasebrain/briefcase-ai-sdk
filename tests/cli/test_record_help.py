@@ -841,7 +841,7 @@ def test_r57_claude_c1_unbound_export_across_turns():
     ("I ran the published Node demo. What went to stderr?",
      "node_console"),
     ("I ran the published Node demo. I need either the local decision or the hosted run, but I am unsure which.",
-     "ask_subject"),
+     "ask_hosted_or_decision"),
     ("I ran the published Node demo. Node demo.js 2>/dev/null was the example in the README. "
      "I need the decision record.",
      "node_console"),
@@ -1124,10 +1124,10 @@ def test_r57_summary_cli_errors_and_acceptance_5_6(monkeypatch, capsys):
     # R2-B2: ALTARTIFACT short unsure/not-sure-which suffixes
     ("I ran the published Node demo. I need either the local decision or the hosted run, unsure which.",
      None,
-     "ask_subject"),
+     "ask_hosted_or_decision"),
     ("I ran the published Node demo. I need either the local decision or the hosted run, not sure which.",
      None,
-     "ask_subject"),
+     "ask_hosted_or_decision"),
 ])
 def test_r57_dual_review_blockers(question, confirmation, expected):
     assert route(TABLE, question, confirmation=confirmation)[0] == expected
@@ -1155,13 +1155,13 @@ def test_r57_legacy_evidence_reply_top_level_and_nested_rejected():
     # REV2-B1 & R2-rev2 #2: ALTARTIFACT contractions + standalone uncertain
     ("I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
      None,
-     "ask_subject"),
+     "ask_hosted_or_decision"),
     ("I ran the published Node demo. I need either the local decision or the hosted run, we're unsure which.",
      None,
-     "ask_subject"),
+     "ask_hosted_or_decision"),
     ("I ran the published Node demo. I need the app reply or the hosted run, uncertain which.",
      None,
-     "ask_subject"),
+     "ask_reply_or_hosted"),
     # R2-rev2 #1: Preceding time-window / recency / singular page without only/just
     ("I checked this morning's rows. "
      "I queried the intended downstream store for the original decision ID. "
@@ -1184,3 +1184,16 @@ def test_r57_legacy_evidence_reply_top_level_and_nested_rejected():
 ])
 def test_r57_rev2_dual_review_blockers(question, confirmation, expected):
     assert route(TABLE, question, confirmation=confirmation)[0] == expected
+
+
+def test_intent_precedence_changes_only_when_the_request_or_evidence_changes():
+    from briefcase.cli.record_help_commands import _Intent, _choose_intent
+
+    policy = TABLE["intentPolicy"]
+    hosted = _Intent("ordinaryObject", 0, 1, "hosted")
+    receipt = _Intent("receiptRequest", 0, 2, "receipt", "receipt_producer")
+    incidental = _Intent("receiptTopic", 0, 2, "receipt", "receipt_producer")
+    bound_lookup = _Intent("observation", 1, 0, "lookup", "confirmed_jsonl_matched")
+    for candidates, winner in [([hosted, incidental], hosted), ([receipt, hosted], receipt),
+                               ([hosted, receipt], receipt), ([receipt, bound_lookup], bound_lookup)]:
+        assert _choose_intent(policy, candidates) == winner

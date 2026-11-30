@@ -425,6 +425,21 @@
     "receipt_availability": {
       "kind": "action",
       "text": "Check the time, revision, and digest of the last independent read. If a later read times out, current availability remains unknown and the prior verification stays in the history. Request a fresh authorized read of the same immutable revision to check availability now."
+    },
+    "ask_hosted_or_decision": {
+      "kind": "ask",
+      "text": "Do you want to find the hosted dashboard run or the local SDK decision record?",
+      "replyPrefix": "Original artifact: "
+    },
+    "ask_reply_or_decision": {
+      "kind": "ask",
+      "text": "Do you want to find the application's reply or the SDK decision metadata?",
+      "replyPrefix": "Original artifact: "
+    },
+    "ask_reply_or_hosted": {
+      "kind": "ask",
+      "text": "Do you want to find the application's reply or the hosted dashboard run?",
+      "replyPrefix": "Original artifact: "
     }
   },
   "unknown": "^(?:nope|nah|unknown|unsure|not sure|none|n/?a|no|idk|i (?:don.t|do not) know|can.t tell|not available)(?:[.!?])?$",
@@ -4297,9 +4312,9 @@
       "simpleScopeRead": "(?:(?:I|we)\\s+(?:(?:then|later|personally|independently|actually|directly|first)\\s+)*(?:queried|examined|checked|inspected|read|scanned|searched|rechecked)\\s+(?:(?:my|our|the|original|configured|intended|downstream|local|exact|JSONL)\\s+)*(?:[\\w./-]+\\.jsonl(?:\\s+file)?|(?:store|receiver|database|warehouse|file|storage|endpoint|collector)(?:\\s+(?:named|called|at)\\s+[\\w.:-]+)?)(?:\\s+(?:for|by|using|against|with)\\s+(?:(?:the|my|our|original|decision|unique|SDK|run|trace|exact)\\s+)*(?:ID|identifier|marker)\\s*=?\\s*)?|(?:I|we)\\s+(?:checked|searched|read|verified)\\s+(?:only\\s+)?(?:the\\s+)?(?:decision\\s+)?ID\\s+(?:at|in|against)\\s+(?:the\\s+)?(?:storage|store|receiver|jsonl|file|database))",
       "detachedPortion": "(?:I|we)\\s+(?:(?:only|just|personally)\\s+)*(?:(?:checked|inspected|read|scanned|searched|examined)|(?:stopped|halted|quit)\\s+(?:(?:reading|scanning|checking|searching|inspecting|examining)\\s+after|after(?:\\s+(?:reading|scanning|checking|searching|inspecting|examining))?))\\s+(?:(?:only|just)\\s+)?(?:(?:an?|the)\\s+(?:sample|subset|portion|fraction)|(?:one|a single|the first|the last|two|three|[1-9][0-9]*)\\s+(?:pages?|rows?|records?|lines?|partitions?|segments?|shards?))",
       "filewideSearch": "^(?:(?:then|later)\\s+)?(?:I|we)\\s+(?:(?:then|later|personally|independently)\\s+)*(?:searched|checked|inspected|scanned|examined)\\s+(?:(?:each|every|all)\\s+(?:rows?|records?|entr(?:y|ies)|lines?)\\s+(?:in|of)|(?:the\\s+)?(?:entire|whole))\\s+(?:(?:the|my|our|original|JSONL|file)\\s+)*(?:[^\\s,;]+\\.jsonl|(?:original\\s+)?JSONL\\s+file)\\s+for\\s+(?:(?:the|my|our)\\s+(?:exact\\s+)?original\\s+(?:decision\\s+)?ID|(?:the\\s+)?(?:decision\\s+)?ID\\s*=?\\s*)(?:\\s+and\\s+(?:found|got|saw|observed)\\s+(?:exactly\\s+one|one|a single)\\s+matching\\s+(?:row|record|entry|line))?$",
-      "filewideResult": "(?:the|that|my|our)\\s+(?:(?:full|complete|exhaustive)\\s+)?(?:query|search|lookup|scan)\\s+(?:returned|yielded)\\s+(?:exactly\\s+)?(?:a single|one)\\s+matching\\s+(?:row|record|entry)",
+      "filewideResult": "(?:the|that|my|our)\\s+(?:(?:full|complete|exhaustive|whole[- ]file|full[- ]file|file[- ]wide)\\s+)?(?:query|search|lookup|scan)\\s+(?:returned|yielded)\\s+(?:exactly\\s+)?(?:a single|one)\\s+matching\\s+(?:row|record|entry)",
       "filewideNeutralTail": "(?:(?:thank you|thanks)(?: very much)?|can you help|what does (?:that|this|the result) (?:establish|show|mean|prove)|what can (?:I|we) conclude(?: from (?:this|that))?)",
-      "earlierLimitedFileSearch": "(?:(?:I|we)\\s+(?:(?:initially|first|previously|only)\\s+)*(?:checked|read|searched|inspected)\\s+(?:only\\s+)?(?:one|a single|the first)\\s+(?:page|row|entry|record)(?:\\s+of\\s+[^\\s,;]+\\.jsonl)?(?:\\s+for\\s+the\\s+original\\s+(?:decision\\s+)?ID)?|(?:my\\s+inspection|the\\s+search)\\s+was\\s+limited\\s+to\\s+(?:page\\s+one|one\\s+page))"
+      "earlierLimitedFileSearch": "(?:(?:I|we)\\s+(?:(?:initially|first|previously|only)\\s+)*(?:checked|read|searched|inspected)\\s+(?:only\\s+)?(?:one|a single|the first)\\s+(?:page|row|entry|record)(?:\\s+of\\s+[^\\s,;]+\\.jsonl)?(?:\\s+for\\s+the\\s+original\\s+(?:decision\\s+)?ID)?(?:\\s+and\\s+(?:found|saw|observed)\\s+(?:exactly\\s+)?(?:one|a single)\\s+matching\\s+(?:row|record|entry))?|(?:my\\s+inspection|the\\s+search)\\s+was\\s+limited\\s+to\\s+(?:page\\s+one|one\\s+page))"
     },
     "observation": {
       "reader": {
@@ -5297,10 +5312,6 @@
           "(?:what|which output)\\s+(?:(?:was|is)\\s+(?:printed|written|sent)|went)\\s+to"
         ],
         [
-          "ALTARTIFACT",
-          "(?:either\\s+)?(?:(?:the\\s+)?hosted\\s+(?:run|submission)|(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:(?:app|application)\\s+)?reply)\\s+or\\s+(?:(?:the\\s+)?hosted\\s+(?:run|submission)|(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:(?:app|application)\\s+)?reply)(?:,?\\s*(?:but\\s+)?(?:(?:(?:I|we)(?:\\s+(?:do not|don['’]t|am|are)|['’](?:m|re))\\s+(?:know|unsure|not sure|uncertain))|(?:unsure|not sure|uncertain))\\s+which)?"
-        ],
-        [
           "SAMEBUSINESS",
           "(?:the\\s+)?(?:first|one)\\s+of\\s+(?:two|several|[2-9])\\s+(?:SDK\\s+)?(?:decisions|runs|attempts|invocations)\\s+(?:made\\s+|recorded\\s+)?(?:for|using|with)\\s+(?:the\\s+)?same\\s+(?!decision ID\\b)(?:[\\w-]+\\s+){0,2}[\\w-]+"
         ],
@@ -6200,9 +6211,6 @@
         "PRINTSTREAM STDOUT": [
           "explicitStdout"
         ],
-        "(?:GOAL|REQUEST) ALTARTIFACT": [
-          "ambiguousArtifacts"
-        ],
         "UNBOUNDOWNERSHIP": [
           "unboundOwnership"
         ],
@@ -6278,14 +6286,6 @@
         "all": [
           "\\b(?:copy|duplicate|export|file)\\b",
           "\\b(?:someone else|another (?:person|worker|group|team)|unknown|uncertain|unverified|unproven|unattributed|unconfirmed|cannot (?:tie|trace|link|verify)|can['’]t (?:tie|trace|link|verify)|nobody|no one)\\b"
-        ]
-      },
-      "goalChoice": {
-        "all": [
-          "\\b(?:reply|response)\\b",
-          "\\b(?:SDK(?:['’]s)?\\s+(?:decision(?:\\s+(?:record|metadata|JSON))?|metadata)|decision\\s+(?:record|metadata|JSON))\\b",
-          "\\b(?:or|versus|vs)\\b",
-          "\\b(?:does (?:that|this|it) mean|whether|unsure|unclear|undecided|not sure|can't tell|cannot tell|which)\\b"
         ]
       },
       "evidenceConflict": {
@@ -6399,10 +6399,54 @@
   "launchPrefixTokens": "(?:(?<![\\w-])cd\\s+(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s;&|`]+)\\s*&&|(?<![\\w-])env(?:\\s+(?:-i|--ignore-environment|-u\\s+[^\\s;&|`]+|--unset=[^\\s;&|`]+))*)\\s*$",
   "artifactChoices": {
     "hosted": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:hosted\\s+(?:dashboard\\s+)?(?:run|submission)(?:\\s+(?:ID|identifier))?)",
-    "decision": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|SDK(?:['’]s)?\\s+decision)",
+    "decision": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|SDK\\s+metadata|SDK(?:['’]s)?\\s+decision)",
     "reply": "(?:(?:the|an?|my|our|this|that|either)\\s+)?(?:(?:(?:app|application|customer)(?:['’]s)?\\s+)?(?:printed\\s+)?reply)"
   },
   "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)(?:['’]d\\s+like|\\s+would\\s+like)|(?:I|we|they|the (?:requester|customer|operator))\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:open|select|choose|display|find)|(?:show|give)\\s+(?:me|us))\\s+)?",
+  "intentPolicy": {
+    "precedence": [
+      [
+        "observation"
+      ],
+      [
+        "selection",
+        "receiptDisclaimed",
+        "ordinaryObject",
+        "receiptRequest",
+        "alternatives",
+        "ordinaryRequest"
+      ],
+      [
+        "ordinaryEvidence"
+      ],
+      [
+        "receiptTopic"
+      ],
+      [
+        "receiptMention"
+      ],
+      [
+        "ordinaryDefault"
+      ]
+    ],
+    "observationSubjects": [
+      "ordinary",
+      "lookup",
+      "decision"
+    ],
+    "defaultReceiptAction": "receipt_verification",
+    "alternativeActions": {
+      "decision+hosted": "ask_hosted_or_decision",
+      "decision+reply": "ask_reply_or_decision",
+      "hosted+reply": "ask_reply_or_hosted",
+      "default": "ask_subject"
+    },
+    "hostedAction": "hosted",
+    "clarificationNames": {
+      "reply": "(?:the )?words returned to (?:the )?caller"
+    },
+    "switchLead": "^(?:(?:actually|on second thought)[, ]+)?(?:instead|new (?:task|question)|change of (?:plan|topic)|switching (?:tasks|topics))\\b[,:\\s]*"
+  },
   "receiptInvestigation": {
     "context": {
       "any": [
@@ -6457,8 +6501,7 @@
     "requestObjectTail": "(?=\\s*(?:$|,|\\b(?:for\\s+(?:me|us)|please|from|in|on|that|mentioned|noted|referenced|associated|linked|shown|listed|recorded|identified)\\b))",
     "subjectBoundary": "(?:\\s*[,();\\u2013\\u2014]\\s*(?:(?:and\\s+)?so\\s+)?|:\\s+|\\s+[-/&|]\\s+|(?:^|\\s+)(?:because|so|although|though|even\\s+though|even\\s+if|while|whereas)\\s+|\\s+and\\s+(?=(?:please|I|we|my goal|our goal|can|could|would|how|where|what|which)\\b)|\\s+(?:since|as|with)\\s+(?=(?:(?:my|our|the|an?|that|this|original|saved|attached)\\s+)*(?:execution|artifact|workflow|handoff)\\s+receipt\\b))",
     "sentenceSeparator": "([.!?](?=\\s|$)|\\n+|;)",
-    "answerPreface": "^(?:(?:yes|yeah|yep|okay|ok|sure|right|correct|thanks|thank\\s+you|actually|please)\\b[,\\s]+)+",
-    "choiceUncertain": "\\b(?:either|whether|versus|unsure|uncertain|undecided|unclear|not\\s+sure|don['’]t\\s+know\\s+which|cannot\\s+tell|can['’]t\\s+tell|which\\s+(?:one|of))\\b"
+    "answerPreface": "^(?:(?:to be clear|yes|yeah|yep|okay|ok|sure|right|correct|thanks|thank\\s+you|actually|please)\\b[,\\s]+)+"
   },
   "resolvedArtifactTail": "(?:\\s+as\\s+(?:the customer|the user|they|we|I)\\s+(?:saw|received|read|heard)\\s+it)?(?:\\s+is\\s+(?:(?:the\\s+)?one|what)\\s+(?:I|we)\\s+(?:want|need|prefer|mean|chose))?(?:,?\\s+(?:for\\s+(?:me|us)|please|thanks|thank\\s+you)){0,2}"
 }

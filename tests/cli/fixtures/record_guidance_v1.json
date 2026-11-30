@@ -51900,9 +51900,9 @@
   {
     "name": "Source qualifier stream and intent 5",
     "question": "I ran the published Node demo using its defaults. I do not know whether I want the local decision or the hosted run.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": [
-      "Are you looking"
+      "local SDK decision record"
     ]
   },
   {
@@ -55583,9 +55583,9 @@
   {
     "name": "Lookup constraints artifact 5",
     "question": "I ran the published Node demo using its defaults. I need the reply or the hosted run, I don't know which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_hosted",
     "includes": [
-      "Are you looking fo"
+      "application's reply"
     ]
   },
   {
@@ -57257,9 +57257,9 @@
   {
     "name": "Original observation constraints physical artifact 7",
     "question": "I ran the published Node demo. I want the local record or the hosted run. I don\u2019t know which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": [
-      "Are you looking fo"
+      "local SDK decision record"
     ]
   },
   {
@@ -58600,9 +58600,9 @@
   {
     "name": "R57 stream N8 either local decision or hosted run",
     "question": "I ran the published Node demo. I need either the local decision or the hosted run, but I am unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": [
-      "Are you looking for"
+      "local SDK decision record"
     ]
   },
   {
@@ -58860,25 +58860,25 @@
   {
     "name": "R57 blocker R2-B2 short unsure which",
     "question": "I ran the published Node demo. I need either the local decision or the hosted run, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": [
-      "Are you looking for"
+      "local SDK decision record"
     ]
   },
   {
     "name": "R57 rev2 ALTARTIFACT contracted I'm unsure",
     "question": "I ran the published Node demo. I need either the local decision or the hosted run, I'm unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": [
-      "Are you looking for"
+      "local SDK decision record"
     ]
   },
   {
     "name": "R57 rev2 ALTARTIFACT standalone uncertain",
     "question": "I ran the published Node demo. I need the app reply or the hosted run, uncertain which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_hosted",
     "includes": [
-      "Are you looking for"
+      "application's reply"
     ]
   },
   {
@@ -59361,7 +59361,7 @@
   {
     "name": "Independent routing and source scope controls 4",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -59387,20 +59387,20 @@
   {
     "name": "Independent routing and source scope controls 7",
     "question": "I ran the published Node demo. I need the local decision or the app reply, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
     "name": "Independent routing and source scope controls 8",
     "question": "I ran the published Node demo. I need the local decision or the app reply, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "The hosted run."
   },
   {
     "name": "Independent routing and source scope controls 9",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -59413,20 +59413,20 @@
   {
     "name": "Independent routing and source scope controls 11",
     "question": "I ran the published Node demo. I need the app reply or the local decision, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
     "name": "Independent routing and source scope controls 12",
     "question": "I ran the published Node demo. I need the app reply or the local decision, unsure which.",
-    "expected": "hosted",
+    "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "The hosted run."
   },
   {
     "name": "Independent routing and source scope controls 13",
     "question": "I ran the published Node demo. I need the app reply or the hosted run, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_hosted",
     "includes": []
   },
   {
@@ -59439,7 +59439,7 @@
   {
     "name": "Independent routing and source scope controls 15",
     "question": "I ran the published Node demo. I need the hosted run or the local decision, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -59452,7 +59452,7 @@
   {
     "name": "Independent routing and source scope controls 17",
     "question": "I ran the published Node demo. I need the hosted run or the app reply, unsure which.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_hosted",
     "includes": []
   },
   {
@@ -60193,14 +60193,14 @@
     "name": "Explicit subsequent artifact preference 4435",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
     "answer": "Don't open the hosted run.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Explicit subsequent artifact preference 4436",
     "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
     "answer": "Please open the hosted run or the local decision.",
-    "expected": "ask_subject",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -60226,7 +60226,7 @@
   {
     "name": "Firsthand source and prerequisite routing ambiguous reply or metadata",
     "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
@@ -60408,7 +60408,7 @@
     "name": "Resolve clarified reply or metadata I'm still unsure.",
     "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
     "answer": "I'm still unsure.",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
@@ -60439,7 +60439,7 @@
   {
     "name": "Retained source semantics retained stream None",
     "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
-    "expected": "ask_subject",
+    "expected": "ask_reply_or_decision",
     "includes": []
   },
   {
@@ -60976,25 +60976,25 @@
   {
     "name": "Background receipt preserves the ordinary question 12",
     "question": "My execution receipt mentions a producer. Hosted run or local decision record?",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Background receipt preserves the ordinary question 13",
     "question": "Hosted run or local decision record? My execution receipt mentions a producer.",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Background receipt preserves the ordinary question 14",
     "question": "My execution receipt mentions a producer, so Hosted run or local decision record?",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
     "name": "Background receipt preserves the ordinary question 15",
     "question": "Hosted run or local decision record because my execution receipt mentions a producer.",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61276,7 +61276,7 @@
   {
     "name": "Codex compound receipt control 2",
     "question": "Hosted run or local decision record, my execution receipt mentions a producer?",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61446,7 +61446,7 @@
   {
     "name": "Unresolved artifact alternatives 0",
     "question": "I need the hosted run or the local decision, I'm unsure which.",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61494,7 +61494,7 @@
   {
     "name": "Unresolved artifact alternatives 1",
     "question": "I need the local decision or the hosted run, I'm unsure which.",
-    "expected": "ask_run",
+    "expected": "ask_hosted_or_decision",
     "includes": []
   },
   {
@@ -61538,5 +61538,242 @@
     "expected": "hosted",
     "includes": [],
     "answer": "Please open the hosted run, thanks."
+  },
+  {
+    "name": "Bound clarification launch 0",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "Yes."
+  },
+  {
+    "name": "Bound clarification launch 1",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "I'm still deciding."
+  },
+  {
+    "name": "Bound clarification launch 2",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "I want the application reply."
+  },
+  {
+    "name": "Bound clarification launch 3",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "receipt_producer",
+    "includes": [],
+    "answer": "Who produced the artifact in my execution receipt?"
+  },
+  {
+    "name": "Bound clarification launch 4",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "My teammate asked for the hosted run."
+  },
+  {
+    "name": "Bound clarification launch 5",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "Don't open the hosted run."
+  },
+  {
+    "name": "Bound clarification launch 6",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "I'm not sure, the hosted run?"
+  },
+  {
+    "name": "Bound clarification launch 7",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "Can you open it for me?"
+  },
+  {
+    "name": "Bound clarification output 0",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "Yes."
+  },
+  {
+    "name": "Bound clarification output 1",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "I'm still deciding."
+  },
+  {
+    "name": "Bound clarification output 2",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "I want the hosted run."
+  },
+  {
+    "name": "Bound clarification output 3",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "receipt_producer",
+    "includes": [],
+    "answer": "Who produced the artifact in my execution receipt?"
+  },
+  {
+    "name": "Bound clarification output 4",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "My teammate asked for the hosted run."
+  },
+  {
+    "name": "Bound clarification output 5",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "Don't open the hosted run."
+  },
+  {
+    "name": "Bound clarification output 6",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "I'm not sure, the hosted run?"
+  },
+  {
+    "name": "Bound clarification output 7",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "Can you open it for me?"
+  },
+  {
+    "name": "Named member launch",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run."
+  },
+  {
+    "name": "Named member output",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "I want the application reply."
+  },
+  {
+    "name": "Receipt-only goal with stale lookup",
+    "question": "Who produced the artifact in my execution receipt?",
+    "expected": "receipt_producer",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Explicit new receipt goal supersedes earlier checked source",
+    "question": "I searched every row in records.jsonl for the original decision ID. That whole-file search returned exactly one matching row.",
+    "expected": "receipt_producer",
+    "includes": [],
+    "answer": "Who produced the artifact in my execution receipt?",
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Explicit new hosted goal supersedes earlier checked source",
+    "question": "I searched every row in records.jsonl for the original decision ID. That whole-file search returned exactly one matching row.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run.",
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Single complete read supplies its own match count",
+    "question": "I searched every row in records.jsonl for the original decision ID. That whole-file search returned exactly one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Separate complete same-file read supplies its own match count",
+    "question": "I only inspected the first page of records.jsonl for the original decision ID and found one matching row. Then I searched every row in records.jsonl for the original decision ID. That whole-file search returned exactly one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Two declared alternatives require a selection 0",
+    "question": "I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": []
+  },
+  {
+    "name": "Two declared alternatives require a selection 1",
+    "question": "I need a local decision or the hosted run. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": []
+  },
+  {
+    "name": "Two declared alternatives require a selection 2",
+    "question": "A hosted run or a local decision record?",
+    "expected": "ask_hosted_or_decision",
+    "includes": []
+  },
+  {
+    "name": "Declared replacement task can select a third object",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "answer": "Actually, instead I want the application reply.",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Unselected third artifact launch",
+    "question": "I ran the published Node demo. I need either a hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "The application reply."
+  },
+  {
+    "name": "Unselected third artifact output",
+    "question": "I ran the published Node demo. I need either the application reply or the SDK metadata. I haven't decided which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "The hosted run."
   }
 ]

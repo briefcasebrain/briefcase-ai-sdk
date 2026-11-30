@@ -8,7 +8,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
@@ -2471,15 +2471,17 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             check.outcome = "matched"
         elif "storageIDMismatch" in facts:
             check.outcome = "no-match"
-    conflict = check.compare(source, result, action, facts)
     filewide_match, complete_account = (False, False)
     if source == "jsonl" and result == "matched":
         filewide_match, complete_account = _filewide_match_coverage(
             table, reports, quoted_values, selected_key[1], original_ids
         )
-        if (complete_account and conflict == "confirmation_unresolved_lookup"
-                and check.original_target and check.outcome == "matched"):
-            conflict = None
+        if complete_account and check.original_target:
+            # Every statement is bound to this read or an earlier bounded read of
+            # the same file. Do not sum matching rows across separate inspections.
+            check = replace(check, outcome="matched", matched_objects=1, matching_rows=0,
+                            unaccounted=False, clarification_veto=False)
+    conflict = check.compare(source, result, action, facts)
     if summary_out is not None:
         summary_out.update({
             "check": check,
@@ -2802,21 +2804,6 @@ def _competing_artifacts(table, clause):
     return choices if len(choices) > 1 else set()
 
 
-def _artifact_selection(table, turns):
-    """A later named choice resolves the most recent set of alternatives."""
-    competing = set()
-    selected = None
-    for turn in turns:
-        for clause in re.split(table["split"], turn or "", flags=re.I):
-            clause = clause.strip()
-            alternatives = _competing_artifacts(table, clause)
-            if alternatives:
-                competing, selected = alternatives, None
-            elif competing:
-                selected = _explicit_artifact_choice(table, clause) or selected
-    return competing, selected
-
-
 def _investigation_next_step(table, key, turns, facts):
     """Choose a next check from available evidence. These signals never verify an outcome."""
     spec = table["lookupLanguage"]["nextStepSignals"]
@@ -2826,14 +2813,6 @@ def _investigation_next_step(table, key, turns, facts):
     def seen(name):
         return any(_matches(spec[name], clause) for clause in clauses)
 
-    if seen("goalChoice"):
-        selected = _artifact_selection(table, turns)[1]
-        if not selected:
-            return "ask_subject"
-        if selected == "hosted":
-            return "hosted"
-        if "ranDefaultNodeDemo" in facts or seen("retainedDemo"):
-            return _resolve_demo_streams(set(facts), selected)
     if key == "jsonl" and seen("writerFile") and seen("missingID") and not seen("uniqueMarker"):
         return "ask_id"
     if key not in table["lookupLanguage"]["missingActions"]:
@@ -2864,57 +2843,144 @@ def _receipt_routing_text(spec, turn):
                    for sentence in re.split(spec["sentenceSeparator"], turn))
 
 
-def _receipt_investigation(table, question, answer):
-    """Choose a fixed evidence check without interpreting any supplied receipt as authenticated."""
+@dataclass(frozen=True)
+class _Intent:
+    kind: str
+    turn: int
+    clause: int
+    subject: str
+    action: Optional[str] = None
+
+
+def _choose_intent(policy, candidates):
+    """Use the shared policy. Position breaks ties between requests at the same authority."""
+    rank = {kind: (-tier, -order) for tier, kinds in enumerate(policy["precedence"])
+            for order, kind in enumerate(kinds)}
+
+    def score(candidate):
+        tier, order = rank[candidate.kind]
+        return tier, candidate.turn, candidate.clause, order
+
+    return max(candidates, key=score)
+
+
+def _intent_candidates(table, turns):
+    """Extract scopes and subjects. This stage cannot select guidance or assert a lookup result."""
+    candidates = [_Intent("ordinaryDefault", -1, -1, "ordinary")]
+    reads = []
     spec = table["receiptInvestigation"]
-    if not _matches(spec["context"], "\n".join(turn for turn in (question, answer) if turn)):
-        return None
-    text = "\n".join(_source_text(table, turn) for turn in (question, answer) if turn)
-    if not _matches(spec["context"], text):
-        return None
-    clauses = [part.strip() for clause in re.split(table["split"], text, flags=re.I)
-               for part in re.split(_receipt_boundary(spec), clause, flags=re.I) if part.strip()]
-    if re.search(spec["disownedReceipt"], text, re.I):
-        return None
-    # Rank explicit questions and choices ahead of descriptive receipt context in either order.
-    contextual = None
-    ordinary_subject = False
-    for scope in reversed(clauses):
-        if _competing_artifacts(table, scope) and not re.search(spec["explicitReceipt"], scope, re.I):
-            return None
-        requested = re.match(spec["requestObjectLead"], scope, re.I)
-        if requested and any(
-            re.match("(?:" + pattern + ")" + spec["requestObjectTail"], scope[requested.end():], re.I)
-            for pattern in table["artifactChoices"].values()
-        ):
-            return None
-        if _explicit_artifact_choice(table, scope) or re.search(spec["otherSubject"], scope, re.I):
-            return None
-        explicit_request = re.search(spec["requestLead"], scope, re.I)
-        for action, rule in spec["goals"].items():
-            if _matches(rule, scope):
-                if explicit_request:
-                    return action
-                contextual = contextual or action
-                break
-        else:
-            # Even an ordinary clarification is a useful route. A courtesy such
-            # as "Can you help?" yields no subject facts and cannot displace a receipt.
-            if not explicit_request and re.search(spec["explicitReceipt"], scope, re.I):
+    has_receipt = _matches(spec["context"], "\n".join(turn for turn in turns if turn))
+    texts = [_source_text(table, turn) if turn else "" for turn in turns]
+    has_receipt = has_receipt and _matches(spec["context"], "\n".join(texts))
+    pending = set()
+    attribution = table["confirmation"]["attribution"]
+    for turn_index, text in enumerate(texts):
+        switch = re.match(table["intentPolicy"]["switchLead"], text.strip(), re.I) if turn_index and pending else None
+        if switch:
+            # A declared change of task starts a new request instead of selecting an old option.
+            text = text.strip()[switch.end():].strip()
+            pending = set()
+        if turn_index and pending:
+            # A response to a bounded choice must select one of its actual members.
+            # Keep comma-separated qualifications with the answer rather than accepting
+            # a bare noun from a denial, uncertain statement or another person's request.
+            for clause_index, clause in enumerate(re.split(table["split"], text, flags=re.I)):
+                clause = clause.strip()
+                selected = _explicit_artifact_choice(table, clause)
+                if not selected:
+                    selected = next((name for name, pattern in table["intentPolicy"]["clarificationNames"].items()
+                                     if re.fullmatch(pattern, clause, re.I)), None)
+                direct = re.sub(spec["answerPreface"], "", clause, flags=re.I)
+                explicit = re.match(spec["requestLead"], direct, re.I)
+                if selected in pending or (selected and explicit):
+                    # An explicit actionable request for a different object changes the task.
+                    # A bare name outside the offered set supplies no answer.
+                    candidates.append(_Intent("selection", turn_index, clause_index, selected))
+                elif explicit and _matches(spec["context"], clause):
+                    topic = next((name for name, rule in spec["goals"].items() if _matches(rule, clause)), None)
+                    if topic:
+                        candidates.append(_Intent("receiptRequest", turn_index, clause_index, "receipt", topic))
+            continue
+        scopes = [part.strip() for sentence in re.split(table["split"], text, flags=re.I)
+                  for part in re.split(_receipt_boundary(spec), sentence, flags=re.I) if part.strip()]
+        for clause_index, scope in enumerate(scopes):
+            def add(kind, subject, action=None):
+                candidates.append(_Intent(kind, turn_index, clause_index, subject, action))
+
+            if re.search(attribution["lookupPerformed"], scope, re.I):
+                for source, pattern in attribution["sources"].items():
+                    if re.search(pattern, scope, re.I):
+                        reads.append((source, turn_index, clause_index))
+            explicit = re.search(spec["requestLead"], scope, re.I)
+            receipt_named = re.search(spec["explicitReceipt"], scope, re.I)
+            alternatives = _competing_artifacts(table, scope)
+            selected = _explicit_artifact_choice(table, scope)
+            if alternatives:
+                pending = alternatives
+                add("alternatives", "+".join(sorted(alternatives)))
+            elif selected:
+                add("selection" if switch or selected in pending else "ordinaryObject", selected)
+                pending = set()
+            requested = re.match(spec["requestObjectLead"], scope, re.I)
+            if requested and not alternatives:
+                for subject, pattern in table["artifactChoices"].items():
+                    if re.match("(?:" + pattern + ")" + spec["requestObjectTail"], scope[requested.end():], re.I):
+                        add("ordinaryObject", subject)
+                        break
+            if not has_receipt:
                 continue
-            ordinary, facts = _next_step(table, scope)
-            if facts or ordinary not in (table["fallback"], "ask_subject"):
-                if explicit_request:
-                    return None
-                ordinary_subject = True
-    if ordinary_subject:
-        return None
-    if contextual:
-        return contextual
-    for action, rule in spec["goals"].items():
-        if _matches(rule, text):
-            return action
-    return "receipt_verification" if re.search(spec["explicitReceipt"], text, re.I) else None
+            if re.search(spec["disownedReceipt"], scope, re.I):
+                add("receiptDisclaimed", "ordinary")
+                continue
+            if re.search(spec["otherSubject"], scope, re.I) and not alternatives:
+                subject = next((name for name, pattern in table["artifactChoices"].items()
+                                if re.search(pattern, scope, re.I)), "ordinary")
+                add("ordinaryObject", subject)
+            if receipt_named:
+                add("receiptMention", "receipt", table["intentPolicy"]["defaultReceiptAction"])
+            topic = next((action for action, rule in spec["goals"].items() if _matches(rule, scope)), None)
+            if topic:
+                add("receiptRequest" if explicit else "receiptTopic", "receipt", topic)
+            elif not receipt_named or explicit:
+                ordinary, facts = _next_step(table, scope)
+                if facts or ordinary not in (table["fallback"], "ask_subject"):
+                    subject = next((name for name, pattern in table["artifactChoices"].items()
+                                    if re.search(pattern, scope, re.I)), "lookup")
+                    add("ordinaryRequest" if explicit else "ordinaryEvidence", subject)
+    # Some evidence relationships span clauses. Their action is descriptive until an actual request exists.
+    text = "\n".join(texts)
+    topic = next((action for action, rule in spec["goals"].items() if _matches(rule, text)), None)
+    if has_receipt and topic:
+        candidates.append(_Intent("receiptTopic", -1, -1, "receipt", topic))
+    return candidates, reads
+
+
+def _finish_intent(table, turns, base, facts, observed, source, summary):
+    policy = table["intentPolicy"]
+    candidates, reads = _intent_candidates(table, turns)
+    focus = _choose_intent(policy, candidates)
+    if source and (focus.subject in policy["observationSubjects"] or any(
+        read_source == source and (turn, clause) > (focus.turn, focus.clause) for read_source, turn, clause in reads
+    )):
+        candidates.append(_Intent("observation", len(turns), 0, "lookup", observed))
+    chosen = _choose_intent(policy, candidates)
+    if chosen.kind == "observation":
+        return observed, summary
+    if chosen.kind == "alternatives":
+        actions = policy["alternativeActions"]
+        return actions.get(chosen.subject, actions["default"]), None
+    if chosen.kind in ("selection", "ordinaryObject") and chosen.subject == "hosted":
+        return policy["hostedAction"], None
+    if chosen.kind == "selection":
+        retained = table["lookupLanguage"]["nextStepSignals"]["retainedDemo"]
+        if "ranDefaultNodeDemo" in facts or any(_matches(retained, turn or "") for turn in turns):
+            return _resolve_demo_streams(set(facts), chosen.subject), None
+        if chosen.subject == "reply":
+            return _reply_stream(facts), None
+        remaining = facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"}
+        action = _select(table, remaining)
+        return "ask_exporter" if action == "ask_subject" else action, None
+    return chosen.action or base, None
 
 
 def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
@@ -2923,9 +2989,6 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
-    receipt = _receipt_investigation(table, question, answer)
-    if receipt:
-        return receipt, None
     origin = _GuideOrigin()
     route_question, route_answer = question, answer
     receipt_spec = table["receiptInvestigation"]
@@ -2980,47 +3043,28 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
     ):
         key = "node_demo_preview"
     elif "ranDefaultNodeDemo" in facts:
-        if "ambiguousArtifacts" in roles:
-            chosen = _artifact_selection(table, turns)[1]
-            key = ("hosted" if chosen == "hosted" else _resolve_demo_streams(set(facts), chosen)
-                   if chosen else "ask_subject")
-        else:
-            stream_facts = set(facts)
-            if "onlyStderr" in roles and facts.isdisjoint(("stderrMergedIntoStdout", "stdoutAtOriginalStderr")):
-                stream_facts.add("discardedStdout")
-            if "onlyStdout" in roles and facts.isdisjoint(("stdoutMergedIntoStderr", "stderrAtOriginalStdout")):
-                stream_facts.add("discardedStderr")
-            stream_goal: Optional[str] = None
-            if "wantsBothStreams" in roles:
-                stream_goal = "both"
-            elif "explicitStdout" in roles or "explicitDemoStdout" in facts:
-                stream_goal = "explicitStdout"
-            elif "explicitStderr" in roles or "explicitDemoStderr" in facts:
-                stream_goal = "explicitStderr"
-            elif ("wantsDecisionRecord" in roles or "requestedLocalRecord" in facts
-                  or "wantMeta" in facts or "wantsMetadata" in roles):
-                stream_goal = "decision"
-            elif "wantsApplicationReply" in roles or "wantReply" in facts:
-                stream_goal = "reply"
-            if stream_goal is not None:
-                resolved = _resolve_demo_streams(stream_facts, stream_goal)
-                if not (resolved == "node_discarded_decision" and key == "console_discarded_metadata"
-                        and "wantsDecisionRecord" not in roles and "requestedLocalRecord" not in facts):
-                    key = resolved
-    elif "ambiguousArtifacts" in roles or any(
-        re.search(receipt_spec["choiceUncertain"], turn or "", re.I) for turn in turns
-    ):
-        alternatives, selected = _artifact_selection(table, turns)
-        if selected == "hosted":
-            key = "hosted"
-        elif selected == "decision":
-            key = _select(table, facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"})
-            if key == "ask_subject":
-                key = "ask_exporter"
-        elif selected == "reply":
-            key = _reply_stream(facts)
-        elif alternatives:
-            key = "ask_run" if alternatives == {"hosted", "decision"} else "ask_subject"
+        stream_facts = set(facts)
+        if "onlyStderr" in roles and facts.isdisjoint(("stderrMergedIntoStdout", "stdoutAtOriginalStderr")):
+            stream_facts.add("discardedStdout")
+        if "onlyStdout" in roles and facts.isdisjoint(("stdoutMergedIntoStderr", "stderrAtOriginalStdout")):
+            stream_facts.add("discardedStderr")
+        stream_goal: Optional[str] = None
+        if "wantsBothStreams" in roles:
+            stream_goal = "both"
+        elif "explicitStdout" in roles or "explicitDemoStdout" in facts:
+            stream_goal = "explicitStdout"
+        elif "explicitStderr" in roles or "explicitDemoStderr" in facts:
+            stream_goal = "explicitStderr"
+        elif ("wantsDecisionRecord" in roles or "requestedLocalRecord" in facts
+              or "wantMeta" in facts or "wantsMetadata" in roles):
+            stream_goal = "decision"
+        elif "wantsApplicationReply" in roles or "wantReply" in facts:
+            stream_goal = "reply"
+        if stream_goal is not None:
+            resolved = _resolve_demo_streams(stream_facts, stream_goal)
+            if not (resolved == "node_discarded_decision" and key == "console_discarded_metadata"
+                    and "wantsDecisionRecord" not in roles and "requestedLocalRecord" not in facts):
+                key = resolved
     if {"unavailableOriginal", "reusedTicket"} <= roles and key in ("ask_path", "ask_subject"):
         key = "ask_id"
     if "explicitWorkerConsole" in roles and "redirectErr" in facts and key in ("ask_exporter", "ask_subject"):
@@ -3061,12 +3105,15 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         if not account.disputed and ((account.accounted and account.result != "unknown")
                                      or key in language["missingActions"]):
             key = language["routes"][account.source][account.result if account.accounted else "unknown"]
+    base = key
+    observation_source = None
     candidate_summary: Optional[Dict[str, Optional[str]]] = None
     if confirmation:
         report = confirmation if isinstance(confirmation, dict) else dict(zip(("source", "result"), confirmation))
         source, result = report["source"], report["result"]
         outcome = table["confirmation"]["outcomes"].get(source, {}).get(result)
         if outcome:
+            observation_source = source
             if origin.files:
                 aliases: Dict[str, Set[str]] = {}
                 for turn in (question, answer or ""):
@@ -3113,7 +3160,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     table, source, result, facts, summary_state, account, roles, sources, results
                 )
                 if submitted is None:
-                    return "review_summary", candidate_summary
+                    return _finish_intent(table, turns, base, facts, "review_summary", source, candidate_summary)
                 if not isinstance(submitted, dict):
                     raise _SessionError(table["confirmation"]["summary"]["errors"]["invalid"])
                 key = _resolve_summary_outcome(source, result, outcome, candidate_summary, submitted)
@@ -3121,7 +3168,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = missing if conflict == "review_summary" else conflict or missing or outcome
             if key == "confirmed_jsonl_matched" and not summary_state.get("filewide_match"):
                 key = "jsonl_partial_observed"
-    return key, candidate_summary
+    return _finish_intent(table, turns, base, facts, key, observation_source, candidate_summary)
 
 
 def lookup_summary(table: Dict[str, Any], question: str, answer: Optional[str] = None,
