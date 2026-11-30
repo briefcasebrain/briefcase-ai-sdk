@@ -4792,6 +4792,12 @@
     },
     "productions": [
       {
+        "facts": [
+          "matchedQuery"
+        ],
+        "pattern": "{{self}}(?:found|saw|received|got|observed) (?:exactly )?one matching (?:decision )?(?:row|record|entry|span)"
+      },
+      {
         "pattern": "{{self}}(?:reopened|opened|inspected|read) {{file}}{{originRel}}{{phase}}",
         "facts": [
           "jsonl",
@@ -5160,13 +5166,66 @@
         "facts": [
           "missingComparison"
         ]
+      },
+      {
+        "facts": [
+          "target"
+        ],
+        "pattern": "{{det}}(?:(?:original|first|initial) (?:launch |decision |run )?|launch )receipt (?:gives|provides|shows|lists|has|contains|records) (?:me |us )?(?:its |the )?(?:exact |original )?(?:decision|trace|run) (?:ID|identifier) {{id}}"
+      },
+      {
+        "facts": [
+          "reader",
+          "origin",
+          "receiver",
+          "usedTarget"
+        ],
+        "pattern": "{{self}}(?:checked|read|queried|searched|inspected) {{det}}(?:(?:configured|original|intended)\\s+)+(?:receiver|collector|receiving service)(?:['’]s)?(?: (?:incoming |inbound )?(?:log|entries|records))? for (?:that|the|its) (?:exact |original )?(?:decision |trace )?(?:ID|identifier)"
+      },
+      {
+        "facts": [
+          "unreadStorage"
+        ],
+        "pattern": "no (?:downstream )?(?:store|storage|database) (?:has been|was) (?:opened|queried|read|checked|inspected)"
+      },
+      {
+        "facts": [
+          "reader",
+          "origin",
+          "storage"
+        ],
+        "pattern": "{{self}}(?:checked|read|queried|searched|inspected) {{storage}} (?:specified|configured|named|selected) (?:in|by|for) {{origin}}"
+      },
+      {
+        "facts": [
+          "unlinked"
+        ],
+        "pattern": "{{self}}(?:got|obtained|received|retrieved) (?:back )?{{det}}(?:(?:single|one|complete|full)\\s+)*{{record}}(?: back)?"
+      },
+      {
+        "facts": [
+          "question"
+        ],
+        "pattern": "can (?:this|that|the) (?:result|check|lookup|record) (?:tell (?:me|us)|establish|show) whether (?:this|that|the) (?:decision|record) (?:persisted|was stored|was received) (?:at (?:lookup|read|query) time|when (?:we|I) checked)"
+      },
+      {
+        "pattern": "what (?:did|does|can|would) (?:my|our|this|that|the) (?:query|search|check|inspection|lookup|readback) (?:show|establish|prove|verify|confirm|tell (?:me|us))",
+        "facts": [
+          "question"
+        ]
+      },
+      {
+        "pattern": "how (?:do|can|should) (?:I|we) (?:establish|tell|verify|confirm|check) (?:if|whether) (?:this|that|the) (?:decision|record) (?:persisted|was stored|was received) (?:at (?:lookup|read|query) time|at the time of (?:my|our|the) (?:lookup|search|query|readback)|when (?:I|we) checked)",
+        "facts": [
+          "question"
+        ]
       }
     ],
     "sentences": "(?:[.!?;](?=\\s|$)|\\n+)",
-    "clause": ",?\\s+and\\s+(?=(?:I|we|the query|searched|scanned|saw|found|obtained|received|retrieved)\\b)|\\s+while\\s+(?=investigating\\b)",
-    "implicit": "^(?:searched|scanned|saw|found|obtained|received|retrieved)\\b",
+    "clause": ",?\\s+and\\s+(?=(?:I|we|the query|searched|scanned|saw|found|got|obtained|received|retrieved)\\b)|\\s+while\\s+(?=investigating\\b)",
+    "implicit": "^(?:searched|scanned|saw|found|got|obtained|received|retrieved)\\b",
     "investigator": "^investigating\\s+",
-    "targetValue": "\\b(?:marker|ID|identifier)\\s+(?!(?:was|from|on|for|in|is|of|to|as)\\b)({{id}})\\b|\\b(?:decision|launch|run) receipt (?:says|lists|names|identifies) ({{id}})\\b|\\b(?:marker|ID)\\s+\\(({{id}})\\)",
+    "targetValue": "\\b(?:marker|ID|identifier)\\s+(?!(?:was|from|on|for|in|is|of|to|as)\\b)({{id}})\\b|\\b(?:decision|launch|run) receipt (?:says|lists|names|identifies) (?!(?:decision|trace|run)\\s+(?:ID|identifier)\\b)({{id}})\\b|\\b(?:marker|ID)\\s+\\(({{id}})\\)",
     "routes": {
       "jsonl": {
         "match": "jsonl",
@@ -5196,7 +5255,7 @@
       "ask_id",
       "fallback"
     ],
-    "originalTarget": "\\boriginal\\s+(?:(?:decision|lookup|launch|run|unique)\\s+)*(?:ID|identifier|marker|receipt)\\b|\\b(?:ID|identifier|marker)(?:\\s+[a-z0-9_-]+)?\\s+from\\s+(?:my|the|our)\\s+(?:original\\s+)?(?:launch\\s+)?receipt\\b|\\boriginal (?:decision|launch|run) receipt\\b",
+    "originalTarget": "\\boriginal\\s+(?:(?:decision|lookup|launch|run|unique)\\s+)*(?:ID|identifier|marker|receipt)\\b|\\b(?:ID|identifier|marker)(?:\\s+[a-z0-9_-]+)?\\s+from\\s+(?:my|the|our)\\s+(?:original\\s+)?(?:launch\\s+)?receipt\\b|\\boriginal (?:decision|launch|run) receipt\\b|\\b(?:(?:original|first|initial) (?:launch |decision |run )?|launch )receipt (?:gives|provides|shows|lists|has|contains|records)\\b",
     "location": {
       "result": "\\b(?:found|saw|retrieved|observed|returned|contained|showed|yielded|appeared|located|came\\s+(?:(?:solely|only|exclusively)\\s+)?from)\\b|\\b(?:matching|matched)\\s+(?:entry|record|row)\\b",
       "object": "\\b(?:records?|rows?|entr(?:y|ies)|decision|match|it|one)\\b",
@@ -6173,7 +6232,7 @@
         "all": [
           "\\b(?:original|first|initial|that)\\s+(?:(?:Python|Node|SDK|JSONL)\\s+)?(?:writer|process|worker|invocation|run|attempt|launch)\\b|\\b(?:writer|process|launch)(?:['’]s)?\\s+(?:configuration|working directory|settings)\\b",
           "(?:\\bJSONL\\b|\\.jsonl\\b)",
-          "\\b(?:wrote|recorded|left|used|writes|writing|designated|configured|selected|points to|named|file from|file for|file of|file belonging to)\\b"
+          "\\b(?:wrote|produced|generated|recorded|left|used|writes|writing|designated|configured|selected|points to|named|file from|file for|file of|file belonging to)\\b"
         ],
         "none": [
           "\\b(?:other|another|different|perhaps|maybe|unknown|nobody|not|never|unverified|copy|example)\\b"
@@ -6182,7 +6241,7 @@
       "idHeld": {
         "any": [
           "\\b(?:I|we)\\s+(?:(?:still|already|also)\\s+)*(?:have|hold|kept|copied|know|retained|saved|recorded|can read)\\s+(?:(?:the|my|our|its|that|an|exact|full|original|decision|run)\\s+)*(?:ID|identifier)\\b",
-          "\\b(?:original|first|initial)\\s+(?:run|decision|launch|job|attempt)(?:['’]s)?\\s+(?:receipt|output)\\s+(?:gives|lists|shows|contains|records)\\s+(?:its|the|an)\\s+(?:exact\\s+)?(?:decision\\s+)?ID\\b"
+          "\\b(?:(?:my|our|the)\\s+)?(?:(?:original|first|initial)\\s+)?(?:run|decision|launch|job|attempt)(?:['’]s)?\\s+receipt\\s+(?:gives|lists|shows|contains|records|provides|has)\\s+(?:(?:me|us|its|the|an|original|exact|full|decision)\\s+)*(?:ID|identifier)\\b"
         ],
         "none": [
           "\\b(?:copy|other|another|different|partial|truncated|prefix|somebody|someone|if|without|lost|not|no|unverified|example)\\b"
@@ -6196,7 +6255,7 @@
       },
       "uniqueMarker": {
         "all": [
-          "\\b(?:I|we)\\s+(?:still\\s+)?(?:have|kept|retained|saved|know|hold)\\b",
+          "\\b(?:I|we|(?:the|our|my) (?:original )?(?:operator|writer|worker))\\s+(?:still\\s+)?(?:have|kept|retained|saved|know|hold)\\b",
           "\\b(?:marker|correlation (?:value|code|key)|run tag)\\b",
           "\\b(?:unique|exclusive|only (?:for|to)|(?:that|the original|this) (?:attempt|run|invocation) alone|(?:only|just) (?:that|the original|this) (?:attempt|run)|never reused)\\b"
         ],
@@ -6207,22 +6266,22 @@
       "inaccessible": {
         "all": [
           "\\b(?:original|first|initial)\\b",
-          "\\b(?:file|jsonl|export|output)\\b",
+          "\\b(?:file|jsonl|export|output|volume|directory|mount)\\b",
           "\\b(?:offline|inaccessible|unavailable|missing|cannot (?:access|open|reach|retrieve)|can['’]t (?:access|open|reach|retrieve)|have no access)\\b"
         ]
       },
       "unboundCopy": {
         "all": [
-          "\\b(?:copy|duplicate|export)\\b",
-          "\\b(?:someone else|another (?:person|worker)|unknown|uncertain|unverified|unproven|unattributed|unconfirmed|cannot (?:tie|trace|link|verify)|can['’]t (?:tie|trace|link|verify)|nobody|no one)\\b"
+          "\\b(?:copy|duplicate|export|file)\\b",
+          "\\b(?:someone else|another (?:person|worker|group|team)|unknown|uncertain|unverified|unproven|unattributed|unconfirmed|cannot (?:tie|trace|link|verify)|can['’]t (?:tie|trace|link|verify)|nobody|no one)\\b"
         ]
       },
       "goalChoice": {
         "all": [
           "\\b(?:reply|response)\\b",
-          "\\b(?:SDK|decision)\\b[^.!?;\\n]{0,48}\\b(?:record|metadata|decision|JSON)\\b",
+          "\\b(?:SDK(?:['’]s)?\\s+(?:decision(?:\\s+(?:record|metadata|JSON))?|metadata)|decision\\s+(?:record|metadata|JSON))\\b",
           "\\b(?:or|versus|vs)\\b",
-          "\\b(?:whether|unsure|unclear|undecided|not sure|can't tell|cannot tell|which)\\b"
+          "\\b(?:does (?:that|this|it) mean|whether|unsure|unclear|undecided|not sure|can't tell|cannot tell|which)\\b"
         ]
       },
       "evidenceConflict": {
@@ -6234,6 +6293,26 @@
       "missingID": {
         "any": [
           "\\b(?:I|we)\\s+(?:never (?:had|received|kept|saw)|(?:do not|don['’]t|did not|didn['’]t) (?:have|receive|keep|see|know)|(?:no longer|cannot|can['’]t) (?:access|retrieve|see|find|have)|lost)\\s+(?:(?:the|my|our|its|that|an|exact|full|original|decision|run)\\s+)*(?:ID|identifier)\\b"
+        ]
+      },
+      "retainedDemo": {
+        "all": [
+          "\\b(?:I|we|(?:the|our|my) (?:original )?(?:operator|writer|worker|team))\\s+(?:saved|retained|kept|captured|archived)\\s+(?:(?:both|all|the)\\s+)*(?:streams|stdout and stderr|stderr and stdout)\\b",
+          "\\bNode(?:\\.js)? demo\\b",
+          "\\b(?:SDK\\s+)?console exporter\\b"
+        ],
+        "none": [
+          "\\b(?:example|unrelated|hypothetical|different|another|never|did not|if)\\b"
+        ]
+      },
+      "unboundWriter": {
+        "any": [
+          "\\b(?:I|we)\\s+(?:cannot|can['’]t|could not|couldn['’]t|do not|don['’]t)\\s+(?:establish|verify|confirm|determine|tell|know|trace|identify)\\s+(?:who (?:wrote|produced|created|generated) (?:it|(?:this|that|the) (?:file|copy|export))|(?:its|the) (?:writer|provenance|origin))\\b"
+        ]
+      },
+      "otherFile": {
+        "any": [
+          "\\b(?:file|copy|export|duplicate)\\s+(?:from|provided by|supplied by|handed over by|received from)\\b"
         ]
       }
     }
@@ -6316,10 +6395,10 @@
   "launchPrefixTokens": "(?:(?<![\\w-])cd\\s+(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s;&|`]+)\\s*&&|(?<![\\w-])env(?:\\s+(?:-i|--ignore-environment|-u\\s+[^\\s;&|`]+|--unset=[^\\s;&|`]+))*)\\s*$",
   "artifactChoices": {
     "hosted": "(?:the\\s+)?hosted\\s+(?:run|submission)",
-    "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata",
-    "reply": "(?:the\\s+)?(?:(?:app|application)(?:['’]s)?\\s+)?(?:printed\\s+)?reply"
+    "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata|(?:the\\s+)?SDK(?:['’]s)?\\s+decision",
+    "reply": "(?:the\\s+)?(?:(?:app|application|customer)(?:['’]s)?\\s+)?(?:printed\\s+)?reply"
   },
-  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)(?:['’]d\\s+like|\\s+would\\s+like)|(?:I|we)\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:open|select|choose|display|find)|(?:show|give)\\s+(?:me|us))\\s+)?",
+  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)(?:['’]d\\s+like|\\s+would\\s+like)|(?:I|we|they|the (?:requester|customer|operator))\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:open|select|choose|display|find)|(?:show|give)\\s+(?:me|us))\\s+)?",
   "receiptInvestigation": {
     "context": {
       "any": [
@@ -6370,5 +6449,5 @@
     "otherSubject": "\\b(?:(?:want|need|show me|looking for|asking about|interested in)\\s+(?:the\\s+)?(?:(?:Node\\s+)?local (?:SDK )?(?:decision|record)|(?:Node\\s+)?app(?:lication)?(?:['’]s)? reply|hosted (?:dashboard )?run(?: ID)?|checkout receipt|purchase receipt)|(?:what|which output)\\s+(?:was printed|went|goes)\\s+to\\s+(?:stdout|stderr))\\b",
     "disownedReceipt": "\\b(?:not|never)\\s+(?:asking about|looking for|interested in|using)\\s+(?:(?:an?|the|our|my)\\s+)?(?:execution|workflow|handoff|artifact) receipt\\b"
   },
-  "resolvedArtifactTail": "(?:\\s+is\\s+(?:(?:the\\s+)?one|what)\\s+(?:I|we)\\s+(?:want|need|prefer|mean|chose))?(?:,?\\s+please)?"
+  "resolvedArtifactTail": "(?:\\s+as\\s+(?:the customer|the user|they|we|I)\\s+(?:saw|received|read|heard)\\s+it)?(?:\\s+is\\s+(?:(?:the\\s+)?one|what)\\s+(?:I|we)\\s+(?:want|need|prefer|mean|chose))?(?:,?\\s+please)?"
 }

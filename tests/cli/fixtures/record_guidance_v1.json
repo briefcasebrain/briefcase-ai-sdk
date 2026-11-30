@@ -60414,5 +60414,103 @@
     "question": "The original writer left its decision data in hill.jsonl. That file is still here. I don\u2019t have the exact decision ID for this invocation from its receipt. How can I check the file?",
     "expected": "ask_id",
     "includes": []
+  },
+  {
+    "name": "Retained source semantics writer evidence",
+    "question": "I held on to the JSONL produced by the first worker. Our launch receipt lists its original decision ID. Where do I find the record?",
+    "expected": "jsonl",
+    "includes": []
+  },
+  {
+    "name": "Retained source semantics marker after original offline",
+    "question": "The original JSONL volume is offline. We have a file from another team. Two attempts used the same ticket.",
+    "expected": "recover_marker_original",
+    "includes": [],
+    "answer": "Our operator saved an exclusive marker for the first run."
+  },
+  {
+    "name": "Retained source semantics retained stream None",
+    "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Retained source semantics retained stream Please show me the customer reply.",
+    "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
+    "expected": "reply",
+    "includes": [],
+    "answer": "Please show me the customer reply."
+  },
+  {
+    "name": "Retained source semantics retained stream I prefer the SDK decision.",
+    "question": "We retained both streams from the Node demo with its SDK console exporter. Does this mean the application reply or the SDK decision?",
+    "expected": "node_console",
+    "includes": [],
+    "answer": "I prefer the SDK decision."
+  },
+  {
+    "name": "Retained source semantics scoped collected result 4464",
+    "question": "Our launch receipt lists decision ID maple-24. We inspected the intended collector log for the exact ID and found one matching entry. No downstream database was checked.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "result": "matched"
+    }
+  },
+  {
+    "name": "Retained source semantics scoped collected result 4465",
+    "question": "Our launch receipt lists decision ID maple-24. We inspected the intended collector log for the exact ID and found two matching entries. No downstream database was checked.",
+    "expected": "confirmation_ambiguous",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "result": "matched"
+    }
+  },
+  {
+    "name": "Retained source semantics scoped collected result 4466",
+    "question": "Our launch receipt lists decision ID maple-24. We inspected the intended collector log for the exact ID and found one matching entry. We found one matching entry. No downstream database was checked.",
+    "expected": "confirmation_ambiguous",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "result": "matched"
+    }
+  },
+  {
+    "name": "Retained source semantics scoped collected result 4467",
+    "question": "Our launch receipt lists decision ID maple-24. We inspected the intended collector log for a different ID and found one matching entry. No downstream database was checked.",
+    "expected": "confirmation_other_run",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "result": "matched"
+    }
+  },
+  {
+    "name": "Retained source semantics store search result with missing comparison",
+    "question": "I searched the downstream store named in our original deployment and got a single decision entry back. The first receipt gives me the exact decision ID fern-21. Can this result show whether that record was stored at read time?",
+    "expected": "review_summary",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "result": "matched"
+    }
   }
 ]

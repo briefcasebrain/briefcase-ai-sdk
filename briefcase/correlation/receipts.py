@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
 import json
 import os
@@ -15,9 +16,15 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-_SCHEMA = json.loads(files(__package__).joinpath("workflow_events_v1.json").read_text(encoding="utf-8"))
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", re.ASCII)
 _attempt: ContextVar[Optional["ExecutionAttempt"]] = ContextVar("briefcase_execution_attempt", default=None)
+
+
+@lru_cache(maxsize=1)
+def _schema() -> Dict[str, Any]:
+    # Python 3.9's zip importer finalizes the package spec after module execution.
+    resource = files("briefcase.correlation").joinpath("workflow_events_v1.json")
+    return json.loads(resource.read_text(encoding="utf-8"))
 
 
 def _identifier(value: object) -> str:
@@ -51,14 +58,14 @@ def _shape(data: Any, fields: Dict[str, str]) -> None:
                 if rule == "ids":
                     _identifier(item)
                 else:
-                    _shape(item, _SCHEMA["parent" if rule == "parents" else "evidence"])
+                    _shape(item, _schema()["parent" if rule == "parents" else "evidence"])
 
 
 def _encode(event: Dict[str, Any]) -> str:
     kind = event.get("kind")
-    if not isinstance(kind, str) or kind not in _SCHEMA["kinds"]:
+    if not isinstance(kind, str) or kind not in _schema()["kinds"]:
         raise ValueError("Unsupported workflow event kind")
-    _shape(event, {**_SCHEMA["base"], **_SCHEMA["kinds"][kind]})
+    _shape(event, {**_schema()["base"], **_schema()["kinds"][kind]})
     encoded = json.dumps(event, sort_keys=True, separators=(",", ":"), allow_nan=False)
     if len(encoded) > 65536:
         raise ValueError("Workflow event exceeds 64 KiB")
@@ -104,7 +111,7 @@ class ExecutionAttempt:
 
     def prepare(self, kind: str, **fields: Any) -> PreparedEvent:
         """Prepare an event without sending it or running an external action."""
-        if set(fields) & _SCHEMA["base"].keys():
+        if set(fields) & _schema()["base"].keys():
             raise ValueError("Workflow event identity fields are assigned by the attempt")
         data = dict(version=1, kind=kind, event_id=str(uuid4()), workflow_id=self.workflow_id,
                     step_id=self.step_id, attempt_id=self.attempt_id, **fields)
