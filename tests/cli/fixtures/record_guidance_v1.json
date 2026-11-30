@@ -60512,5 +60512,101 @@
       "targetMatch": "original",
       "result": "matched"
     }
+  },
+  {
+    "name": "Stopped read scope: I stopped reading after one page.",
+    "question": "I stopped reading after one page. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Stopped read scope: We halted scanning after two rows.",
+    "question": "We halted scanning after two rows. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Stopped read scope: I stopped after reading the first page.",
+    "question": "I stopped after reading the first page. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Stopped read scope: I stopped reading after all pages.",
+    "question": "I stopped reading after all pages. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Receipt goal order: My execution receipt mentions a producer. I want the hosted run. Can you help?",
+    "question": "My execution receipt mentions a producer. I want the hosted run. Can you help?",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Receipt goal order: I want the hosted run. Who produced the artifact on my execution receipt? Can you help?",
+    "question": "I want the hosted run. Who produced the artifact on my execution receipt? Can you help?",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Stopped unrelated source scope",
+    "question": "I stopped reading another.jsonl after one page. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Unquantified stopped original read cannot prove uniqueness",
+    "question": "I stopped reading at the page break. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "reader": "me",
+      "result": "matched",
+      "coverage": "complete",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
   }
 ]
