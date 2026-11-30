@@ -91,11 +91,31 @@ def _file_read_operand(table, before):
                for verb in re.finditer(spec["fileVerb"], before, re.I))
 
 
+def _declared_destination(table, clause):
+    """Read the exporter's type independently of whether its filename or endpoint was supplied."""
+    spec = table["destinationDeclaration"]
+    declaration = re.match(spec["subject"] + spec["lead"], clause, re.I)
+    possible = declaration is None
+    if possible:
+        declaration = (re.match(spec["subject"] + spec["possibleAfter"], clause, re.I)
+                       or re.match(spec["possibleQuestion"].replace("{subject}", spec["subject"]), clause, re.I))
+    if not declaration:
+        return None
+    value = clause[declaration.end():]
+    if re.fullmatch(spec["fileQualifier"] + table["fileMentions"], value, re.I):
+        kind = "file"
+    else:
+        kind = next((name for name, pattern in spec["values"].items() if re.fullmatch(pattern, value, re.I)), None)
+    return "possible" if possible and kind else kind
+
+
 def _source_text(table, text, path_aliases=None):
     """Opaque values can correlate observations. Their spelling cannot select a source."""
     spans = {(match.start(1), match.end(1)) for pattern in table["opaqueBindings"]
              for match in re.finditer(pattern, text, re.I)}
     file_spans = []
+    declaration = table["destinationDeclaration"]
+    file_declaration = declaration["subject"] + declaration["lead"] + declaration["fileQualifier"]
     # A literal --to value belongs to the launch wrapper. Child program arguments do not.
     wrapper_paths = set()
     wrapper_children = set()
@@ -120,7 +140,7 @@ def _source_text(table, text, path_aliases=None):
         clause_prefix = re.split(table["split"], text[:quoted.start()], flags=re.I)[-1].lstrip()
         if not launch_literal and not (
             (re.search(table["sourceLiteralContext"], text[:quoted.start()], re.I)
-             or re.fullmatch(table["fileDeclarationLead"], clause_prefix, re.I))
+             or re.fullmatch(file_declaration, clause_prefix, re.I))
             and re.fullmatch(table["sourceLiteralValue"], quoted.group(index), re.I)
         ):
             spans.add(quoted.span(index))
@@ -140,7 +160,7 @@ def _source_text(table, text, path_aliases=None):
         continued = (len(clauses) > 1 and re.search(table["filePathContinuation"], clause, re.I)
                      and re.fullmatch(table["filePathAntecedent"], clauses[-2], re.I))
         if not ((start, end) in wrapper_paths or continued or _file_read_operand(table, clause)
-                or re.fullmatch(table["fileDeclarationLead"], clause.lstrip(), re.I)
+                or re.fullmatch(file_declaration, clause.lstrip(), re.I)
                 or re.search(table["fileRoleBefore"], clause, re.I)
                 or re.search(table["fileRoleAfter"], text[end:], re.I)):
             spans.add((start, end))
@@ -222,7 +242,7 @@ def _lookup_evidence(table, evidence):
     clauses = [c for c in re.split(table["split"], evidence, flags=re.I) if c.strip()]
     want_first = any(re.search(spec["question"], c, re.I) and re.search(spec["wantFirst"], c, re.I) for c in clauses)
     projected = [_source_text(table, c) for c in clauses]
-    if _receiver_readback(spec, [c for c in projected if not _id_possession(table, c)]):
+    if _receiver_readback(spec, _lookup_episode(table, projected)):
         attribution = table["confirmation"]["attribution"]
         outside = any(re.search(attribution["outsideInstance"], clause, re.I)
                       and re.search(attribution["sources"]["receiver"], clause, re.I) for clause in projected)
@@ -277,8 +297,7 @@ def _storage_lookup(table, evidence):
     attribution = table["confirmation"]["attribution"]
     evidence_spec = table["lookupEvidence"]
     reports, quoted = _report_clauses(table, [evidence])
-    statements = [_report_roles(attribution, clause, quoted) for clause in reports[0]
-                  if clause.strip() and not _id_possession(table, clause)]
+    statements = [_report_roles(attribution, clause, quoted) for clause in _lookup_episode(table, reports[0])]
     originals = {value for roles, _ in statements for value in roles["declaredIdentifier"]}
     events = [(roles, scoped) for roles, scoped in statements
               if not re.search(evidence_spec["question"], scoped, re.I)
@@ -398,6 +417,9 @@ def _storage_lookup(table, evidence):
 
 def _collect_facts(table: Dict[str, Any], evidence: str) -> Set[str]:
     clauses = re.split(table["split"], evidence, flags=re.I)
+    declarations = {clause: _declared_destination(table, clause.strip()) for clause in clauses}
+    possible = any(kind == "possible" for kind in declarations.values())
+    clauses = [clause for clause in clauses if declarations[clause] != "possible"]
     request_scopes = table["requestScopes"]
     requested = []
     for clause in clauses:
@@ -410,9 +432,14 @@ def _collect_facts(table: Dict[str, Any], evidence: str) -> Set[str]:
     scopes = {"clause": clauses, "text": [evidence], "request": requested, "destination": destinations,
               "affirmative": _positive_destinations(table, destinations)}
     facts = set()
-    if any(re.fullmatch(table["fileDeclarationLead"] + table["fileMentions"], clause.strip(), re.I)
-           for clause in destinations):
-        facts.update(("originalFileDestination", "fileExporter"))
+    declared = {declarations[clause] for clause in destinations}
+    if "file" in declared or "jsonl" in declared:
+        facts.add("originalFileDestination")
+    if "file" in declared:
+        facts.add("fileExporter")
+    if possible:
+        facts.update(("launchQuestion", "possibleDestination"))
+    facts.update(declared - {None, "file", "jsonl"})
     for name, criterion in table["facts"].items():
         units = scopes[criterion["scope"]]
         if name == "sharedInput":
@@ -1382,8 +1409,10 @@ def _lookup_background(table, clause):
     background = table["confirmation"]["attribution"]["backgroundRoles"]
     clause = clause.strip()
     if (_id_possession(table, clause) or any(re.fullmatch(background[name], clause, re.I)
-                                             for name in ("inheritedLaunch", "locationQuestion"))
-            or re.fullmatch(table["fileDeclarationLead"] + table["fileMentions"], clause, re.I)):
+                                             for name in ("inheritedLaunch", "locationQuestion",
+                                                          "unspecifiedDestination", "unknownOriginPath"))
+            or re.fullmatch(table["facts"]["originalFileDestination"]["all"][0], clause, re.I)
+            or _declared_destination(table, clause)):
         return True
     # A whole original launch is context. Mixed clauses can still qualify the
     # read, so require both the recognized launch prefix and complete command.
@@ -1391,6 +1420,11 @@ def _lookup_background(table, clause):
               or re.search(table["inlineNode"]["command"], clause))
     return bool(launch and re.fullmatch(table["commandContext"], _command_prefix(table, clause[:launch.start()]), re.I)
                 and re.fullmatch(table["commandBackgroundTail"], clause[launch.end():], re.I))
+
+
+def _lookup_episode(table, clauses):
+    """Retain the ordered observations and qualifications separately from pure launch and locator statements."""
+    return [clause for clause in clauses if clause.strip() and not _lookup_background(table, clause)]
 
 
 def _lookup_account(table, turns):
@@ -1408,9 +1442,8 @@ def _lookup_account(table, turns):
         for sentence in re.split(grammar["sentences"], turn or ""):
             if not sentence.strip():
                 continue
-            for index, clause in enumerate(re.split(grammar["clause"], sentence.strip(), flags=re.I)):
-                if _lookup_background(table, clause):
-                    continue
+            parts = re.split(grammar["clause"], sentence.strip(), flags=re.I)
+            for index, clause in enumerate(_lookup_episode(table, parts)):
                 if index and re.match(grammar["implicit"], clause, re.I):
                     clause = "I " + clause
                 if index:
@@ -2019,7 +2052,8 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
                         for clauses in reports for clause in clauses)
     if "readDifferentPath" in facts:
         attempts[origin["jsonl"]].correct_instance = False
-    for turn_index, clauses in enumerate(reports):
+    episodes = [_lookup_episode(table, clauses) for clauses in reports]
+    for turn_index, clauses in enumerate(episodes):
         if turn_index and not active and action in ("query_storage", "stored") and source == "storage":
             active = {source}
         for clause in clauses:
@@ -2043,8 +2077,6 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
             background = spec["backgroundRoles"]
             if (re.match(table["intentPolicy"]["artifactSyntax"]["inventoryLead"], clause.strip(), re.I)
                     and not _local_task_context(table, clause).strip()):
-                continue
-            if _lookup_background(table, clause):
                 continue
             file_scope = re.sub(table["fileMentions"], " sourcefile ", clause, flags=re.I)
             if re.fullmatch(spec["rowStages"]["writerInput"], clause.strip(), re.I):
@@ -2518,7 +2550,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
     filewide_match, complete_account = (False, False)
     if source == "jsonl" and result == "matched":
         filewide_match, complete_account = _filewide_match_coverage(
-            table, reports, quoted_values, selected_key[1], original_ids
+            table, episodes, quoted_values, selected_key[1], original_ids
         )
         if complete_account and check.original_target:
             # Every statement is bound to this read or an earlier bounded read of
@@ -2548,7 +2580,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
     if source in unresolved_stages and conflict in (None, "review_summary") and result != "unverified":
         return "confirmation_unresolved_lookup"
     if result != "unverified" and conflict in (None, "review_summary", "confirmation_unresolved_lookup"):
-        restriction = _scope_constraints(table, reports, quoted_values, source, result, selected_key[1])
+        restriction = _scope_constraints(table, episodes, quoted_values, source, result, selected_key[1])
         if restriction:
             return restriction
     accounted_result = check.original_target and check.outcome == result
@@ -2561,7 +2593,7 @@ def _confirmation_conflict(table, source, result, turns, action, facts, guide_or
     if needs_binding and not conflict and result != "unverified" and not accounted_result:
         conflict = "review_summary"
     if eligible and result in ("matched", "no-match") and conflict in (None, "review_summary"):
-        located, exclusive, linked, unresolved, completed = _located_results(table, reports, quoted_values)
+        located, exclusive, linked, unresolved, completed = _located_results(table, episodes, quoted_values)
         own_result = source in linked[result] and (source in completed[result]
                                                    or (check.original_target and check.outcome == result))
         if exclusive[result] - {source} or (located - {source} and not own_result):
@@ -3302,8 +3334,9 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     conflict = None if agrees else "confirmation_inconsistent"
             inspected = summary_state.get("firsthand_sources", set())
             different_read = result != "unverified" and bool(inspected) and source not in inspected
-            if ((launch_sources and source not in launch_sources) or different_read
-                    or (local_selection and source != requested_source)):
+            unresolved_destination = "possibleDestination" in facts and not launch_sources
+            if (unresolved_destination or (launch_sources and source not in launch_sources)
+                    or different_read or (local_selection and source != requested_source)):
                 # A selector cannot move the observation to a different destination.
                 # A separately reported original-target read may establish its own source.
                 check = summary_state.get("check")

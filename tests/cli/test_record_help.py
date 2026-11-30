@@ -30,6 +30,37 @@ def test_shared_record_guidance(case):
         assert value.casefold() not in text.casefold()
 
 
+@pytest.mark.parametrize("origin", [
+    "The original exporter was journal.jsonl.",
+    "The original exporter wrote to journal.jsonl.",
+    "I wrote to journal.jsonl.",
+    "My original SDK process wrote its decision to journal.jsonl.",
+    "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py.",
+    "My original launch was BRIEFCASE_EXPORTER=journal.jsonl node --import @briefcase-ai/auto/register demo.mjs.",
+    "The original exporter was a JSONL file.",
+    "The original exporter was HTTP.",
+    "The original exporter was OTLP.",
+    "The original exporter is unknown.",
+])
+@pytest.mark.parametrize("source,read,result", [
+    ("receiver", "I queried the intended receiver for the original decision ID.",
+     "The query returned a full record with that same ID."),
+    ("receiver", "I personally checked the receiving service’s log.",
+     "The decision entry it accepted had the same decision ID as my original run."),
+    ("storage", "I queried the intended downstream store for the original decision ID.",
+     "The query returned a full record with that same ID."),
+])
+@pytest.mark.parametrize("position", [0, 1, 2])
+def test_original_export_context_preserves_the_independent_lookup(origin, source, read, result, position):
+    parts = [read, result]
+    parts.insert(position, origin)
+    question = " ".join(parts)
+    step, _ = route(TABLE, question)
+    assert step in TABLE["confirmation"]["next"]
+    confirmation = dict(source=source, result="matched", reader="me", sourceMatch="original", targetMatch="original")
+    assert route(TABLE, question, confirmation=confirmation)[0] == "confirmed_" + source + "_matched"
+
+
 def test_piped_clarification_uses_the_original_path(monkeypatch, capsys):
     from io import StringIO
 
