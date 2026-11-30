@@ -3023,10 +3023,11 @@ def _finish_intent(table, turns, base, facts, observed, source, summary, pending
             return _resolve_demo_streams(set(facts), chosen.subject), None
         if chosen.subject == "reply":
             return _reply_stream(facts), None
-        if pending_prompt == "ask_run":
-            return "local", None
         remaining = facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"}
         action = _select(table, remaining)
+        if pending_prompt == "ask_run" and (table["actions"][action]["kind"] == "ask"
+                                            or action in (table["fallback"], "hosted")):
+            return "local", None
         return "ask_exporter" if action == "ask_subject" else action, None
     return chosen.action or base, None
 
