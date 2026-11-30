@@ -111,7 +111,13 @@ export class ExecutionAttempt implements AttemptIdentity {
       ...(options.trackerRefs === undefined ? {} : { tracker_refs: options.trackerRefs }) });
   }
   approveReport(reportRef: string, reportRevision: string, bytes: Uint8Array, expectedGeneration: number): PreparedEvent {
-    const report: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const report: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      (key: string, value: unknown, context?: { source?: string }) => {
+        if (key === "version" && value === 1 && context?.source !== "1") {
+          return undefined;
+        }
+        return value;
+      });
     if (!fields(report) || report.version !== 1) throw new TypeError("Expected a version 1 report manifest");
     return this.prepare("approval", { expected_generation: expectedGeneration, report_ref: reportRef,
       report_revision: reportRevision, report_sha256: createHash("sha256").update(bytes).digest("hex"),

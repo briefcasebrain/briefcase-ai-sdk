@@ -60045,5 +60045,374 @@
     "question": "I saved my execution receipt. What was printed to stdout?",
     "expected": "ask_subject",
     "includes": []
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 0",
+    "question": "I only checked one page. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 1",
+    "question": "I only read a sample. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 2",
+    "question": "We checked the first shard. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 3",
+    "question": "I inspected only two records. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "jsonl_partial_observed",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 4",
+    "question": "I checked every page of rows.jsonl. I searched rows.jsonl for the original decision ID. The search returned one matching row.",
+    "expected": "confirmed_jsonl_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "jsonl",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 5",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "I'd like the hosted run."
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 6",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "I\u2019d like the hosted run."
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 7",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "We would like the hosted run."
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 8",
+    "question": "My execution receipt mentions a producer. I want the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 9",
+    "question": "I ran the published Node demo. My execution receipt mentions an immutable revision. I want the Node app reply.",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 10",
+    "question": "I ran the published Node demo. My execution receipt mentions an immutable revision. I want the Node application's reply.",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 11",
+    "question": "I ran the published Node demo. I ran node demo.js 2>/dev/null. My application wrote its reply to descriptor 2. What was printed to stdout?",
+    "expected": "node_stdout_neither_discarded",
+    "includes": []
+  },
+  {
+    "name": "Independent scope, selection and stream follow-up 12",
+    "question": "I ran the published Node demo. I ran node demo.js 2>/dev/null. My application wrote its reply to descriptor 1. What was printed to stdout?",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Explicit subsequent artifact preference 4433",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "answer": "Please open the hosted run.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Explicit subsequent artifact preference 4434",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "answer": "The hosted run is the one I want.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "Explicit subsequent artifact preference 4435",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "answer": "Don't open the hosted run.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Explicit subsequent artifact preference 4436",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, unsure which.",
+    "answer": "Please open the hosted run or the local decision.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Firsthand source and prerequisite routing writer file with exact ID",
+    "question": "The original writer left its decision data in hill.jsonl. That file is still here. I have the exact decision ID for this invocation from its receipt. How can I check the file?",
+    "expected": "jsonl",
+    "includes": []
+  },
+  {
+    "name": "Firsthand source and prerequisite routing unique marker for inaccessible writer",
+    "question": "Two attempts share one support ticket. The original JSONL is offline and all I have is a copy from someone else. How could I identify the earlier attempt?",
+    "expected": "recover_marker_original",
+    "includes": [],
+    "answer": "I kept the marker assigned to that attempt alone, but I lost its decision ID."
+  },
+  {
+    "name": "Firsthand source and prerequisite routing shared marker for inaccessible writer",
+    "question": "Two attempts share one support ticket. The original JSONL is offline and all I have is a copy from someone else. How could I identify the earlier attempt?",
+    "expected": "fallback",
+    "includes": [],
+    "answer": "The marker is shared by both attempts, and I lost the decision ID."
+  },
+  {
+    "name": "Firsthand source and prerequisite routing ambiguous reply or metadata",
+    "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Firsthand source and prerequisite routing specific unambiguous reply",
+    "question": "I ran the published Node demo. I want the app's printed reply.",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Firsthand source and prerequisite routing firsthand receiver routed",
+    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "expected": "storage",
+    "includes": []
+  },
+  {
+    "name": "Firsthand source and prerequisite routing firsthand receiver confirmation",
+    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "expected": "confirmed_receiver_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing uninspected store after receiver",
+    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing different receiver lookup",
+    "question": "I personally checked another receiving service\u2019s log. The decision entry it accepted had the same decision ID as my original run. I have not queried the storage service.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing mismatched receiver ID",
+    "question": "I personally checked the receiving service\u2019s log. The decision entry it accepted had a different decision ID as my original run. I have not queried the storage service.",
+    "expected": "confirmation_inconsistent",
+    "includes": [],
+    "confirmation": {
+      "source": "receiver",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing one store result request missing comparison",
+    "question": "I searched the intended downstream store myself. It returned one decision record. My notes don't say whether its ID matched the original decision ID.",
+    "expected": "review_summary",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing store missing comparison denial",
+    "question": "My coworker searched the intended downstream store myself. It returned one decision record. My notes don't say whether its ID matched the original decision ID.",
+    "expected": "confirmation_unchecked",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing wrong store mentioned",
+    "question": "I searched an unrelated downstream store myself. It returned one decision record. My notes don't say whether its ID matched the original decision ID.",
+    "expected": "confirmation_other_source",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing store report with comparison field",
+    "question": "I searched the intended downstream store myself. It returned one decision record. My notes don't say whether its ID matched the original decision ID.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "summary": {
+        "reader": "me",
+        "sourceMatch": "original",
+        "targetMatch": "exact_original",
+        "observedCount": "one"
+      }
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing store report corrected comparison",
+    "question": "I searched the intended downstream store myself. It returned one decision record. My notes don't say whether its ID matched the original decision ID.",
+    "expected": "confirmation_other_run",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "summary": {
+        "reader": "me",
+        "sourceMatch": "original",
+        "targetMatch": "different",
+        "observedCount": "one"
+      }
+    }
+  },
+  {
+    "name": "Firsthand source and prerequisite routing store report with explicit contradiction",
+    "question": "I searched the intended downstream store myself. It returned one decision record. Its ID belonged to another run.",
+    "expected": "confirmation_unresolved_lookup",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "Resolve clarified reply or metadata I want the reply.",
+    "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
+    "answer": "I want the reply.",
+    "expected": "reply",
+    "includes": []
+  },
+  {
+    "name": "Resolve clarified reply or metadata The SDK decision metadata.",
+    "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
+    "answer": "The SDK decision metadata.",
+    "expected": "node_console",
+    "includes": []
+  },
+  {
+    "name": "Resolve clarified reply or metadata Show me the decision record.",
+    "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
+    "answer": "Show me the decision record.",
+    "expected": "node_console",
+    "includes": []
+  },
+  {
+    "name": "Resolve clarified reply or metadata I'm still unsure.",
+    "question": "I ran the published Node demo. I cannot tell whether I want the app's printed reply or the SDK's decision metadata.",
+    "answer": "I'm still unsure.",
+    "expected": "ask_subject",
+    "includes": []
+  },
+  {
+    "name": "Unavailable exact identifier I never had",
+    "question": "The original writer left its decision data in hill.jsonl. That file is still here. I never had the exact decision ID for this invocation from its receipt. How can I check the file?",
+    "expected": "ask_id",
+    "includes": []
+  },
+  {
+    "name": "Unavailable exact identifier I don\u2019t have",
+    "question": "The original writer left its decision data in hill.jsonl. That file is still here. I don\u2019t have the exact decision ID for this invocation from its receipt. How can I check the file?",
+    "expected": "ask_id",
+    "includes": []
   }
 ]

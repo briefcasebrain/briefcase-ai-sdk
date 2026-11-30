@@ -1153,19 +1153,19 @@
     "replyOnStderr": {
       "scope": "clause",
       "all": [
-        "\\b(?:printed|wrote|writes|emitted|sent|logged)\\s+(?:(?:its|the|my|our|original|application|app|reply|response|text|message)\\s+){0,5}(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:directly\\s+)?(?:to|on|via)\\s+(?:its\\s+|the\\s+)?(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\b|\\b(?:application|app)\\s+(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:(?:was|is)\\s+)?(?:printed|written|sent|emitted|logged)\\s+(?:to|on|via)\\s+(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\b|\\b(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\b|\\b(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\b"
+        "\\b(?:printed|wrote|writes|emitted|sent|logged)\\s+(?:(?:its|the|my|our|original|application|app|reply|response|text|message)\\s+){0,5}(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:directly\\s+)?(?:to|on|via)\\s+(?:its\\s+|the\\s+)?(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\b|\\b(?:application|app)\\s+(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:(?:was|is)\\s+)?(?:printed|written|sent|emitted|logged)\\s+(?:to|on|via)\\s+(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\b|\\b(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\b|\\b(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\b"
       ],
       "none": [
-        "\\b(?:not(?!\\s+(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\b)|never|might|perhaps|maybe|whether|would|could|if|hypothetical|example)\\b"
+        "\\b(?:not(?!\\s+(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\b)|never|might|perhaps|maybe|whether|would|could|if|hypothetical|example)\\b"
       ]
     },
     "replyOnStdout": {
       "scope": "clause",
       "all": [
-        "\\b(?:printed|wrote|writes|emitted|sent|logged)\\s+(?:(?:its|the|my|our|original|application|app|reply|response|text|message)\\s+){0,5}(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:directly\\s+)?(?:to|on|via)\\s+(?:its\\s+|the\\s+)?(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\b|\\b(?:application|app)\\s+(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:(?:was|is)\\s+)?(?:printed|written|sent|emitted|logged)\\s+(?:to|on|via)\\s+(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\b|\\b(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\b|\\b(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\b"
+        "\\b(?:printed|wrote|writes|emitted|sent|logged)\\s+(?:(?:its|the|my|our|original|application|app|reply|response|text|message)\\s+){0,5}(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:directly\\s+)?(?:to|on|via)\\s+(?:its\\s+|the\\s+)?(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\b|\\b(?:application|app)\\s+(?:reply|response)(?:\\s+(?:text|message))?\\s+(?:(?:was|is)\\s+)?(?:printed|written|sent|emitted|logged)\\s+(?:to|on|via)\\s+(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\b|\\b(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\b|\\b(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |printed |application |app )*(?:reply|response)(?: text)?)\\b"
       ],
       "none": [
-        "\\b(?:not(?!\\s+(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\b)|never|might|perhaps|maybe|whether|would|could|if|hypothetical|example)\\b"
+        "\\b(?:not(?!\\s+(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\b)|never|might|perhaps|maybe|whether|would|could|if|hypothetical|example)\\b"
       ]
     },
     "retainedReceiverEntry": {
@@ -1207,7 +1207,7 @@
     "decisionOnStderr": {
       "scope": "clause",
       "all": [
-        "\\b(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\b|\\b(?:stderr|standard error|(?:file descriptor|fd)\\s*2)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\b"
+        "\\b(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\b|\\b(?:stderr|standard error|(?:(?:file )?descriptor|fd)\\s*2)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\b"
       ],
       "none": [
         "\\b(?:never|not|might|maybe|perhaps|whether|would|could|if|example|hypothetical)\\b"
@@ -1216,7 +1216,7 @@
     "decisionOnStdout": {
       "scope": "clause",
       "all": [
-        "\\b(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\b|\\b(?:stdout|standard output|(?:file descriptor|fd)\\s*1)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\b"
+        "\\b(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\s+(?:(?:was|is|had been)\\s+)?(?:(?:printed|retained|archived|saved|written|captured|logged|kept|stored|recorded|sent|emitted)\\s+)?(?:on|to|in|at|from|via)\\s+(?:(?:its|the|our|my|retained|archived)\\s+)*(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\b|\\b(?:stdout|standard output|(?:(?:file )?descriptor|fd)\\s*1)\\s+(?:(?:archive|stream|log)\\s+)?(?:holds?|contains?|has|had|includes?|captured|retained|recorded|shows?|kept|preserved)\\s+(?:(?:the |its |our |original |retained |archived |exported |full )*(?:console |SDK )?(?:decision(?: JSON| record| metadata)?|decision_type|token_usage))\\b"
       ],
       "none": [
         "\\b(?:never|not|might|maybe|perhaps|whether|would|could|if|example|hypothetical)\\b"
@@ -4294,7 +4294,8 @@
       "scopeReadNegative": "^(?:I|we)\\s+(?:(?:personally|actually|independently)\\s+)*(?:never|did not|didn[\\x27’]t|have not|haven[\\x27’]t)\\s+(?:personally\\s+)?(?:search(?:ed)?|check(?:ed)?|inspect(?:ed)?|read|quer(?:y|ied)|scan(?:ned)?)\\b",
       "alternateLookupTarget": "\\bnot\\s+(?:(?:the|my|our|that)\\s+)?original\\s+(?:decision\\s+)?(?:ID|identifier|marker)\\b",
       "explicitReadExtent": "(?:I|we)\\s+(?:checked|read|inspected|scanned|searched)\\s+(?:(?:-?\\d+(?:\\.\\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|fifty|seventy-five|one hundred|hundred)\\s*(?:%|per\\s*cent)\\s+of\\s+([\\w./-]+\\.jsonl)|([\\w./-]+\\.jsonl)\\s+\\b(?:from|between)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\s+(?:to|until|and|through)\\s+(?:(?:[01]?\\d|2[0-3]):[0-5]\\d(?:\\s*[ap]m)?|\\d{4}-\\d{1,2}-\\d{1,2}|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\b)",
-      "simpleScopeRead": "(?:(?:I|we)\\s+(?:(?:then|later|personally|independently|actually|directly|first)\\s+)*(?:queried|examined|checked|inspected|read|scanned|searched|rechecked)\\s+(?:(?:my|our|the|original|configured|intended|downstream|local|exact|JSONL)\\s+)*(?:[\\w./-]+\\.jsonl(?:\\s+file)?|(?:store|receiver|database|warehouse|file|storage|endpoint|collector)(?:\\s+(?:named|called|at)\\s+[\\w.:-]+)?)(?:\\s+(?:for|by|using|against|with)\\s+(?:(?:the|my|our|original|decision|unique|SDK|run|trace|exact)\\s+)*(?:ID|identifier|marker)\\s*=?\\s*)?|(?:I|we)\\s+(?:checked|searched|read|verified)\\s+(?:only\\s+)?(?:the\\s+)?(?:decision\\s+)?ID\\s+(?:at|in|against)\\s+(?:the\\s+)?(?:storage|store|receiver|jsonl|file|database))"
+      "simpleScopeRead": "(?:(?:I|we)\\s+(?:(?:then|later|personally|independently|actually|directly|first)\\s+)*(?:queried|examined|checked|inspected|read|scanned|searched|rechecked)\\s+(?:(?:my|our|the|original|configured|intended|downstream|local|exact|JSONL)\\s+)*(?:[\\w./-]+\\.jsonl(?:\\s+file)?|(?:store|receiver|database|warehouse|file|storage|endpoint|collector)(?:\\s+(?:named|called|at)\\s+[\\w.:-]+)?)(?:\\s+(?:for|by|using|against|with)\\s+(?:(?:the|my|our|original|decision|unique|SDK|run|trace|exact)\\s+)*(?:ID|identifier|marker)\\s*=?\\s*)?|(?:I|we)\\s+(?:checked|searched|read|verified)\\s+(?:only\\s+)?(?:the\\s+)?(?:decision\\s+)?ID\\s+(?:at|in|against)\\s+(?:the\\s+)?(?:storage|store|receiver|jsonl|file|database))",
+      "detachedPortion": "(?:I|we)\\s+(?:(?:only|just|personally)\\s+)*(?:checked|inspected|read|scanned|searched|examined)\\s+(?:(?:only|just)\\s+)?(?:(?:an?|the)\\s+(?:sample|subset|portion|fraction)|(?:one|a single|the first|the last|two|three|[1-9][0-9]*)\\s+(?:pages?|rows?|records?|lines?|partitions?|segments?|shards?))"
     },
     "observation": {
       "reader": {
@@ -4784,7 +4785,10 @@
       "timeLead": "(?:(?:at handoff|after exit|after (?:the |my |our )?(?:job|process|writer|worker) (?:stopped|exited|ended)),?\\s+)?",
       "attempt": "(?:(?:the|my|our|its)\\s+)?(?:first|original|initial)\\s+(?:run|attempt|invocation|launch|job)",
       "configuration": "(?:(?:that|the|its|original|our|my)\\s+)*(?:launch|writer|worker|deployment)\\s+(?:configuration|config|settings)",
-      "rowType": "(?:entr(?:y|ies)|rows?|records?|decisions?)"
+      "rowType": "(?:entr(?:y|ies)|rows?|records?|decisions?)",
+      "receivingLog": "{{det}}(?:(?:original|intended|configured)\\s+)?(?:receiver|collector|receiving (?:service|endpoint))(?:['’]s)?\\s+(?:inbound\\s+|incoming\\s+)?(?:log|entries|records)",
+      "originalLink": "(?:the same|the exact|an exact|the original)\\s+(?:decision|trace|run)?\\s*(?:ID|identifier|marker)\\s+(?:as|from|on|for)\\s+{{det}}(?:original|first|initial)\\s+(?:run|attempt|receipt|launch)",
+      "record": "(?:decision\\s+)?(?:entry|record|row|span)"
     },
     "productions": [
       {
@@ -5106,6 +5110,55 @@
         "pattern": "{{self}}(?:found|read|retrieved|obtained) {{object}} with (?:a|an) (?:decision |trace |run )?(?:ID|identifier|marker)",
         "facts": [
           "unlinked"
+        ]
+      },
+      {
+        "pattern": "{{self}}(?:inspected|checked|searched|read|examined|opened) {{receivingLog}}(?: (?:personally|myself|ourselves))?",
+        "facts": [
+          "reader",
+          "receiver"
+        ]
+      },
+      {
+        "pattern": "{{det}}{{record}} (?:it (?:accepted|logged|received) )?(?:had|carried|contained|showed) {{originalLink}}",
+        "facts": [
+          "match",
+          "origin",
+          "linkedTarget"
+        ]
+      },
+      {
+        "pattern": "{{self}}(?:matched|compared) {{det}}(?:receiver['’]s? |collector['’]s? )?{{record}}(?:['’]s)? (?:decision |trace )?(?:ID|identifier|marker) (?:with|to|against) {{det}}original (?:decision |trace )?(?:ID|identifier|marker) (?:and (?:both|the two|they) (?:matched|were identical|were equal))",
+        "facts": [
+          "match",
+          "origin",
+          "linkedTarget"
+        ]
+      },
+      {
+        "pattern": "(?:I|we) (?:have not|haven['’]t|did not|didn['’]t) (?:yet )?(?:read|searched|opened|queried|inspected|checked) {{det}}(?:(?:downstream|storage) service|(?:downstream )?(?:storage|store|database))",
+        "facts": [
+          "unreadStorage"
+        ]
+      },
+      {
+        "pattern": "{{self}}(?:inspected|checked|searched|read|queried|examined) {{det}}(?:original|intended|configured) (?:downstream )?(?:store|storage|database)(?: (?:personally|myself|ourselves))?",
+        "facts": [
+          "reader",
+          "storage",
+          "origin"
+        ]
+      },
+      {
+        "pattern": "(?:it|the (?:query|search|lookup|store)) (?:returned|gave me|yielded) (?:a single|one|exactly one) {{record}}",
+        "facts": [
+          "unlinked"
+        ]
+      },
+      {
+        "pattern": "(?:(?:my|our) (?:notes?|report|write-up|handoff) (?:do(?:es)? not|don['’]t|doesn['’]t|did not|didn['’]t) (?:say|record|mention|show)|(?:I|we) (?:did not|didn['’]t) (?:write down|record|say|mention|note)) (?:if|whether) (?:its|the returned|the record['’]s) (?:decision )?(?:ID|identifier|marker) (?:matched|equaled|was the same as) {{det}}original (?:decision )?(?:ID|identifier|marker)",
+        "facts": [
+          "missingComparison"
         ]
       }
     ],
@@ -6114,6 +6167,75 @@
       "possessiveSubject": "^\\s*(?:my|our)\\s+",
       "unreadDownstream": "(?:(?:nobody|no one)\\s+(?:has\\s+)?(?:queried|read|inspected|checked)\\s+(?:the|our|my)\\s+(?:store|storage|database)\\s+(?:behind|downstream of)\\s+(?:that|the|this)\\s+(?:receiver|collector|endpoint)|(?:the|our|my)\\s+(?:store|storage|database)\\s+(?:behind|downstream of)\\s+(?:that|the|this)\\s+(?:receiver|collector|endpoint)\\s+(?:(?:has|had)\\s+not\\s+been|was\\s+not|was never|remains?\\s+un)\\s*(?:queried|read|inspected|checked))",
       "unboundCopy": "\\b(?:copy|export)\\b[^.;!?\\n]{0,80}\\b(?:nobody|no one|(?:I|we)\\s+(?:cannot|can.t|could not))\\s+(?:can\\s+)?(?:tie|link|attribute|trace)\\s+(?:it|(?:the|this|that)\\s+(?:copy|export))\\s+(?:back\\s+)?to\\s+(?:(?:the|our|its|original)\\s+)*(?:writer|worker|process)\\b"
+    },
+    "nextStepSignals": {
+      "writerFile": {
+        "all": [
+          "\\b(?:original|first|initial|that)\\s+(?:(?:Python|Node|SDK|JSONL)\\s+)?(?:writer|process|worker|invocation|run|attempt|launch)\\b|\\b(?:writer|process|launch)(?:['’]s)?\\s+(?:configuration|working directory|settings)\\b",
+          "(?:\\bJSONL\\b|\\.jsonl\\b)",
+          "\\b(?:wrote|recorded|left|used|writes|writing|designated|configured|selected|points to|named|file from|file for|file of|file belonging to)\\b"
+        ],
+        "none": [
+          "\\b(?:other|another|different|perhaps|maybe|unknown|nobody|not|never|unverified|copy|example)\\b"
+        ]
+      },
+      "idHeld": {
+        "any": [
+          "\\b(?:I|we)\\s+(?:(?:still|already|also)\\s+)*(?:have|hold|kept|copied|know|retained|saved|recorded|can read)\\s+(?:(?:the|my|our|its|that|an|exact|full|original|decision|run)\\s+)*(?:ID|identifier)\\b",
+          "\\b(?:original|first|initial)\\s+(?:run|decision|launch|job|attempt)(?:['’]s)?\\s+(?:receipt|output)\\s+(?:gives|lists|shows|contains|records)\\s+(?:its|the|an)\\s+(?:exact\\s+)?(?:decision\\s+)?ID\\b"
+        ],
+        "none": [
+          "\\b(?:copy|other|another|different|partial|truncated|prefix|somebody|someone|if|without|lost|not|no|unverified|example)\\b"
+        ]
+      },
+      "idOrigin": {
+        "any": [
+          "\\b(?:first|initial|original)\\s+(?:decision\\s+)?(?:ID|identifier|receipt|run|attempt|invocation|launch)\\b",
+          "\\b(?:for|from|on)\\s+(?:this|that|its)\\s+(?:run|attempt|invocation|receipt|launch)\\b"
+        ]
+      },
+      "uniqueMarker": {
+        "all": [
+          "\\b(?:I|we)\\s+(?:still\\s+)?(?:have|kept|retained|saved|know|hold)\\b",
+          "\\b(?:marker|correlation (?:value|code|key)|run tag)\\b",
+          "\\b(?:unique|exclusive|only (?:for|to)|(?:that|the original|this) (?:attempt|run|invocation) alone|(?:only|just) (?:that|the original|this) (?:attempt|run)|never reused)\\b"
+        ],
+        "none": [
+          "\\b(?:if|might|maybe|unsure|not unique|unknown|reused (?:across|by)|appears? in both)\\b"
+        ]
+      },
+      "inaccessible": {
+        "all": [
+          "\\b(?:original|first|initial)\\b",
+          "\\b(?:file|jsonl|export|output)\\b",
+          "\\b(?:offline|inaccessible|unavailable|missing|cannot (?:access|open|reach|retrieve)|can['’]t (?:access|open|reach|retrieve)|have no access)\\b"
+        ]
+      },
+      "unboundCopy": {
+        "all": [
+          "\\b(?:copy|duplicate|export)\\b",
+          "\\b(?:someone else|another (?:person|worker)|unknown|uncertain|unverified|unproven|unattributed|unconfirmed|cannot (?:tie|trace|link|verify)|can['’]t (?:tie|trace|link|verify)|nobody|no one)\\b"
+        ]
+      },
+      "goalChoice": {
+        "all": [
+          "\\b(?:reply|response)\\b",
+          "\\b(?:SDK|decision)\\b[^.!?;\\n]{0,48}\\b(?:record|metadata|decision|JSON)\\b",
+          "\\b(?:or|versus|vs)\\b",
+          "\\b(?:whether|unsure|unclear|undecided|not sure|can't tell|cannot tell|which)\\b"
+        ]
+      },
+      "evidenceConflict": {
+        "any": [
+          "\\b(?:another|different|other|wrong|replayed|unsure|possibly|unverified)\\b.{0,30}\\b(?:decision (?:ID|identifier)|writer|file|marker)\\b",
+          "\\b(?:lost|forgot|lack|missing|without|(?:do not|don['’]t) (?:have|know))\\b.{0,28}\\b(?:decision (?:ID|identifier)|the (?:exact )?(?:ID|identifier))\\b"
+        ]
+      },
+      "missingID": {
+        "any": [
+          "\\b(?:I|we)\\s+(?:never (?:had|received|kept|saw)|(?:do not|don['’]t|did not|didn['’]t) (?:have|receive|keep|see|know)|(?:no longer|cannot|can['’]t) (?:access|retrieve|see|find|have)|lost)\\s+(?:(?:the|my|our|its|that|an|exact|full|original|decision|run)\\s+)*(?:ID|identifier)\\b"
+        ]
+      }
     }
   },
   "localFileCheck": {
@@ -6194,10 +6316,10 @@
   "launchPrefixTokens": "(?:(?<![\\w-])cd\\s+(?:\"[^\"\\n]*\"|\\x27[^\\x27\\n]*\\x27|[^\\s;&|`]+)\\s*&&|(?<![\\w-])env(?:\\s+(?:-i|--ignore-environment|-u\\s+[^\\s;&|`]+|--unset=[^\\s;&|`]+))*)\\s*$",
   "artifactChoices": {
     "hosted": "(?:the\\s+)?hosted\\s+(?:run|submission)",
-    "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)",
-    "reply": "(?:the\\s+)?(?:(?:app|application)\\s+)?reply"
+    "decision": "(?:the\\s+)?(?:local|SDK|decision|original)\\s+(?:decision(?:\\s+record)?|record)|(?:the\\s+)?(?:SDK(?:['’]s)?\\s+)?decision\\s+metadata",
+    "reply": "(?:the\\s+)?(?:(?:app|application)(?:['’]s)?\\s+)?(?:printed\\s+)?reply"
   },
-  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:show|give)\\s+(?:me|us))\\s+)?",
+  "resolvedArtifactLead": "^(?:(?:actually|specifically|instead|now|please)[, ]+)?(?:(?:(?:I|we)(?:['’]d\\s+like|\\s+would\\s+like)|(?:I|we)\\s+(?:want|need|mean|choose|chose|meant|prefer)|(?:open|select|choose|display|find)|(?:show|give)\\s+(?:me|us))\\s+)?",
   "receiptInvestigation": {
     "context": {
       "any": [
@@ -6245,8 +6367,8 @@
       }
     },
     "explicitReceipt": "\\b(?:(?:execution|workflow|handoff|artifact) receipts?|get_execution_receipt)\\b",
-    "otherSubject": "\\b(?:(?:want|need|show me|looking for|asking about|interested in)\\s+(?:the\\s+)?(?:local (?:SDK )?(?:decision|record)|app(?:lication)? reply|hosted (?:dashboard )?run(?: ID)?|checkout receipt|purchase receipt)|(?:what|which output)\\s+(?:was printed|went|goes)\\s+to\\s+(?:stdout|stderr))\\b",
+    "otherSubject": "\\b(?:(?:want|need|show me|looking for|asking about|interested in)\\s+(?:the\\s+)?(?:(?:Node\\s+)?local (?:SDK )?(?:decision|record)|(?:Node\\s+)?app(?:lication)?(?:['’]s)? reply|hosted (?:dashboard )?run(?: ID)?|checkout receipt|purchase receipt)|(?:what|which output)\\s+(?:was printed|went|goes)\\s+to\\s+(?:stdout|stderr))\\b",
     "disownedReceipt": "\\b(?:not|never)\\s+(?:asking about|looking for|interested in|using)\\s+(?:(?:an?|the|our|my)\\s+)?(?:execution|workflow|handoff|artifact) receipt\\b"
   },
-  "resolvedArtifactTail": "(?:,?\\s+please)?"
+  "resolvedArtifactTail": "(?:\\s+is\\s+(?:(?:the\\s+)?one|what)\\s+(?:I|we)\\s+(?:want|need|prefer|mean|chose))?(?:,?\\s+please)?"
 }

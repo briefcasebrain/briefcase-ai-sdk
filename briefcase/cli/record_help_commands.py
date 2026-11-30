@@ -1404,6 +1404,8 @@ def _lookup_account(table, turns):
                     files.update(match.group() for match in paths.finditer(clause))
                 seen_results.extend(set(role["facts"]).intersection(("match", "miss", "unlinked")))
     sources = facts.intersection(("jsonl", "receiver", "storage"))
+    if "linkedTarget" in facts or "missingComparison" in facts and seen_results == ["unlinked"]:
+        facts.add("target")
     if len(sources) != 1 or not {"reader", "origin", "target"} <= facts:
         return None
     source = sources.pop()
@@ -1730,7 +1732,9 @@ def _quantified_extent(spec, clause):
 
 def _partial_coverage(spec, clause):
     extent = _quantified_extent(spec, clause)
-    return extent in ("empty", "partial") if extent else bool(re.search(spec["partialCoverage"], clause, re.I))
+    if extent:
+        return extent in ("empty", "partial")
+    return bool(re.fullmatch(spec["detachedPortion"], clause.strip(), re.I) or re.search(spec["partialCoverage"], clause, re.I))
 
 
 def _has_exhaustive_coverage(spec: Dict[str, Any], clause: str) -> bool:
@@ -1888,7 +1892,7 @@ def _scope_constraints(table, reports, quoted_values, source, result, source_ins
         restrictions.setdefault(source, set()).add("confirmation_partial")
     if sourceless_inconsistent:
         restrictions.setdefault(source, set()).add("confirmation_inconsistent")
-    if result == "no-match" and unverified_extent:
+    if unverified_extent and (result == "no-match" or source == "jsonl" and result == "matched"):
         restrictions.setdefault(source, set()).add("confirmation_unresolved_lookup")
     priority = ("confirmation_other_run", "confirmation_other_source", "confirmation_other_file",
                 "confirmation_unchecked", "confirmation_inconsistent", "confirmation_partial",
@@ -2493,7 +2497,8 @@ def _partial_file_action(table, turns):
             if _quantified_extent(spec, clauses[0]) == "partial":
                 portion = re.fullmatch(spec["explicitReadExtent"], clauses[0], re.I)
         search = re.fullmatch(evidence["originalFileSearch"], clauses[1], re.I)
-        if (portion and search and next((v for v in portion.groups() if v is not None), None) == search.group(1)
+        detached = re.fullmatch(table["confirmation"]["attribution"]["detachedPortion"], clauses[0], re.I)
+        if (search and (detached or portion and next((v for v in portion.groups() if v is not None), None) == search.group(1))
                 and re.fullmatch(evidence["singleFileResult"], clauses[2], re.I)):
             return "jsonl_partial_observed"
     observed = set()
@@ -2727,10 +2732,37 @@ def _resolved_artifact(table, turns):
                 selected = None
             elif pending:
                 for goal, pattern in table["artifactChoices"].items():
-                    selection = table["resolvedArtifactLead"] + pattern + table["resolvedArtifactTail"]
+                    selection = table["resolvedArtifactLead"] + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
                     if re.fullmatch(selection, clause, re.I):
                         selected = goal
     return selected
+
+
+def _investigation_next_step(table, key, turns, facts):
+    """Choose a next check from available evidence. These signals never verify an outcome."""
+    spec = table["lookupLanguage"]["nextStepSignals"]
+    clauses = [clause for turn in turns for clause in re.split(table["split"], turn or "", flags=re.I) if clause.strip()]
+    def seen(name):
+        return any(_matches(spec[name], clause) for clause in clauses)
+    if seen("goalChoice"):
+        selected = _resolved_artifact(table, turns)
+        if not selected:
+            return "ask_subject"
+        if selected == "hosted":
+            return "hosted"
+        if "ranDefaultNodeDemo" in facts:
+            return _resolve_demo_streams(set(facts), selected)
+    if key == "jsonl" and seen("writerFile") and seen("missingID") and not seen("uniqueMarker"):
+        return "ask_id"
+    if key not in table["lookupLanguage"]["missingActions"]:
+        return key
+    if seen("uniqueMarker") and seen("inaccessible") and seen("unboundCopy"):
+        return "recover_marker_original"
+    if not seen("evidenceConflict") and seen("writerFile") and any(
+        _matches(spec["idHeld"], clause) and _matches(spec["idOrigin"], clause) for clause in clauses
+    ):
+        return "jsonl"
+    return key
 
 
 def _receipt_investigation(table, question, answer):
@@ -2768,7 +2800,9 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
     account = _lookup_account(table, turns)
     roles, target_ids, paths, results, unknown = _phrase_observation(table, turns)
     available_id = "availableExactID" in roles or ("receiptID" in roles and len(target_ids) == 1)
-    if "partialJSONLInspection" in facts and key in table["lookupLanguage"]["missingActions"]:
+    if key in table["lookupLanguage"]["missingActions"] and (
+        "partialJSONLInspection" in facts or _partial_file_action(table, turns) == "jsonl_partial_observed"
+    ):
         key = "jsonl"
     if (roles >= {"assignedFile", "availableFile"} and "jsonl" in (facts | roles) and available_id and len(paths) <= 1
             and len(target_ids) <= 1 and not roles.intersection(("unresolvedProvenance", "absentID"))):
@@ -2859,6 +2893,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                    for turn in turns)
         ):
             key = "recover_marker_original"
+    key = _investigation_next_step(table, key, turns, facts)
     sources = roles.intersection(("jsonl", "receiver", "storage"))
     if (not unknown and "contraryID" not in roles and len(sources) == 1 and len(results) == len(target_ids) == 1
             and {"reader", "origin", "target"} <= roles and not (account and account.disputed)):

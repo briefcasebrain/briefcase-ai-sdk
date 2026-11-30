@@ -83,6 +83,10 @@ it("binds approval to the exact inspected bytes and evidence", async () => {
   const event = wire.find(value => value.kind === "approval")!;
   const manifest = { version: 1, selection_event_id: event.selection_event_id, evidence: event.evidence };
   const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(event)));
+  for (const raw of ["1.0000000000000001", "1e0", "1.0", "2"]) {
+    const bytes = Buffer.from(JSON.stringify(manifest).replace('"version":1', '"version":' + raw));
+    expect(() => attempt.approveReport("report", "edition-B", bytes, 3)).toThrow();
+  }
   for (const indent of [0, 2]) {
     const bytes = Buffer.from(JSON.stringify(manifest, null, indent));
     const approval = attempt.approveReport("report", "edition-B", bytes, 3).toObject();

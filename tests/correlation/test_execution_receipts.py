@@ -153,6 +153,10 @@ def test_approval_binds_inspected_bytes_and_their_evidence():
     original = next(row for row in WIRE if row["kind"] == "approval")
     manifest = {k: original[k] for k in ("version", "selection_event_id", "evidence")}
     attempt = ExecutionAttempt.from_event(PreparedEvent(json.dumps(original)))
+    for numeric_token in ("1.0000000000000001", "1e0", "1.0", "2"):
+        raw = json.dumps(manifest).replace('"version": 1', '"version": ' + numeric_token).encode()
+        with pytest.raises(ValueError):
+            attempt.approve_report("report", "edition-B", raw, expected_generation=3)
     for indent in (None, 2):
         raw = json.dumps(manifest, indent=indent).encode()
         event = attempt.approve_report("report", "edition-B", raw, expected_generation=3).to_dict()
