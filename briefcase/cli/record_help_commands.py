@@ -1694,6 +1694,8 @@ _EXHAUSTIVE_NEGATION = re.compile(
 
 
 def _has_exhaustive_coverage(spec: Dict[str, Any], clause: str) -> bool:
+    if re.search(spec["sampledCoverage"], clause, re.I):
+        return False
     for match in re.finditer(spec["exhaustiveCoverage"], clause, re.I):
         if not _EXHAUSTIVE_NEGATION.search(clause[:match.start()]):
             return True
@@ -1761,7 +1763,8 @@ def _scope_constraints(spec, reports, quoted_values, source, result):
             elif re.fullmatch(spec["ledger"]["deniedIdentity"], clause, re.I):
                 reason = "confirmation_inconsistent"
             elif (result == "no-match" or source == "jsonl") and (
-                re.fullmatch(spec["ledger"]["partialExtent"], clause, re.I)
+                re.search(spec["sampledCoverage"], clause, re.I)
+                or re.fullmatch(spec["ledger"]["partialExtent"], clause, re.I)
                 or (re.search(spec["partialCoverage"], clause, re.I)
                     and not _has_exhaustive_coverage(spec, clause))
             ):

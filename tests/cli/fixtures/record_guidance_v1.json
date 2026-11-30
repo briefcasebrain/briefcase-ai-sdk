@@ -58956,5 +58956,117 @@
       "targetMatch": "original",
       "coverage": "complete"
     }
+  },
+  {
+    "name": "Stride sampling and full population control 0",
+    "question": "I checked every third record. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 1",
+    "question": "I checked every other page. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 2",
+    "question": "I checked each 17th row. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 3",
+    "question": "I checked one in every ten records. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 4",
+    "question": "I checked alternate entries. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 5",
+    "question": "I checked all pages but only every second record. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmation_partial",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 6",
+    "question": "I checked every record. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmed_storage_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
+  },
+  {
+    "name": "Stride sampling and full population control 7",
+    "question": "I checked all pages. I queried the intended store for the original decision ID. The query returned zero matching records.",
+    "expected": "confirmed_storage_no_match",
+    "includes": [],
+    "confirmation": {
+      "source": "storage",
+      "result": "no-match",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original",
+      "coverage": "complete"
+    }
   }
 ]

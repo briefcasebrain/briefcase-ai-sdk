@@ -4229,7 +4229,8 @@
         "uninspectedSource": "(?:(?:the|my|our|intended|original|configured|downstream|JSONL)\\s+)*(?:store|storage|database|receiver|collector|file)\\s+(?:(?:has|had)\\s+(?:not|never)\\s+been|was\\s+(?:not|never))\\s+(?:queried|opened|checked|read|inspected|searched|scanned)",
         "completedReturn": "(?:a|one|one single|exactly one|no|zero)\\s+matching\\s+(?:record|row|entry|records|rows|entries)\\s+(?:was|were)\\s+(?:found|read|returned|retrieved)"
       },
-      "personalBoundReturn": "\\band\\s+(?:personally\\s+)?(?:found|read|retrieved|observed)\\s+(?:exactly\\s+)?(?:a|one|the)\\s+matching\\s+(?:record|row|entry)\\s*$"
+      "personalBoundReturn": "\\band\\s+(?:personally\\s+)?(?:found|read|retrieved|observed)\\s+(?:exactly\\s+)?(?:a|one|the)\\s+matching\\s+(?:record|row|entry)\\s*$",
+      "sampledCoverage": "\\b(?:(?:every|each)\\s+(?:other|alternate|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|[a-z-]+(?:th|tieth)|[0-9]+(?:st|nd|rd|th))\\s+(?:rows?|entr(?:y|ies)|results?|records?|pages?|lines?|spans?|events?|batch(?:es)?|partitions?|segments?|shards?|sections?)|(?:alternat(?:e|ing)|odd(?:-numbered)?|even(?:-numbered)?)\\s+(?:rows?|entr(?:y|ies)|results?|records?|pages?|lines?|spans?|events?|batch(?:es)?|partitions?|segments?|shards?|sections?)|(?:one|1)\\s+(?:(?:out\\s+)?of|in|per)\\s+(?:every\\s+)?(?:[2-9]|[1-9]\\d+|two|three|four|five|six|seven|eight|nine|ten|hundred)\\s+(?:rows?|entr(?:y|ies)|results?|records?|pages?|lines?|spans?|events?|batch(?:es)?|partitions?|segments?|shards?|sections?))\\b"
     },
     "observation": {
       "reader": {
