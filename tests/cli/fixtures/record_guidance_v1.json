@@ -44015,9 +44015,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_receiver_matched",
+    "expected": "jsonl",
     "includes": [
-      "You reported a mat"
+      "Open the original JSONL file"
     ]
   },
   {
@@ -44032,9 +44032,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_receiver_no_match",
+    "expected": "jsonl",
     "includes": [
-      "You reported no ma"
+      "Open the original JSONL file"
     ]
   },
   {
@@ -44049,9 +44049,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_storage_matched",
+    "expected": "jsonl",
     "includes": [
-      "You reported a mat"
+      "Open the original JSONL file"
     ]
   },
   {
@@ -44066,9 +44066,9 @@
       "targetMatch": "original",
       "coverage": "complete"
     },
-    "expected": "confirmed_storage_no_match",
+    "expected": "jsonl",
     "includes": [
-      "You reported no ma"
+      "Open the original JSONL file"
     ]
   },
   {
@@ -62596,5 +62596,293 @@
       "demo-decisions.jsonl",
       "journal.jsonl"
     ]
+  },
+  {
+    "name": "R82 source and request standalone selector alone",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Where is my record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request standalone separate full read",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my record?",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request standalone no separate result",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. Where is my record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request located selector alone",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. Where is my local SDK decision record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request located separate full read",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. Where is my local SDK decision record?",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request located no separate result",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. Where is my local SDK decision record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request inline selector alone",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I need the hosted run or a local decision. I want to locate the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request inline separate full read",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision. I want to locate the local SDK decision record.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request inline no separate result",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision. I want to locate the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request menu selector alone",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I need the hosted run or a local decision.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "answer": "2"
+  },
+  {
+    "name": "R82 source and request menu separate full read",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. The query returned a full record with that same ID. I need the hosted run or a local decision.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "answer": "2"
+  },
+  {
+    "name": "R82 source and request menu no separate result",
+    "question": "My original launch was briefcase-ai exec --to journal.jsonl -- python app.py. I queried the intended downstream store for the original decision ID. I need the hosted run or a local decision.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    },
+    "answer": "2"
+  },
+  {
+    "name": "R82 source and request original launch subsequent read",
+    "question": "I queried the intended downstream store for the original decision ID. There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "answer": "1",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request either subsequent read",
+    "question": "I queried the intended downstream store for the original decision ID. I need either the hosted run or a local decision.",
+    "expected": "confirmed_storage_matched",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "answer": "2",
+    "followup": "The query returned a full record with that same ID.",
+    "confirmation": {
+      "source": "storage",
+      "result": "matched",
+      "reader": "me",
+      "sourceMatch": "original",
+      "targetMatch": "original"
+    }
+  },
+  {
+    "name": "R82 source and request where missing exporter",
+    "question": "Where is my local SDK decision record?",
+    "expected": "ask_exporter",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R82 source and request where supplied filename",
+    "question": "Where is my local SDK decision record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "answer": "journal.jsonl"
+  },
+  {
+    "name": "R82 source and request where can missing exporter",
+    "question": "Where can I find my local SDK decision record?",
+    "expected": "ask_exporter",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R82 source and request where can supplied filename",
+    "question": "Where can I find my local SDK decision record?",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "answer": "journal.jsonl"
+  },
+  {
+    "name": "R82 source and request to find missing exporter",
+    "question": "I need the hosted run or a local decision. I want to find the local SDK decision record.",
+    "expected": "ask_exporter",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ]
+  },
+  {
+    "name": "R82 source and request to find supplied filename",
+    "question": "I need the hosted run or a local decision. I want to find the local SDK decision record.",
+    "expected": "jsonl",
+    "includes": [],
+    "omits": [
+      "journal.jsonl"
+    ],
+    "answer": "journal.jsonl"
   }
 ]

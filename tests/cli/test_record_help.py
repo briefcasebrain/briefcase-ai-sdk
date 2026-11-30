@@ -123,8 +123,11 @@ def test_outcome_requires_explicit_complete_pair(monkeypatch, capsys):
     question = "Scan of rows.jsonl found no row matching the original marker spot-41."
     for reply in ("", "jsonl", "I confirm jsonl matched", "jsonl matched; storage matched", "storage unknown"):
         monkeypatch.setattr("sys.stdin", StringIO(question + "\n" + reply + "\n"))
-        assert main(["record-help"]) == 0
-        assert "You reported" not in capsys.readouterr().out
+        assert main(["record-help"]) == (2 if reply else 0)
+        captured = capsys.readouterr()
+        assert "You reported" not in captured.out
+        if reply:
+            assert "only when the guide asks" in captured.err
     assert main(["record-help", question, "--source", "jsonl"]) == 2
     captured = capsys.readouterr()
     assert "both --source and --result" in captured.err and "You reported" not in captured.out
@@ -1369,3 +1372,30 @@ def test_inline_selection_accepts_the_requested_lookup_input(channel, monkeypatc
     output = capsys.readouterr().out
     assert TABLE["actions"]["jsonl"]["text"] in output
     assert "journal.jsonl" not in output
+
+
+@pytest.mark.parametrize("channel", ["flags", "pipe", "tty"])
+def test_completed_readback_rejects_unsolicited_clarification(channel, monkeypatch, capsys):
+    from io import StringIO
+
+    from briefcase.cli import _ux
+    from briefcase.cli.__main__ import main
+
+    question = ("I queried the intended downstream store for the original decision ID. "
+                "The query returned a full record with that same ID. I want the local SDK decision record.")
+    unrelated = "Another worker queried a different store for a different run ID."
+    args = ["record-help", question]
+    if channel == "flags":
+        args += ["--answer", unrelated, "--source", "storage", "--result", "matched", "--reader", "me",
+                 "--source-match", "original", "--target-match", "original"]
+        data = ""
+    else:
+        data = unrelated + "\nstorage matched me original original\n"
+    stream = StringIO(data)
+    monkeypatch.setattr(stream, "isatty", lambda: channel == "tty")
+    monkeypatch.setattr(_ux, "is_interactive", lambda: channel == "tty")
+    monkeypatch.setattr("sys.stdin", stream)
+    assert main(args) == 2
+    output = capsys.readouterr()
+    assert "You reported" not in output.out and unrelated not in output.err
+    assert "only when the guide asks" in output.err

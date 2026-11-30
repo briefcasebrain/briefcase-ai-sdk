@@ -2784,7 +2784,9 @@ def _explicit_artifact_choice(table, clause):
     if len(correction) == 2 and any(re.fullmatch(pattern, correction[1], re.I)
                                     for pattern in table["artifactChoices"].values()):
         clause = correction[0]
-    lead = "(?:" + table["resolvedArtifactLead"] + "|" + table["receiptInvestigation"]["requestObjectLead"] + ")"
+    syntax = table["intentPolicy"]["artifactSyntax"]
+    lead = ("(?:" + table["resolvedArtifactLead"] + "|" + spec["requestObjectLead"] + "|"
+            + syntax["locate"] + ")" + syntax["complement"])
     for goal, pattern in table["artifactChoices"].items():
         selection = lead + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
         if re.fullmatch(selection, clause, re.I):
@@ -2879,14 +2881,24 @@ def _selected_option(options, answer):
 
 def _local_task_context(table, report):
     """Remove complete artifact choices without erasing intervening evidence or qualifications."""
+    syntax = table["intentPolicy"]["artifactSyntax"]
     pieces = re.split(table["receiptInvestigation"]["sentenceSeparator"], report)
     for index in range(0, len(pieces), 2):
         scope = pieces[index].strip()
         if not scope:
             continue
         operands = re.split(r"\b(?:or|versus|vs)\b", scope, flags=re.I)
-        if (re.match(table["receiptInvestigation"]["requestLead"], scope, re.I)
-                and all(_explicit_artifact_choice(table, operand.strip()) for operand in operands)):
+        pure_choice = (re.match(table["receiptInvestigation"]["requestLead"], scope, re.I)
+                       and all(_explicit_artifact_choice(table, part.strip()) for part in operands))
+        inventory = False
+        if re.match(syntax["inventoryLead"], scope, re.I):
+            items = re.split(syntax["inventoryJoin"], scope, flags=re.I)
+            # An inventory of artifacts is not a report of an inspection, producer or outcome.
+            inventory = len(items) > 1 and all(
+                any(re.fullmatch(pattern, re.sub(syntax["inventoryLead"], "", item.strip(), flags=re.I), re.I)
+                    for pattern in table["artifactChoices"].values()) for item in items
+            )
+        if pure_choice or inventory or re.fullmatch(syntax["genericLocation"], scope, re.I):
             pieces[index] = ""
             if index + 1 < len(pieces):
                 pieces[index + 1] = ""
@@ -3188,10 +3200,6 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
         if not account.disputed and ((account.accounted and account.result != "unknown")
                                      or key in language["missingActions"]):
             key = language["routes"][account.source][account.result if account.accounted else "unknown"]
-    if local_selection and confirmation:
-        source = confirmation.get("source") if isinstance(confirmation, dict) else confirmation[0]
-        if table["confirmation"]["next"].get(key) != source:
-            return key, None
     base = key
     observation_source = None
     candidate_summary: Optional[Dict[str, Optional[str]]] = None
@@ -3239,6 +3247,18 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 else:
                     agrees = (result == "matched") == (observed == "match")
                     conflict = None if agrees else "confirmation_inconsistent"
+            requested_source = table["confirmation"]["next"].get(base)
+            known_launch = requested_source and not facts.isdisjoint(
+                ("explicit", "pythonFile", "inlineFile", "inlineHTTP", "inlineOTLP"))
+            if (local_selection or known_launch) and requested_source != source:
+                # A selector cannot move the observation to a different destination.
+                # A separately reported original-target read may establish its own source.
+                check = summary_state.get("check")
+                separate_read = (check is not None and source in summary_state.get("inspected_sources", ())
+                                 and check.original_target and check.correct_instance
+                                 and check.outcome == result and not check.foreign_reader_only)
+                if not separate_read and conflict in (None, "review_summary"):
+                    return base, None
             disposition = ("needs_clarification" if conflict == "review_summary" and not missing
                            else "contradicts" if conflict or missing else "supports")
             submitted = report.get("summary")
@@ -4088,6 +4108,19 @@ def _guide_session(args) -> int:
     shell, inherited = _session_environment(table, question)
     key, text = route(table, question, None, shell, inherited)
 
+    def validate_supplied_answer(action, supplied, report):
+        if supplied is None or table["actions"][action]["kind"] == "ask" or action == "query_storage":
+            return
+        # A piped source observation may include the reader's written account of
+        # the requested search. A clarification flag cannot add an unsolicited turn.
+        if (not args.answer and report and action in table["confirmation"]["requestedSearch"]
+                and table["confirmation"]["next"][action] == report["source"]):
+            return
+        raise _SessionError("Supply a clarification answer only when the guide asks for one.")
+
+    initial_key = key
+    validate_supplied_answer(initial_key, answer, confirmation)
+
     def show_action(action, message):
         print(message, flush=True)
         options = table["actions"][action].get("answerOptions")
@@ -4149,11 +4182,14 @@ def _guide_session(args) -> int:
         print(table["confirmation"]["instruction"])
         question, answer, confirmation, followup = read_turn(f"Report your lookup or end input ({eof_hint}): ")
         if answer and not confirmation and not eof and turns[-1].strip():
+            if initial_key not in table["confirmation"]["requestedSearch"]:
+                validate_supplied_answer(initial_key, answer, None)
             applied, instruction = route(table, question, answer, shell, inherited, followup=followup)
             if applied != previous_key:
                 show_action(applied, instruction)
                 previous_key = applied
             question, answer, confirmation, followup = read_turn(f"Confirm what you found or end input ({eof_hint}): ")
+        validate_supplied_answer(initial_key, answer, confirmation)
         check_summary_allowed(confirmation)
         key, text = route(table, question, answer, shell, inherited, confirmation, tuple(turns), followup=followup)
     if sys.stdin.isatty() and confirmation and not turns and not (interactive and key == "review_summary"):
@@ -4162,7 +4198,9 @@ def _guide_session(args) -> int:
             turns.extend(queued)
             question, answer, confirmation, followup = _session(table, args, turns)
             shell, inherited = _session_environment(table, question)
-            initial = table["actions"][route(table, question, None, shell, inherited)[0]]
+            initial_key = route(table, question, None, shell, inherited)[0]
+            validate_supplied_answer(initial_key, answer, confirmation)
+            initial = table["actions"][initial_key]
             if answer and initial["kind"] == "ask" and not initial.get("answerOptions"):
                 shell, inherited = _session_environment(table, question + "\n" + answer)
             check_summary_allowed(confirmation)
