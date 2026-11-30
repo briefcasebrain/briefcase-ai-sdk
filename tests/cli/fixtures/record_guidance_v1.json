@@ -61292,5 +61292,251 @@
     "answer": "Would you show me the reply?",
     "expected": "reply",
     "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 0 0",
+    "question": "My goal is to find the producer of my execution receipt.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 0 1",
+    "question": "My goal is to find the producer of my execution receipt. A hosted run exists.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 0 2",
+    "question": "A hosted run exists. My goal is to find the producer of my execution receipt.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 1 0",
+    "question": "Our question is whether the execution receipt arrived after our connection dropped.",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 1 1",
+    "question": "Our question is whether the execution receipt arrived after our connection dropped. A hosted run exists.",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 1 2",
+    "question": "A hosted run exists. Our question is whether the execution receipt arrived after our connection dropped.",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 2 0",
+    "question": "Our objective is to verify the immutable revision on our workflow receipt.",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 2 1",
+    "question": "Our objective is to verify the immutable revision on our workflow receipt. A hosted run exists.",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 2 2",
+    "question": "A hosted run exists. Our objective is to verify the immutable revision on our workflow receipt.",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 3 0",
+    "question": "I'm trying to check if the artifact on the execution receipt is still available.",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 3 1",
+    "question": "I'm trying to check if the artifact on the execution receipt is still available. A hosted run exists.",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 3 2",
+    "question": "A hosted run exists. I'm trying to check if the artifact on the execution receipt is still available.",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 4 0",
+    "question": "We are asking which edition is approved on our execution receipt.",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 4 1",
+    "question": "We are asking which edition is approved on our execution receipt. A hosted run exists.",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Receipt intent across descriptive backgrounds 4 2",
+    "question": "A hosted run exists. We are asking which edition is approved on our execution receipt.",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 0 0",
+    "question": "My execution receipt lists two retries (both produced identical bytes).",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 0 1",
+    "question": "My execution receipt lists two retries; both produced identical bytes.",
+    "expected": "receipt_producer",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 1 0",
+    "question": "My execution receipt lists two retries (the transport reply was lost).",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 1 1",
+    "question": "My execution receipt lists two retries; the transport reply was lost.",
+    "expected": "receipt_delivery",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 2 0",
+    "question": "My execution receipt lists two retries (I need to verify the immutable revision).",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 2 1",
+    "question": "My execution receipt lists two retries; I need to verify the immutable revision.",
+    "expected": "receipt_verification",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 3 0",
+    "question": "My execution receipt lists two retries (the artifact is still available).",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 3 1",
+    "question": "My execution receipt lists two retries; the artifact is still available.",
+    "expected": "receipt_availability",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 4 0",
+    "question": "My execution receipt lists two retries (we approved the second report).",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Supporting receipt detail 4 1",
+    "question": "My execution receipt lists two retries; we approved the second report.",
+    "expected": "receipt_approval",
+    "includes": []
+  },
+  {
+    "name": "Unresolved artifact alternatives 0",
+    "question": "I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Resolved artifact alternatives 0 hosting",
+    "question": "I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you please open the hosted run for me?"
+  },
+  {
+    "name": "Resolved artifact alternatives 0 decision",
+    "question": "I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "ask_exporter",
+    "includes": [],
+    "answer": "Could you locate the local decision for us, please?"
+  },
+  {
+    "name": "Polite demo artifact selection 0 0",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you please open the hosted run for me?"
+  },
+  {
+    "name": "Polite demo artifact selection 0 1",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run for me."
+  },
+  {
+    "name": "Polite demo artifact selection 0 2",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you open the hosted run for us, please?"
+  },
+  {
+    "name": "Polite demo artifact selection 0 3",
+    "question": "I ran the published Node demo. I need the hosted run or the local decision, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run, thanks."
+  },
+  {
+    "name": "Unresolved artifact alternatives 1",
+    "question": "I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "Resolved artifact alternatives 1 hosting",
+    "question": "I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you please open the hosted run for me?"
+  },
+  {
+    "name": "Resolved artifact alternatives 1 decision",
+    "question": "I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "ask_exporter",
+    "includes": [],
+    "answer": "Could you locate the local decision for us, please?"
+  },
+  {
+    "name": "Polite demo artifact selection 1 0",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you please open the hosted run for me?"
+  },
+  {
+    "name": "Polite demo artifact selection 1 1",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run for me."
+  },
+  {
+    "name": "Polite demo artifact selection 1 2",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Could you open the hosted run for us, please?"
+  },
+  {
+    "name": "Polite demo artifact selection 1 3",
+    "question": "I ran the published Node demo. I need the local decision or the hosted run, I'm unsure which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "Please open the hosted run, thanks."
   }
 ]

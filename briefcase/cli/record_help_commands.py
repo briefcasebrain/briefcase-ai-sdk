@@ -2873,6 +2873,8 @@ def _receipt_investigation(table, question, answer):
         else:
             # Even an ordinary clarification is a useful route. A courtesy such
             # as "Can you help?" yields no subject facts and cannot displace a receipt.
+            if not explicit_request and re.search(spec["explicitReceipt"], scope, re.I):
+                continue
             ordinary, facts = _next_step(table, scope)
             if facts or ordinary not in (table["fallback"], "ask_subject"):
                 if explicit_request:
@@ -2978,6 +2980,18 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 if not (resolved == "node_discarded_decision" and key == "console_discarded_metadata"
                         and "wantsDecisionRecord" not in roles and "requestedLocalRecord" not in facts):
                     key = resolved
+    elif "ambiguousArtifacts" in roles:
+        selected = _resolved_artifact(table, turns)
+        if selected == "hosted":
+            key = "hosted"
+        elif selected == "decision":
+            key = _select(table, facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"})
+            if key == "ask_subject":
+                key = "ask_exporter"
+        elif selected == "reply":
+            key = _reply_stream(facts)
+        else:
+            key = "ask_run" if {"hosted", "local"} <= facts else "ask_subject"
     if {"unavailableOriginal", "reusedTicket"} <= roles and key in ("ask_path", "ask_subject"):
         key = "ask_id"
     if "explicitWorkerConsole" in roles and "redirectErr" in facts and key in ("ask_exporter", "ask_subject"):
