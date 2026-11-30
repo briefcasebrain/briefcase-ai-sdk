@@ -16,7 +16,12 @@ def test_shared_record_guidance(case):
     confirmation = case.get("confirmation")
     action, text = route(TABLE, case["question"], case.get("answer"), case.get("shell"), confirmation=confirmation)
     assert action == case["expected"]
-    assert text == TABLE["actions"][action]["text"]
+    entry = TABLE["actions"][action]
+    expected_text = entry["text"]
+    if entry.get("answerOptions"):
+        first, second = entry["answerOptions"]
+        expected_text = expected_text.format(first=first["label"], second=second["label"])
+    assert text == expected_text
     assert "{" not in text and "}" not in text
     for fragment in case["includes"]:
         assert fragment in text
@@ -1197,3 +1202,21 @@ def test_intent_precedence_changes_only_when_the_request_or_evidence_changes():
     for candidates, winner in [([hosted, incidental], hosted), ([receipt, hosted], receipt),
                                ([hosted, receipt], receipt), ([receipt, bound_lookup], bound_lookup)]:
         assert _choose_intent(policy, candidates) == winner
+
+
+@pytest.mark.parametrize("question,action", [
+    ("I need the hosted run or a local decision.", "ask_hosted_or_decision"),
+    ("I ran the published Node demo. I need the application reply or the SDK metadata.", "ask_reply_or_decision"),
+    ("I ran the published Node demo. I need the reply or a hosted run.", "ask_reply_or_hosted"),
+    ("There is a local SDK decision and there is a dashboard submission. Where is the run?", "ask_run"),
+])
+def test_all_displayed_labels_are_accepted_only_while_the_choice_is_definite(question, action):
+    initial, rendered = route(TABLE, question)
+    assert initial == action
+    for option in TABLE["actions"][action]["answerOptions"]:
+        label = option["label"]
+        assert label in rendered
+        assert route(TABLE, question, "Yes, " + label + ".")[0] != initial
+        assert route(TABLE, question, label + "? I'm still unsure.")[0] == initial
+        assert route(TABLE, question, label + ". I take that back.")[0] == initial
+        assert route(TABLE, question, "They want " + label + ".")[0] == initial

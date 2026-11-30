@@ -107,8 +107,18 @@
     },
     "ask_run": {
       "kind": "ask",
-      "text": "Did the original launch create a local SDK decision or submit a hosted dashboard run? Check the launch command or submission receipt.",
-      "replyPrefix": "Original artifact: "
+      "text": "Did the original launch create {first} or submit {second}? Check the launch command or submission receipt.",
+      "replyPrefix": "Original artifact: ",
+      "answerOptions": [
+        {
+          "subject": "decision",
+          "label": "a local SDK decision"
+        },
+        {
+          "subject": "hosted",
+          "label": "a hosted dashboard run"
+        }
+      ]
     },
     "local": {
       "kind": "action",
@@ -428,18 +438,48 @@
     },
     "ask_hosted_or_decision": {
       "kind": "ask",
-      "text": "Do you want to find the hosted dashboard run or the local SDK decision record?",
-      "replyPrefix": "Original artifact: "
+      "text": "Do you want to find {first} or {second}?",
+      "replyPrefix": "Original artifact: ",
+      "answerOptions": [
+        {
+          "subject": "hosted",
+          "label": "the hosted dashboard run"
+        },
+        {
+          "subject": "decision",
+          "label": "the local SDK decision record"
+        }
+      ]
     },
     "ask_reply_or_decision": {
       "kind": "ask",
-      "text": "Do you want to find the application's reply or the SDK decision metadata?",
-      "replyPrefix": "Original artifact: "
+      "text": "Do you want to find {first} or {second}?",
+      "replyPrefix": "Original artifact: ",
+      "answerOptions": [
+        {
+          "subject": "reply",
+          "label": "the application's reply"
+        },
+        {
+          "subject": "decision",
+          "label": "the SDK decision metadata"
+        }
+      ]
     },
     "ask_reply_or_hosted": {
       "kind": "ask",
-      "text": "Do you want to find the application's reply or the hosted dashboard run?",
-      "replyPrefix": "Original artifact: "
+      "text": "Do you want to find {first} or {second}?",
+      "replyPrefix": "Original artifact: ",
+      "answerOptions": [
+        {
+          "subject": "reply",
+          "label": "the application's reply"
+        },
+        {
+          "subject": "hosted",
+          "label": "the hosted dashboard run"
+        }
+      ]
     }
   },
   "unknown": "^(?:nope|nah|unknown|unsure|not sure|none|n/?a|no|idk|i (?:don.t|do not) know|can.t tell|not available)(?:[.!?])?$",
@@ -6445,7 +6485,23 @@
     "clarificationNames": {
       "reply": "(?:the )?words returned to (?:the )?caller"
     },
-    "switchLead": "^(?:(?:actually|on second thought)[, ]+)?(?:instead|new (?:task|question)|change of (?:plan|topic)|switching (?:tasks|topics))\\b[,:\\s]*"
+    "switchLead": "^(?:(?:actually|on second thought)[, ]+)?(?:instead|new (?:task|question)|change of (?:plan|topic)|switching (?:tasks|topics))\\b[,:\\s]*",
+    "answerBinding": {
+      "uncertain": "\\b(?:still\\s+(?:waiting|deciding)|(?:unsure|uncertain|undecided|unclear)|not\\s+(?:sure|certain)|(?:can(?:not|[’']t)|could\\s+not)\\s+(?:tell|decide)|(?:haven[’']t|have\\s+not|hasn[’']t|has\\s+not)\\s+(?:yet\\s+)?(?:decided|chosen|selected)|(?:do\\s+not|don[’']t)\\s+(?:know|remember)\\s+(?:which|what)|maybe|perhaps|possibly|not\\s+(?:that|this)\\s+one)\\b",
+      "relayQuestion": "\\b(?:ask|confirm|learn|find\\s+out)\\s+(?:which|what)\\s+(?:they|the (?:customer|requester|operator))\\s+(?:want|need)\\b",
+      "relayPreference": "^(?:they|the (?:customer|requester|operator))\\s+(?:want|need|mean|choose|prefer)\\b",
+      "adoption": "^(?:(?:support|my (?:team|teammate)|the (?:customer|requester|operator))\\s+(?:asked\\s+(?:me|us)\\s+for|wants?|needs?)\\s+)(.+?),?\\s+(?:so\\s+)?that(?:['’]s|\\s+is)\\s+what\\s+(?:I|we)\\s+(?:want|need)\\s*$",
+      "hostedWitnessTail": "\\s+(?:that\\s+)?(?:I|we)\\s+(?:(?:already|personally|originally)\\s+)*(?:submitted|launched)\\s*$",
+      "desireToOpen": "^(?:I|we)\\s+(?:want|need|would\\s+like)\\s+to\\s+",
+      "identifyingLead": "^it\\s+(?:was|is)\\s+",
+      "hostedMetadataTail": "(?:\\s+in\\s+(?:the\\s+)?|,\\s*)(?:workspace|run\\s+ID)\\b.*$",
+      "dashboardSubmission": "\\b(?:hosted\\s+)?dashboard\\s+(?:run|submission)\\b",
+      "originalLaunch": {
+        "hosted": "^(?:(?:I|we)\\s+(?:(?:personally|already|originally)\\s+)*(?:submitted\\s+(?:the\\s+)?(?:original\\s+)?hosted\\s+(?:dashboard\\s+)?run|(?:ran|used)\\s+briefcase-ai\\s+run\\s+submit))$",
+        "decision": "^(?:(?:I|we)\\s+(?:ran|launched)\\s+(?:the\\s+)?(?:original\\s+)?local\\s+(?:(?:Python|Node)\\s+)?SDK(?:\\s+(?:process|application|app))?|(?:the|my|our)\\s+original\\s+launch\\s+used\\s+(?:the\\s+)?local\\s+SDK)$"
+      },
+      "withdrawal": "\\b(?:I|we)\\s+(?:(?:take|withdraw)\\s+(?:that|my choice|our choice)(?:\\s+back)?|(?:changed|have changed)\\s+(?:my|our)\\s+mind|(?:do\\s+not|don[’']t|no\\s+longer)\\s+(?:actually\\s+)?(?:mean|want|choose|need)\\s+(?:that|this|it|the\\s+(?:hosted|local|application|app|SDK)))\\b"
+    }
   },
   "receiptInvestigation": {
     "context": {

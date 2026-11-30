@@ -2772,7 +2772,7 @@ def _resolve_summary_outcome(source: str, result: str, outcome: str,
     return "confirmation_unresolved_lookup"
 
 
-def _explicit_artifact_choice(table, clause):
+def _explicit_artifact_choice(table, clause, options=()):
     spec = table["receiptInvestigation"]
     clause = re.sub(spec["answerPreface"], "", clause, flags=re.I)
     # A rejected alternative is an explanation only when it names a specific artifact.
@@ -2781,6 +2781,12 @@ def _explicit_artifact_choice(table, clause):
                                     for pattern in table["artifactChoices"].values()):
         clause = correction[0]
     lead = "(?:" + table["resolvedArtifactLead"] + "|" + table["receiptInvestigation"]["requestObjectLead"] + ")"
+    # The names printed in the previous question are accepted directly.
+    for option in options:
+        label = re.sub(r"^(?:a|an|the)\s+", "", option["label"], flags=re.I)
+        literal = r"(?:(?:the|an?|my|our)\s+)?" + re.escape(label)
+        if re.fullmatch(lead + "(?:" + literal + ")" + table["resolvedArtifactTail"], clause, re.I):
+            return option["subject"]
     for goal, pattern in table["artifactChoices"].items():
         selection = lead + "(?:" + pattern + ")" + table["resolvedArtifactTail"]
         if re.fullmatch(selection, clause, re.I):
@@ -2864,7 +2870,66 @@ def _choose_intent(policy, candidates):
     return max(candidates, key=score)
 
 
-def _intent_candidates(table, turns):
+def _bounded_response(table, prompt, question, answer, turn):
+    """Bind a whole reply to the choices actually offered by the previous question."""
+    policy = table["intentPolicy"]
+    binding = policy["answerBinding"]
+    spec = table["receiptInvestigation"]
+    options = table["actions"][prompt]["answerOptions"]
+    eligible = {option["subject"] for option in options}
+    delegated = bool(re.search(binding["relayQuestion"], question, re.I))
+    clauses = re.split("(" + table["split"] + ")", answer, flags=re.I)
+    result = None
+    for pos in range(0, len(clauses), 2):
+        clause = clauses[pos].strip()
+        if not clause:
+            continue
+        if re.search(binding["uncertain"], clause, re.I) or re.search(binding["withdrawal"], clause, re.I):
+            result = None
+            continue
+        change = re.match(policy["switchLead"], clause, re.I)
+        scope = clause[change.end():].strip() if change else clause
+        scope = re.sub(spec["answerPreface"], "", scope, flags=re.I)
+        adoption = re.fullmatch(binding["adoption"], scope, re.I)
+        if adoption:
+            scope = adoption.group(1)
+        if re.match(binding["relayPreference"], scope, re.I) and not delegated:
+            continue
+        explicit = bool(change or adoption or re.match(spec["requestLead"], scope, re.I))
+        # An interrogative noun phrase is tentative. A polite request to open it is actionable.
+        if pos + 1 < len(clauses) and clauses[pos + 1] == "?" and not explicit:
+            result = None
+            continue
+        scope = re.sub(binding["identifyingLead"], "", scope, flags=re.I)
+        scope = re.sub(binding["desireToOpen"], "", scope, flags=re.I)
+        selected = _explicit_artifact_choice(table, scope, options)
+        if not selected:
+            # Only the named hosted object may carry first-person submission evidence
+            # or its workspace coordinates. Mere existence and possession do not select it.
+            witness = re.sub(binding["hostedWitnessTail"], "", scope, flags=re.I)
+            witness = re.sub(binding["hostedMetadataTail"], "", witness, flags=re.I)
+            witness = re.sub(binding["dashboardSubmission"], "hosted submission", witness, flags=re.I)
+            if witness != scope and _explicit_artifact_choice(table, witness, options) == "hosted":
+                selected = "hosted"
+        if not selected and prompt == "ask_run":
+            selected = next((name for name, pattern in binding["originalLaunch"].items()
+                             if re.fullmatch(pattern, scope, re.I)), None)
+        if not selected:
+            selected = next((name for name, pattern in policy["clarificationNames"].items()
+                             if re.fullmatch(pattern, scope, re.I)), None)
+        if selected and (selected in eligible or explicit):
+            if result and result.subject != selected and not explicit:
+                result = None
+            else:
+                result = _Intent("selection", turn, pos, selected)
+        elif explicit and _matches(spec["context"], scope):
+            topic = next((name for name, rule in spec["goals"].items() if _matches(rule, scope)), None)
+            if topic:
+                result = _Intent("receiptRequest", turn, pos, "receipt", topic)
+    return result
+
+
+def _intent_candidates(table, turns, pending_prompt=None):
     """Extract scopes and subjects. This stage cannot select guidance or assert a lookup result."""
     candidates = [_Intent("ordinaryDefault", -1, -1, "ordinary")]
     reads = []
@@ -2875,31 +2940,12 @@ def _intent_candidates(table, turns):
     pending = set()
     attribution = table["confirmation"]["attribution"]
     for turn_index, text in enumerate(texts):
-        switch = re.match(table["intentPolicy"]["switchLead"], text.strip(), re.I) if turn_index and pending else None
-        if switch:
-            # A declared change of task starts a new request instead of selecting an old option.
-            text = text.strip()[switch.end():].strip()
-            pending = set()
-        if turn_index and pending:
-            # A response to a bounded choice must select one of its actual members.
-            # Keep comma-separated qualifications with the answer rather than accepting
-            # a bare noun from a denial, uncertain statement or another person's request.
-            for clause_index, clause in enumerate(re.split(table["split"], text, flags=re.I)):
-                clause = clause.strip()
-                selected = _explicit_artifact_choice(table, clause)
-                if not selected:
-                    selected = next((name for name, pattern in table["intentPolicy"]["clarificationNames"].items()
-                                     if re.fullmatch(pattern, clause, re.I)), None)
-                direct = re.sub(spec["answerPreface"], "", clause, flags=re.I)
-                explicit = re.match(spec["requestLead"], direct, re.I)
-                if selected in pending or (selected and explicit):
-                    # An explicit actionable request for a different object changes the task.
-                    # A bare name outside the offered set supplies no answer.
-                    candidates.append(_Intent("selection", turn_index, clause_index, selected))
-                elif explicit and _matches(spec["context"], clause):
-                    topic = next((name for name, rule in spec["goals"].items() if _matches(rule, clause)), None)
-                    if topic:
-                        candidates.append(_Intent("receiptRequest", turn_index, clause_index, "receipt", topic))
+        if turn_index and pending_prompt:
+            chosen = _bounded_response(table, pending_prompt, texts[0], text, turn_index)
+            if chosen is not None:
+                candidates.append(chosen)
+            else:
+                candidates.append(_Intent("alternatives", turn_index, 0, "pending", pending_prompt))
             continue
         scopes = [part.strip() for sentence in re.split(table["split"], text, flags=re.I)
                   for part in re.split(_receipt_boundary(spec), sentence, flags=re.I) if part.strip()]
@@ -2919,7 +2965,7 @@ def _intent_candidates(table, turns):
                 pending = alternatives
                 add("alternatives", "+".join(sorted(alternatives)))
             elif selected:
-                add("selection" if switch or selected in pending else "ordinaryObject", selected)
+                add("selection" if selected in pending else "ordinaryObject", selected)
                 pending = set()
             requested = re.match(spec["requestObjectLead"], scope, re.I)
             if requested and not alternatives:
@@ -2955,9 +3001,9 @@ def _intent_candidates(table, turns):
     return candidates, reads
 
 
-def _finish_intent(table, turns, base, facts, observed, source, summary):
+def _finish_intent(table, turns, base, facts, observed, source, summary, pending_prompt):
     policy = table["intentPolicy"]
-    candidates, reads = _intent_candidates(table, turns)
+    candidates, reads = _intent_candidates(table, turns, pending_prompt)
     focus = _choose_intent(policy, candidates)
     if source and (focus.subject in policy["observationSubjects"] or any(
         read_source == source and (turn, clause) > (focus.turn, focus.clause) for read_source, turn, clause in reads
@@ -2968,7 +3014,7 @@ def _finish_intent(table, turns, base, facts, observed, source, summary):
         return observed, summary
     if chosen.kind == "alternatives":
         actions = policy["alternativeActions"]
-        return actions.get(chosen.subject, actions["default"]), None
+        return chosen.action or actions.get(chosen.subject, actions["default"]), None
     if chosen.kind in ("selection", "ordinaryObject") and chosen.subject == "hosted":
         return policy["hostedAction"], None
     if chosen.kind == "selection":
@@ -2977,6 +3023,8 @@ def _finish_intent(table, turns, base, facts, observed, source, summary):
             return _resolve_demo_streams(set(facts), chosen.subject), None
         if chosen.subject == "reply":
             return _reply_stream(facts), None
+        if pending_prompt == "ask_run":
+            return "local", None
         remaining = facts - {"hosted", "confirmedHosted", "requestedHosted", "launchQuestion"}
         action = _select(table, remaining)
         return "ask_exporter" if action == "ask_subject" else action, None
@@ -2989,6 +3037,11 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, Optional[Dict[str, Optional[str]]]]:
     if isinstance(confirmation, dict) and ("evidenceReply" in confirmation or "evidence_reply" in confirmation):
         raise TypeError("Legacy evidenceReply is no longer supported; use summary.")
+    pending_prompt = None
+    if answer:
+        first, _ = _evaluate_route(table, question, None, shell, inherited, None, privacy_notes)
+        if table["actions"][first].get("answerOptions"):
+            pending_prompt = first
     origin = _GuideOrigin()
     route_question, route_answer = question, answer
     receipt_spec = table["receiptInvestigation"]
@@ -3160,7 +3213,8 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                     table, source, result, facts, summary_state, account, roles, sources, results
                 )
                 if submitted is None:
-                    return _finish_intent(table, turns, base, facts, "review_summary", source, candidate_summary)
+                    return _finish_intent(table, turns, base, facts, "review_summary", source,
+                                          candidate_summary, pending_prompt)
                 if not isinstance(submitted, dict):
                     raise _SessionError(table["confirmation"]["summary"]["errors"]["invalid"])
                 key = _resolve_summary_outcome(source, result, outcome, candidate_summary, submitted)
@@ -3168,7 +3222,7 @@ def _evaluate_route(table: Dict[str, Any], question: str, answer: Optional[str] 
                 key = missing if conflict == "review_summary" else conflict or missing or outcome
             if key == "confirmed_jsonl_matched" and not summary_state.get("filewide_match"):
                 key = "jsonl_partial_observed"
-    return _finish_intent(table, turns, base, facts, key, observation_source, candidate_summary)
+    return _finish_intent(table, turns, base, facts, key, observation_source, candidate_summary, pending_prompt)
 
 
 def lookup_summary(table: Dict[str, Any], question: str, answer: Optional[str] = None,
@@ -3184,12 +3238,19 @@ def lookup_summary(table: Dict[str, Any], question: str, answer: Optional[str] =
     return candidate if action == "review_summary" else None
 
 
+def _action_text(action):
+    if not action.get("answerOptions"):
+        return action["text"]
+    first, second = action["answerOptions"]
+    return action["text"].format(first=first["label"], second=second["label"])
+
+
 def route(table: Dict[str, Any], question: str, answer: Optional[str] = None,
           shell: Optional[str] = None, inherited: Optional[Dict[str, str]] = None,
           confirmation: Optional[Union[Tuple[str, str], Dict[str, Any]]] = None,
           privacy_notes: Tuple[str, ...] = ()) -> Tuple[str, str]:
     key, _ = _evaluate_route(table, question, answer, shell, inherited, confirmation, privacy_notes)
-    return key, table["actions"][key]["text"]
+    return key, _action_text(table["actions"][key])
 
 
 def _next_step(table, question, answer=None, shell=None, inherited=None, privacy_notes=(), guide_origin=None):
@@ -3410,6 +3471,10 @@ def _next_step(table, question, answer=None, shell=None, inherited=None, privacy
     ):
         key = "ask_path"
     action = table["actions"][key]
+    if answer is not None and action.get("answerOptions"):
+        # The bound choice parser owns this transition. Mere words in the reply
+        # cannot change the preliminary source facts or prove an original launch.
+        return key, facts
     slot = action.get("slot")
     # A typed clarification fills the missing field of this lookup. Interpret an
     # open-ended answer jointly only when the pending decision has no typed field.

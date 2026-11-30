@@ -61775,5 +61775,177 @@
     "expected": "ask_reply_or_decision",
     "includes": [],
     "answer": "The hosted run."
+  },
+  {
+    "name": "R77 scoped clarification AV08-delegated no-reply",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "ask_reply_or_decision",
+    "includes": []
+  },
+  {
+    "name": "R77 scoped clarification AV08-delegated reported-request",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "They want the application reply as the customer saw it."
+  },
+  {
+    "name": "R77 scoped clarification AV08-delegated direct",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "I want the application reply as the customer saw it."
+  },
+  {
+    "name": "R77 scoped clarification AV08-delegated incidental-preference",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "A different team wants the application reply, but I am still waiting to hear which one Support needs."
+  },
+  {
+    "name": "R77 scoped clarification AV08-delegated unresolved",
+    "question": "The operator saved both streams of the Node demo that prints a reply and uses the SDK console exporter. Support asked me to find \u2018what the demo produced\u2019. Does that mean the application reply or the SDK decision? I can ask which they want.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "The application reply? I am still unsure which one they need."
+  },
+  {
+    "name": "R77 scoped clarification AV08-own-choice reported-request",
+    "question": "I saved both streams of the Node demo with the SDK console exporter. I need either the application reply or the SDK decision metadata, but I'm unsure which.",
+    "expected": "ask_reply_or_decision",
+    "includes": [],
+    "answer": "They want the application reply as the customer saw it."
+  },
+  {
+    "name": "R77 scoped clarification AV08-own-choice direct",
+    "question": "I saved both streams of the Node demo with the SDK console exporter. I need either the application reply or the SDK decision metadata, but I'm unsure which.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "I want the application reply as the customer saw it."
+  },
+  {
+    "name": "R77 scoped clarification AV08-own-choice act-for-support",
+    "question": "I saved both streams of the Node demo with the SDK console exporter. I need either the application reply or the SDK decision metadata, but I'm unsure which.",
+    "expected": "reply",
+    "includes": [],
+    "answer": "Support asked me for the application reply, so that's what I want."
+  },
+  {
+    "name": "R77 scoped clarification N04-actual no-reply",
+    "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
+    "expected": "ask_hosted_or_decision",
+    "includes": []
+  },
+  {
+    "name": "R77 scoped clarification N04-actual original-witness",
+    "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "A hosted dashboard run I already submitted. I have its ID."
+  },
+  {
+    "name": "R77 scoped clarification N04-actual reported-fact",
+    "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "A hosted dashboard run exists. I have its ID, but I still have not decided which one I need."
+  },
+  {
+    "name": "R77 scoped clarification N04-actual explicit",
+    "question": "Where do I find my run? Reader is on the Node guide; intent could be an SDK decision or a hosted run.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "I want to open the hosted dashboard run I already submitted. I have its ID."
+  },
+  {
+    "name": "R77 scoped clarification review-decision no-reply",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": []
+  },
+  {
+    "name": "R77 scoped clarification review-decision label",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "node_console",
+    "includes": [],
+    "answer": "Yes, the local SDK decision record."
+  },
+  {
+    "name": "R77 scoped clarification review-decision other-label",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "The hosted dashboard run."
+  },
+  {
+    "name": "R77 scoped clarification review-decision uncertainty",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "The hosted run? I'm still unsure."
+  },
+  {
+    "name": "R77 scoped clarification review-decision unrelated-preference",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "They want the hosted run."
+  },
+  {
+    "name": "R77 scoped clarification review-decision unrelated-named",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "ask_hosted_or_decision",
+    "includes": [],
+    "answer": "My teammate wants the hosted run."
+  },
+  {
+    "name": "R77 scoped clarification review-decision self",
+    "question": "I ran the published Node demo. I need the hosted run or a local decision. I haven't decided which.",
+    "expected": "hosted",
+    "includes": [],
+    "answer": "I want the hosted run."
+  },
+  {
+    "name": "R77 original launch witness 0",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "A hosted run exists.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "R77 original launch witness 1",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "The dashboard run I already submitted. I have its ID.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "R77 original launch witness 2",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "I ran briefcase-ai run submit.",
+    "expected": "hosted",
+    "includes": []
+  },
+  {
+    "name": "R77 original launch witness 3",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "I read the command briefcase-ai run submit.",
+    "expected": "ask_run",
+    "includes": []
+  },
+  {
+    "name": "R77 original launch witness 4",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "I ran the local Python SDK process.",
+    "expected": "local",
+    "includes": []
+  },
+  {
+    "name": "R77 original launch witness 5",
+    "question": "There is a local SDK decision and there is a dashboard submission. Where is the run?",
+    "answer": "The local SDK exists.",
+    "expected": "ask_run",
+    "includes": []
   }
 ]
