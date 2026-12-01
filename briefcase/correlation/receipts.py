@@ -83,6 +83,17 @@ def _finite(token: str) -> float:
     return value
 
 
+def _finite_int(token: str) -> int:
+    # Integer tokens never reach parse_float. Reject those outside the finite binary64 range.
+    value = int(token)
+    try:
+        if float(value) in (float("inf"), float("-inf")):
+            raise ValueError("Expected finite JSON numbers")
+    except OverflowError:
+        raise ValueError("Expected finite JSON numbers") from None
+    return value
+
+
 def _unique(pairs: list) -> Dict[str, Any]:
     result = dict(pairs)
     if len(result) != len(pairs):
@@ -93,7 +104,8 @@ def _unique(pairs: list) -> Dict[str, Any]:
 def _loads(data: Union[str, bytes], *, bom: bool = False) -> Any:
     """Parse strict UTF-8 JSON as the TypeScript client does: finite numbers and unique keys only."""
     text = data.decode("utf-8-sig" if bom else "utf-8") if isinstance(data, bytes) else data
-    return json.loads(text, parse_constant=_reject_constant, parse_float=_finite, object_pairs_hook=_unique)
+    return json.loads(
+        text, parse_constant=_reject_constant, parse_float=_finite, parse_int=_finite_int, object_pairs_hook=_unique)
 
 
 @dataclass(frozen=True)

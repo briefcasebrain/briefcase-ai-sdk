@@ -14,7 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - TypeScript ExecutionAttempt.prepare rejects NaN and Infinity in event fields instead of saving them as null.
 - The read-only MCP tool get_execution_receipt reports the producer as unknown unless the lookup returns a well-formed attempt ID.
 - briefcase-ai run results exits with status 1 instead of 0 when the Engine comparison fails.
-- When the decision ID is missing, briefcase-ai record-help --verify-jsonl explains how to supply it without opening the file or reporting a read error.
+- When the decision ID is missing, `briefcase-ai record-help --verify-jsonl` explains how to supply it without opening the file or reporting a read error.
 
 ## [6.0.0] - 2026-11-27
 

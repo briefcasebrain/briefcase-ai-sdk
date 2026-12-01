@@ -75,6 +75,11 @@ function parseStrict(text: string, reviver?: Reviver): unknown {
 }
 function finiteDetail(value: unknown): void {
   if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected finite JSON numbers");
+  // JSON.stringify writes every array index, including non-enumerable ones. Object.values skips those.
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) finiteDetail(value[index]);
+    return;
+  }
   if (value !== null && typeof value === "object") for (const item of Object.values(value)) finiteDetail(item);
 }
 

@@ -217,5 +217,8 @@ it("rejects a detail number that JSON would turn into null", () => {
     const evidence = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: bad });
     expect(() => attempt.prepare("approval", { ...detail, evidence })).toThrow();
   }
+  const hidden = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: NaN });
+  Object.defineProperty(hidden, "0", { enumerable: false });
+  expect(() => attempt.prepare("approval", { ...detail, evidence: hidden })).toThrow();
   expect(attempt.prepare("approval", detail).toObject().evidence).toEqual(row.evidence);
 });
