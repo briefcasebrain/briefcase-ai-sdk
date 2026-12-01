@@ -115,3 +115,15 @@ def test_cli_engine_defaults_to_the_oci_bai_binary(monkeypatch):
 def test_cli_engine_binary_env_override_still_wins(monkeypatch):
     monkeypatch.setenv("BRIEFCASE_OCIJJ_BIN", "/opt/oci-jj")
     assert OciJJEngine(server="S", repo="R").binary == "/opt/oci-jj"
+
+
+def test_failed_grpc_comparison_exits_nonzero(store):
+    from briefcase.cli.grpc_engine import _FailedView
+
+    class Failing(GrpcEngine):
+        def exec(self, call, env=None):
+            return _FailedView("synthetic transport failure")
+
+    store.record_run({"name": "r1", "repository": "cand", "checkpoint": "base", "mode": "gate"})
+    engine = Failing(server="http://x", repo="R", transport=_Transport())
+    assert commands.cmd_run_results(Namespace(id="r1"), store, engine) == 1

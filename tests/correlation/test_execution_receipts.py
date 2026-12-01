@@ -8,6 +8,7 @@ from briefcase import capture
 from briefcase.correlation import (
     ExecutionAttempt, PreparedEvent, ReceiptClient, briefcase_workflow, current_attempt, get_current_workflow,
 )
+from briefcase.correlation.receipts import _loads
 from briefcase.exporters import MemoryExporter
 
 
@@ -213,3 +214,79 @@ def test_malformed_service_reply_is_rejected(body):
         finally:
             server.shutdown()
             thread.join()
+
+
+JSON_CASES = json.loads((Path(__file__).parents[1] / "fixtures/receipt_json_v1.json").read_text())
+
+
+def _serve(body):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.mark.parametrize("case", JSON_CASES, ids=lambda case: case["name"])
+def test_shared_json_cases(case):
+    data = bytes.fromhex(case["hex"])
+    row = next(r for r in WIRE if r["kind"] == "approval")
+    attempt = ExecutionAttempt.from_event(PreparedEvent(json.dumps(row)))
+    if case["surface"] == "report":
+        run = lambda: attempt.approve_report("report", "edition-B", data, expected_generation=3)  # noqa: E731
+    elif case["surface"] == "event":
+        run = lambda: PreparedEvent(data.decode("utf-8"))  # noqa: E731
+    else:
+        server = _serve(data)
+        try:
+            client = ReceiptClient(f"http://127.0.0.1:{server.server_port}", "synthetic-test")
+            run = lambda: client.lookup("original")  # noqa: E731
+            if case["accept"]:
+                run()
+            else:
+                with pytest.raises(ValueError):
+                    run()
+        finally:
+            server.shutdown()
+            server.server_close()
+        return
+    if case["accept"]:
+        run()
+    else:
+        with pytest.raises(ValueError):
+            run()
+
+
+def test_a_deep_array_under_the_size_limit_is_accepted():
+    depth = 8000
+    body = '{"producer_report":null,"score":' + ("[" * depth) + "0" + ("]" * depth) + "}"
+    value = _loads(body.encode())
+    node = value["score"]
+    seen = 0
+    while isinstance(node, list):
+        node = node[0]
+        seen += 1
+    assert seen == depth and node == 0
+
+
+def test_invalid_json_does_not_repeat_the_supplied_text():
+    with pytest.raises(ValueError) as caught:
+        _loads('{"id":"DEMO","n":NaN}')
+    assert "DEMO" not in str(caught.value)
+
+
+def test_numbers_are_ascii_and_a_high_surrogate_escape_need_not_be_a_pair():
+    with pytest.raises(ValueError):
+        _loads('{"producer_report":null,"score":' + "\u0661" + "}")
+    assert _loads('{"note":"\\ud800\\u0041"}')["note"] == "\ud800A"

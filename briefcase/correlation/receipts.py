@@ -10,7 +10,7 @@ import json
 import os
 from importlib.resources import files
 import re
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, Optional, Union
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -72,8 +72,259 @@ def _encode(event: Dict[str, Any]) -> str:
     return encoded
 
 
-def _reject_constant(token: str) -> None:
-    raise ValueError("Expected a JSON report manifest")
+def _finite(token: str) -> float:
+    value = float(token)
+    if value in (float("inf"), float("-inf")):
+        raise ValueError("Expected finite JSON numbers")
+    return value
+
+
+def _finite_int(token: str) -> int:
+    # Whole-number tokens have no fraction or exponent. Reject those outside the finite binary64 range.
+    value = int(token)
+    try:
+        if float(value) in (float("inf"), float("-inf")):
+            raise ValueError("Expected finite JSON numbers")
+    except OverflowError:
+        raise ValueError("Expected finite JSON numbers") from None
+    return value
+
+
+class _Parser:
+    """Iterative JSON parser. Nesting uses a heap stack, not the call stack."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.n = len(text)
+        self.i = 0
+        self._stack: list = []
+        self._root: Any = None
+
+    def parse(self) -> Any:
+        produced = self._read()
+        if produced is not _OPEN:
+            self._skip()
+            if self.i != self.n:
+                raise ValueError("Invalid JSON")
+            return produced
+        while self._stack:
+            self._skip()
+            if self.i >= self.n:
+                raise ValueError("Invalid JSON")
+            frame = self._stack[-1]
+            char = self.text[self.i]
+            if frame[0] == "a":
+                self._array(frame, char)
+            else:
+                self._object(frame, char)
+        self._skip()
+        if self.i != self.n:
+            raise ValueError("Invalid JSON")
+        return self._root
+
+    def _array(self, frame: list, char: str) -> None:
+        state = frame[2]
+        if state == "comma_or_end":
+            if char == "]":
+                self.i += 1
+                self._close(frame[1])
+            elif char == ",":
+                self.i += 1
+                frame[2] = "value"
+            else:
+                raise ValueError("Invalid JSON")
+            return
+        if char == "]" and state == "empty_or_value":
+            self.i += 1
+            self._close(frame[1])
+            return
+        if char == "]":
+            raise ValueError("Invalid JSON")
+        produced = self._read()
+        if produced is not _OPEN:
+            frame[1].append(produced)
+            frame[2] = "comma_or_end"
+
+    def _object(self, frame: list, char: str) -> None:
+        state = frame[2]
+        if state == "comma_or_end":
+            if char == "}":
+                self.i += 1
+                self._close(frame[1])
+            elif char == ",":
+                self.i += 1
+                frame[2] = "key"
+            else:
+                raise ValueError("Invalid JSON")
+            return
+        if state in ("empty_or_key", "key"):
+            if char == "}" and state == "empty_or_key":
+                self.i += 1
+                self._close(frame[1])
+                return
+            if char != '"':
+                raise ValueError("Invalid JSON")
+            frame[3] = self._string()
+            frame[2] = "colon"
+            return
+        if state == "colon":
+            if char != ":":
+                raise ValueError("Invalid JSON")
+            self.i += 1
+            frame[2] = "value"
+            return
+        produced = self._read()
+        if produced is not _OPEN:
+            self._put(frame, produced)
+            frame[2] = "comma_or_end"
+
+    def _close(self, value: Any) -> None:
+        self._stack.pop()
+        if not self._stack:
+            self._root = value
+            return
+        parent = self._stack[-1]
+        if parent[0] == "a":
+            parent[1].append(value)
+            parent[2] = "comma_or_end"
+        else:
+            self._put(parent, value)
+            parent[2] = "comma_or_end"
+
+    def _put(self, frame: list, value: Any) -> None:
+        key = frame[3]
+        if key in frame[1]:
+            raise ValueError("Duplicate JSON object key")
+        frame[1][key] = value
+
+    def _read(self) -> Any:
+        self._skip()
+        if self.i >= self.n:
+            raise ValueError("Invalid JSON")
+        char = self.text[self.i]
+        if char == "[":
+            self.i += 1
+            self._stack.append(["a", [], "empty_or_value"])
+            return _OPEN
+        if char == "{":
+            self.i += 1
+            self._stack.append(["o", {}, "empty_or_key", None])
+            return _OPEN
+        if char == '"':
+            return self._string()
+        if char == "t":
+            return self._literal("true", True)
+        if char == "f":
+            return self._literal("false", False)
+        if char == "n":
+            return self._literal("null", None)
+        if char == "-" or char in "0123456789":
+            return self._number()
+        raise ValueError("Invalid JSON")
+
+    def _literal(self, word: str, value: Any) -> Any:
+        end = self.i + len(word)
+        if self.text[self.i:end] != word:
+            raise ValueError("Invalid JSON")
+        self.i = end
+        if self.i < self.n and self.text[self.i].isalnum():
+            raise ValueError("Invalid JSON")
+        return value
+
+    def _string(self) -> str:
+        text = self.text
+        i = self.i + 1
+        out: list = []
+        while i < self.n:
+            char = text[i]
+            if char == '"':
+                self.i = i + 1
+                return "".join(out)
+            if char == "\\":
+                i += 1
+                if i >= self.n:
+                    raise ValueError("Invalid JSON")
+                escaped = text[i]
+                mapped = _ESCAPES.get(escaped)
+                if mapped is not None:
+                    out.append(mapped)
+                    i += 1
+                    continue
+                if escaped != "u" or i + 4 >= self.n:
+                    raise ValueError("Invalid JSON")
+                i += 1
+                code = _hex4(text, i)
+                i += 4
+                if 0xD800 <= code <= 0xDBFF and text[i:i + 2] == "\\u":
+                    low = _hex4(text, i + 2)
+                    if 0xDC00 <= low <= 0xDFFF:
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        i += 6
+                out.append(chr(code))
+                continue
+            if ord(char) < 0x20:
+                raise ValueError("Invalid JSON")
+            out.append(char)
+            i += 1
+        raise ValueError("Invalid JSON")
+
+    def _number(self) -> Any:
+        text = self.text
+        i = self.i
+        start = i
+        if text[i] == "-":
+            i += 1
+        if i >= self.n or text[i] not in "0123456789":
+            raise ValueError("Invalid JSON")
+        if text[i] == "0":
+            i += 1
+        else:
+            while i < self.n and text[i] in "0123456789":
+                i += 1
+        floating = False
+        if i < self.n and text[i] == ".":
+            floating = True
+            i += 1
+            if i >= self.n or text[i] not in "0123456789":
+                raise ValueError("Invalid JSON")
+            while i < self.n and text[i] in "0123456789":
+                i += 1
+        if i < self.n and text[i] in "eE":
+            floating = True
+            i += 1
+            if i < self.n and text[i] in "+-":
+                i += 1
+            if i >= self.n or text[i] not in "0123456789":
+                raise ValueError("Invalid JSON")
+            while i < self.n and text[i] in "0123456789":
+                i += 1
+        self.i = i
+        token = text[start:i]
+        return _finite(token) if floating else _finite_int(token)
+
+    def _skip(self) -> None:
+        text, n = self.text, self.n
+        i = self.i
+        while i < n and text[i] in " \t\r\n":
+            i += 1
+        self.i = i
+
+
+def _hex4(text: str, index: int) -> int:
+    digits = text[index:index + 4]
+    if len(digits) != 4 or any(char not in "0123456789abcdefABCDEF" for char in digits):
+        raise ValueError("Invalid JSON")
+    return int(digits, 16)
+
+
+_OPEN = object()
+_ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _loads(data: Union[str, bytes], *, bom: bool = False) -> Any:
+    """Parse strict UTF-8 JSON as the TypeScript client does: finite numbers and unique keys only."""
+    text = data.decode("utf-8-sig" if bom else "utf-8") if isinstance(data, bytes) else data
+    return _Parser(text).parse()
 
 
 @dataclass(frozen=True)
@@ -84,7 +335,7 @@ class PreparedEvent:
     def __post_init__(self) -> None:
         if not isinstance(self.payload, str) or len(self.payload.encode("utf-8")) > 65536:
             raise ValueError("Invalid workflow event payload")
-        value = json.loads(self.payload)
+        value = _loads(self.payload)
         if not isinstance(value, dict):
             raise ValueError("Expected a JSON workflow event")
         _encode(value)  # Validate the parsed value but preserve the saved wire bytes for redelivery.
@@ -148,7 +399,7 @@ class ExecutionAttempt:
     def approve_report(self, report_ref: str, report_revision: str, report_bytes: bytes, *,
                        expected_generation: int) -> PreparedEvent:
         """Bind approval to the exact edition inspected and its recorded evidence."""
-        report = json.loads(report_bytes.decode("utf-8-sig"), parse_constant=_reject_constant)
+        report = _loads(report_bytes, bom=True)
         if not isinstance(report, dict) or type(report.get("version")) is not int or report["version"] != 1:
             raise ValueError("Expected a version 1 report manifest")
         return self.prepare("approval", expected_generation=expected_generation, report_ref=report_ref,
@@ -211,7 +462,7 @@ class ReceiptClient:
                 raise ReceiptError(exc.code) from None
         if len(raw) > 1024 * 1024:
             raise ValueError("Workflow service response exceeds 1 MiB")
-        result = json.loads(raw, parse_constant=_reject_constant) if raw else {}
+        result = _loads(raw, bom=True) if raw else {}
         if not isinstance(result, dict):
             raise ValueError("Invalid workflow service response")
         return result
