@@ -299,7 +299,7 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "record-help":
-            print("Unexpected record-help argument. Quote the question or pipe it on one line.", file=sys.stderr)
+            print("Invalid record-help arguments. See record-help --help.", file=sys.stderr)
             return 2
         if args.command == "engine":
             parser.error("Unsupported engine argument. See briefcase-ai engine --help.")
@@ -307,7 +307,7 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     _ux.set_debug(args.debug)
     _ux.set_no_input(args.no_input)
     if args.command == "record-help":
-        # Free text and pasted launch commands must never enter general exception or debug diagnostics.
+        # A supplied decision ID or file path must never enter general exception or debug diagnostics.
         return _run(lambda: args.func(args, None, None, None), (), private=True)
     if _ux.debug_enabled():
         for line in _discovery.warnings(parser.modules):

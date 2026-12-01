@@ -96,9 +96,31 @@ def test_incompatible_modes_never_open_or_echo(flags, monkeypatch, capsys):
     assert not output.out and "secret" not in output.err and "private-id" not in output.err
 
 
-def test_prose_does_not_open_files(tmp_path, monkeypatch, capsys):
+def test_prose_is_rejected_without_opening_or_echoing(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(_record_file, "verify", lambda *_: pytest.fail("Unexpected read"))
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    assert main(["record-help", f"The original exporter wrote {tmp_path}/secret.jsonl. Where is its record?"]) == 0
-    out = capsys.readouterr().out
-    assert "secret.jsonl" not in out and SPEC["cliDiscovery"] in out
+    assert main(["record-help", f"The original exporter wrote {tmp_path}/secret.jsonl. Where is its record?"]) == 2
+    output = capsys.readouterr()
+    assert not output.out and "secret.jsonl" not in output.err
+
+
+@pytest.mark.parametrize("argv", [["record-help"], ["record-help", "--static"]])
+def test_guide_is_printed_without_reading_stdin(argv, monkeypatch, capsys):
+    class Unread(io.StringIO):
+        def read(self, *_):
+            pytest.fail("Unexpected stdin read")
+        readline = read
+
+    monkeypatch.setattr("sys.stdin", Unread("private-id\n"))
+    assert main(argv) == 0
+    output = capsys.readouterr()
+    assert output.out == json.loads(_TABLE.read_text())["guide"] + "\n"
+    assert SPEC["cliDiscovery"] in output.out and "private-id" not in output.out and not output.err
+
+
+def test_table_holds_only_guide_and_file_check():
+    table = json.loads(_TABLE.read_text())
+    assert sorted(table) == ["guide", "localFileCheck", "revision", "version"]
+    assert sorted(table["localFileCheck"]) == ["actions", "cliDiscovery", "limits"]
+    for removed in ("--source", "--result", "--answer", "--followup", "--coverage", "summary "):
+        assert removed not in table["guide"]
