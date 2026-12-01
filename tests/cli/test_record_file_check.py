@@ -126,11 +126,15 @@ def test_table_holds_only_guide_and_file_check():
         assert removed not in table["guide"]
 
 
-def test_option_like_filename_is_not_echoed(monkeypatch, capsys):
+@pytest.mark.parametrize("prefix", [
+    [], ["--repo", "demo"], ["--rep", "demo"], ["--r", "demo"], ["--server", "demo"], ["--ser", "demo"],
+    ["--s", "demo"], ["--repo=demo"], ["--rep=demo"], ["--debug"], ["--no-input", "--ser", "demo"],
+])
+def test_option_like_filename_is_not_echoed(prefix, monkeypatch, capsys):
     monkeypatch.setattr(_record_file, "verify", lambda *_: pytest.fail("Unexpected read"))
     monkeypatch.setattr("sys.stdin", io.StringIO("private-id\n"))
     with pytest.raises(SystemExit) as stopped:
-        main(["record-help", "--verify-jsonl", "--d=secret-file.jsonl"])
+        main([*prefix, "record-help", "--verify-jsonl", "--d=secret-file.jsonl"])
     assert stopped.value.code == 2
     output = capsys.readouterr()
     assert not output.out and output.err == "Invalid record-help arguments. See record-help --help.\n"

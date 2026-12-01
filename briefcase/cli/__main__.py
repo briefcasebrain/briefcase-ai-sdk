@@ -278,8 +278,8 @@ def _command(argv) -> Optional[str]:
     """The first argument that is neither a top-level option nor the value of one."""
     tokens = iter(argv)
     for token in tokens:
-        if token in ("--server", "--repo"):
-            next(tokens, None)
+        if len(token) > 2 and ("--server".startswith(token) or "--repo".startswith(token)):
+            next(tokens, None)  # argparse accepts any unambiguous prefix of an option that takes a value
         elif not token.startswith("-"):
             return token
     return None
