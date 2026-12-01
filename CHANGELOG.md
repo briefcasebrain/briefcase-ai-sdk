@@ -10,9 +10,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Python and TypeScript receipt clients reject NaN, Infinity, unrepresentable numbers, and duplicate object keys in saved events, approve_report/approveReport manifests, and lookup replies. Both reject invalid UTF-8 service replies.
+- Python and TypeScript receipt clients reject NaN, Infinity, unrepresentable numbers, and duplicate object keys in saved events, approve_report/approveReport manifests, and workflow service responses. Both reject invalid UTF-8. A response nested within the size limit is accepted, and a JSON syntax error does not include the supplied text.
 - TypeScript ExecutionAttempt.prepare rejects NaN and Infinity in event fields instead of saving them as null.
-- The read-only MCP tool get_execution_receipt reports the producer as unknown unless the lookup returns a well-formed attempt ID.
 - briefcase-ai run results exits with status 1 instead of 0 when the Engine comparison fails.
 - When the decision ID is missing, `briefcase-ai record-help --verify-jsonl` explains how to supply it without opening the file or reporting a read error.
 

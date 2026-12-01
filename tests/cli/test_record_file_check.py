@@ -156,7 +156,8 @@ def test_no_input_never_prompts_for_the_id(argv, env, monkeypatch, capsys):
         monkeypatch.setenv(key, value)
     assert main(argv) == 1
     output = capsys.readouterr()
-    assert output.out.strip() == SPEC["actions"]["file_check_no_id"] and "secret" not in output.err
+    assert output.out.strip() == SPEC["actions"]["file_check_no_input"]
+    assert "prompt" not in output.out and "secret" not in output.err
 
 
 def test_other_commands_keep_their_own_argument_errors(capsys):

@@ -222,3 +222,34 @@ it("rejects a detail number that JSON would turn into null", () => {
   expect(() => attempt.prepare("approval", { ...detail, evidence: hidden })).toThrow();
   expect(attempt.prepare("approval", detail).toObject().evidence).toEqual(row.evidence);
 });
+
+it("accepts an 8000-deep reply and does not repeat supplied text in a JSON error", async () => {
+  const depth = 8000;
+  const body = Buffer.from('{"producer_report":null,"score":' + "[".repeat(depth) + "0" + "]".repeat(depth) + "}");
+  const { createServer } = await import("node:http");
+  const server = createServer((_req, res) => res.end(body));
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("invalid test address");
+    const result = await new ReceiptClient("http://127.0.0.1:" + addr.port, "test-only").lookup("original");
+    let node: unknown = result.score;
+    let seen = 0;
+    while (Array.isArray(node)) {
+      node = node[0];
+      seen += 1;
+    }
+    expect(seen).toBe(depth);
+    expect(node).toBe(0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+  let message = "";
+  try {
+    new PreparedEvent('{"id":"DEMO","n":NaN}');
+  } catch (error) {
+    message = error instanceof Error ? error.message : String(error);
+  }
+  expect(message).not.toContain("DEMO");
+  expect(message.length).toBeGreaterThan(0);
+});

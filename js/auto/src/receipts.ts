@@ -48,30 +48,102 @@ function validate(value: unknown, shape: Record<string, string>): void {
   }
 }
 
-type Reviver = (key: string, value: unknown, context?: { source?: string }) => unknown;
+type ScanMode = { integers?: boolean; versionTokens?: string[] };
+const structure = /"(?:[^"\\]|\\.)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}[\]]|true|false|null/g;
 /** Parse JSON as the Python client does: finite numbers and unique object keys only. */
-function parseStrict(text: string, reviver?: Reviver): unknown {
-  const value: unknown = JSON.parse(text, (key: string, item: unknown, context?: { source?: string }) => {
-    if (typeof item === "number" && !Number.isFinite(item)) throw new TypeError("Expected finite JSON numbers");
-    return reviver ? reviver(key, item, context) : item;
-  });
-  // The text is valid JSON here, so a scan of string tokens and brackets tracks every object's keys.
-  const keys: (Set<string> | null)[] = [];
-  const separator = /\s*:/y;
-  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/gs)) {
-    const item = token[0];
-    if (item === "{" || item === "[") keys.push(item === "{" ? new Set() : null);
-    else if (item === "}" || item === "]") keys.pop();
-    else {
-      const current = keys.at(-1);
-      separator.lastIndex = token.index + item.length;
-      if (!current || !separator.test(text)) continue;
-      const key = JSON.parse(item) as string;
-      if (current.has(key)) throw new TypeError("Duplicate JSON object key");
-      current.add(key);
+function parseStrict(text: string, mode?: ScanMode): unknown {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new SyntaxError("Invalid JSON");
+    throw error;
+  }
+  const pending: unknown[] = [value];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === "number") {
+      if (!Number.isFinite(item)) throw new TypeError("Expected finite JSON numbers");
+      continue;
+    }
+    if (Array.isArray(item)) {
+      for (let index = item.length - 1; index >= 0; index -= 1) pending.push(item[index]);
+    } else if (item !== null && typeof item === "object") {
+      for (const child of Object.values(item)) pending.push(child);
     }
   }
+  scanStructure(text, mode);
+  if (mode?.versionTokens) applyVersionTokens(value, mode.versionTokens);
   return value;
+}
+function scanStructure(text: string, mode?: ScanMode): void {
+  const keys: ({ names: Set<string> } | null)[] = [];
+  const separator = /\s*:/y;
+  let pendingKey: string | null = null;
+  structure.lastIndex = 0;
+  for (const token of text.matchAll(structure)) {
+    const item = token[0];
+    if (item === "{" || item === "[") {
+      keys.push(item === "{" ? { names: new Set() } : null);
+      pendingKey = null;
+    } else if (item === "}" || item === "]") {
+      keys.pop();
+      pendingKey = null;
+    } else if (item.startsWith('"')) {
+      const current = keys.at(-1);
+      separator.lastIndex = token.index + item.length;
+      if (!current || !separator.test(text)) {
+        pendingKey = null;
+        continue;
+      }
+      const key = JSON.parse(item) as string;
+      if (current.names.has(key)) throw new TypeError("Duplicate JSON object key");
+      current.names.add(key);
+      pendingKey = key;
+    } else if (item === "true" || item === "false" || item === "null") {
+      pendingKey = null;
+    } else {
+      if (mode?.integers && !/^-?(?:0|[1-9][0-9]*)$/.test(item)) {
+        throw new TypeError("Expected an integer workflow event field");
+      }
+      if (mode?.versionTokens && pendingKey === "version") mode.versionTokens.push(item);
+      pendingKey = null;
+    }
+  }
+}
+function applyVersionTokens(value: unknown, tokens: string[]): void {
+  let cursor = 0;
+  const stack: { node: unknown; index: number }[] = [{ node: value, index: 0 }];
+  while (stack.length) {
+    const frame = stack[stack.length - 1];
+    if (frame === undefined) break;
+    if (Array.isArray(frame.node)) {
+      if (frame.index >= frame.node.length) {
+        stack.pop();
+        continue;
+      }
+      const child: unknown = frame.node[frame.index++];
+      if (child !== null && typeof child === "object") stack.push({ node: child, index: 0 });
+      continue;
+    }
+    if (!fields(frame.node)) {
+      stack.pop();
+      continue;
+    }
+    const entries = Object.entries(frame.node);
+    if (frame.index >= entries.length) {
+      stack.pop();
+      continue;
+    }
+    const entry = entries[frame.index++];
+    if (entry === undefined) continue;
+    const [key, child] = entry;
+    if (key === "version" && typeof child === "number") {
+      const token = tokens[cursor++];
+      if (token !== "1" && child === 1) frame.node[key] = token;
+    }
+    if (child !== null && typeof child === "object") stack.push({ node: child, index: 0 });
+  }
 }
 function finiteDetail(value: unknown): void {
   if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected finite JSON numbers");
@@ -88,14 +160,7 @@ export class PreparedEvent {
   readonly payload: string;
   constructor(payload: string) {
     if (typeof payload !== "string" || Buffer.byteLength(payload, "utf8") > maxSize) throw new TypeError("Invalid workflow event payload");
-    const data: unknown = parseStrict(payload, (_key: string, value: unknown, context?: { source?: string }) => {
-      // JSON.parse converts numbers before validation. Inspect their raw token so a rounded
-      // fractional generation cannot become a different, valid integer on restoration.
-      if (typeof value === "number" && !/^-?(?:0|[1-9][0-9]*)$/.test(context?.source ?? "")) {
-        throw new TypeError("Expected an integer workflow event field");
-      }
-      return value;
-    });
+    const data: unknown = parseStrict(payload, { integers: true });
     if (!fields(data) || typeof data.kind !== "string" || !Object.hasOwn(schema.kinds, data.kind)) {
       throw new TypeError("Unsupported workflow event kind");
     }
@@ -147,14 +212,8 @@ export class ExecutionAttempt implements AttemptIdentity {
       ...(options.trackerRefs === undefined ? {} : { tracker_refs: options.trackerRefs }) });
   }
   approveReport(reportRef: string, reportRevision: string, bytes: Uint8Array, expectedGeneration: number): PreparedEvent {
-    const report: unknown = parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-      (key: string, value: unknown, context?: { source?: string }) => {
-        if (key === "version" && value === 1 && context?.source !== "1") {
-          // Preserve the key so schema validation can still reject unexpected evidence fields.
-          return context?.source ?? null;
-        }
-        return value;
-      });
+    const versionTokens: string[] = [];
+    const report: unknown = parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes), { versionTokens });
     if (!fields(report) || report.version !== 1) throw new TypeError("Expected a version 1 report manifest");
     return this.prepare("approval", { expected_generation: expectedGeneration, report_ref: reportRef,
       report_revision: reportRevision, report_sha256: createHash("sha256").update(bytes).digest("hex"),

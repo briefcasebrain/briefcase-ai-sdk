@@ -8,6 +8,7 @@ from briefcase import capture
 from briefcase.correlation import (
     ExecutionAttempt, PreparedEvent, ReceiptClient, briefcase_workflow, current_attempt, get_current_workflow,
 )
+from briefcase.correlation.receipts import _loads
 from briefcase.exporters import MemoryExporter
 
 
@@ -265,3 +266,21 @@ def test_shared_json_cases(case):
     else:
         with pytest.raises(ValueError):
             run()
+
+
+def test_a_deep_array_under_the_size_limit_is_accepted():
+    depth = 8000
+    body = '{"producer_report":null,"score":' + ("[" * depth) + "0" + ("]" * depth) + "}"
+    value = _loads(body.encode())
+    node = value["score"]
+    seen = 0
+    while isinstance(node, list):
+        node = node[0]
+        seen += 1
+    assert seen == depth and node == 0
+
+
+def test_invalid_json_does_not_repeat_the_supplied_text():
+    with pytest.raises(ValueError) as caught:
+        _loads('{"id":"DEMO","n":NaN}')
+    assert "DEMO" not in str(caught.value)
