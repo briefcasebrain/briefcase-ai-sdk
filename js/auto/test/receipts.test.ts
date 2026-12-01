@@ -154,3 +154,25 @@ it("dispatches the unchanged saved body after either runtime restores the other'
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+it("rejects report numbers and service replies that cannot be represented exactly as sent", async () => {
+  const event = wire.find(value => value.kind === "approval")!;
+  const evidence = (event.evidence as Record<string, unknown>[]).map((row, index) => index ? row : { ...row, attempt_id: "OVERFLOW" });
+  const raw = JSON.stringify({ version: 1, selection_event_id: event.selection_event_id, evidence }).replace('"OVERFLOW"', "1e400");
+  expect(raw).toContain("1e400");
+  const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(event)));
+  expect(() => attempt.approveReport("report", "edition-B", Buffer.from(raw), 3)).toThrow();
+
+  const { createServer } = await import("node:http");
+  const server = createServer((_req, res) => {
+    res.end(Buffer.concat([Buffer.from('{"producer_report":{"attempt_id":"'), Buffer.from([0xff]), Buffer.from('"}}')]));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("invalid test address");
+    await expect(new ReceiptClient("http://127.0.0.1:" + addr.port, "test-only").lookup("original")).rejects.toThrow();
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});

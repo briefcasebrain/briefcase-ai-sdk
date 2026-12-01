@@ -153,3 +153,10 @@ def test_no_input_never_prompts_for_the_id(argv, env, monkeypatch, capsys):
     assert main(argv) == 1
     output = capsys.readouterr()
     assert output.out.strip() == SPEC["actions"]["file_check_incomplete"] and "secret" not in output.err
+
+
+def test_other_commands_keep_their_own_argument_errors(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["--repo", "record-help", "no-such-command"])
+    assert stopped.value.code == 2
+    assert "Invalid record-help arguments" not in capsys.readouterr().err

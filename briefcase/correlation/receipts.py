@@ -211,7 +211,7 @@ class ReceiptClient:
                 raise ReceiptError(exc.code) from None
         if len(raw) > 1024 * 1024:
             raise ValueError("Workflow service response exceeds 1 MiB")
-        result = json.loads(raw) if raw else {}
+        result = json.loads(raw, parse_constant=_reject_constant) if raw else {}
         if not isinstance(result, dict):
             raise ValueError("Invalid workflow service response")
         return result

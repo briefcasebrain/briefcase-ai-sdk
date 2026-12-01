@@ -185,3 +185,31 @@ def test_foreign_serialization_retains_wire_order_whitespace_and_exact_integers(
     invalid = foreign_payload.replace('"expected_generation": 1', '"expected_generation": 9007199254740990.5')
     with pytest.raises(ValueError):
         PreparedEvent(invalid)
+
+
+@pytest.mark.parametrize("body", [
+    b'{"value":NaN}', b'{"value":-Infinity}', b'{"producer_report":{"attempt_id":"\xff"}}',
+])
+def test_malformed_service_reply_is_rejected(body):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with pytest.raises(ValueError):
+                ReceiptClient(f"http://127.0.0.1:{server.server_port}", "synthetic-test").lookup("original")
+        finally:
+            server.shutdown()
+            thread.join()

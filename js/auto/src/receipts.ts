@@ -113,6 +113,7 @@ export class ExecutionAttempt implements AttemptIdentity {
   approveReport(reportRef: string, reportRevision: string, bytes: Uint8Array, expectedGeneration: number): PreparedEvent {
     const report: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       (key: string, value: unknown, context?: { source?: string }) => {
+        if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected a JSON report manifest");
         if (key === "version" && value === 1 && context?.source !== "1") {
           // Preserve the key so schema validation can still reject unexpected evidence fields.
           return context?.source ?? null;
@@ -175,7 +176,7 @@ export class ReceiptClient {
         chunks.push(Buffer.from(value));
       }
     }
-    const result: unknown = length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    const result: unknown = length ? JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))) : {};
     if (!fields(result)) throw new TypeError("Invalid workflow service response");
     return result;
   }

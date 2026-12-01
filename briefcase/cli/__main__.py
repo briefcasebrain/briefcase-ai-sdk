@@ -23,7 +23,7 @@ import re
 import shutil
 import sys
 import textwrap
-from typing import Any, List
+from typing import Any, List, Optional
 
 try:
     from briefcase.cli import _discovery, _ux
@@ -274,6 +274,17 @@ def _hook_unavailable(tool, rest) -> int:
         return 0
 
 
+def _command(argv) -> Optional[str]:
+    """The first argument that is neither a top-level option nor the value of one."""
+    tokens = iter(argv)
+    for token in tokens:
+        if token in ("--server", "--repo"):
+            next(tokens, None)
+        elif not token.startswith("-"):
+            return token
+    return None
+
+
 def main(argv=None, store=None, engine=None, stack=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     found = _hook_invocation(argv)
@@ -296,7 +307,7 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     if _IMPORT_ERROR is not None:  # not a hook: the failure is the error
         raise _IMPORT_ERROR
     parser = build_parser()
-    if "record-help" in (sys.argv[1:] if argv is None else argv):
+    if _command(sys.argv[1:] if argv is None else argv) == "record-help":
         # argparse quotes the offending token, which may be a supplied file path.
         parser.error = lambda message: parser.exit(  # type: ignore[method-assign]
             2, "Invalid record-help arguments. See record-help --help.\n")

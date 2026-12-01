@@ -159,12 +159,13 @@ def build_server() -> FastMCP:
     @server.tool()
     def get_execution_receipt(receipt_id: str) -> Dict[str, Any]:
         """Read the authenticated workspace's producer, durable receipt and independent verification evidence."""
-        from briefcase.correlation.receipts import ReceiptClient, ReceiptError
+        from briefcase.correlation.receipts import _ID, ReceiptClient, ReceiptError
 
         try:
             evidence = ReceiptClient().lookup(receipt_id)
             producer = evidence.get("producer_report")
-            reported = isinstance(producer, dict) and producer.get("attempt_id")
+            attempt_id = producer.get("attempt_id") if isinstance(producer, dict) else None
+            reported = isinstance(attempt_id, str) and _ID.fullmatch(attempt_id) is not None
             evidence["producer_status"] = "reported" if reported else "unknown"
             evidence.setdefault("current_availability", "unknown")
             return evidence
