@@ -284,3 +284,9 @@ def test_invalid_json_does_not_repeat_the_supplied_text():
     with pytest.raises(ValueError) as caught:
         _loads('{"id":"DEMO","n":NaN}')
     assert "DEMO" not in str(caught.value)
+
+
+def test_numbers_are_ascii_and_a_high_surrogate_escape_need_not_be_a_pair():
+    with pytest.raises(ValueError):
+        _loads('{"producer_report":null,"score":' + "\u0661" + "}")
+    assert _loads('{"note":"\\ud800\\u0041"}')["note"] == "\ud800A"

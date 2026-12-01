@@ -253,3 +253,11 @@ it("accepts an 8000-deep reply and does not repeat supplied text in a JSON error
   expect(message).not.toContain("DEMO");
   expect(message.length).toBeGreaterThan(0);
 });
+
+it("rejects a root version of 1.0 when an earlier integer key contains version 1", () => {
+  const event = wire.find(value => value.kind === "approval")!;
+  const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(event)));
+  const evidence = JSON.stringify(event.evidence);
+  const raw = `{"version":1.0,"0":{"version":1},"selection_event_id":${JSON.stringify(event.selection_event_id)},"evidence":${evidence}}`;
+  expect(() => attempt.approveReport("report", "edition-B", Buffer.from(raw), 3)).toThrow();
+});

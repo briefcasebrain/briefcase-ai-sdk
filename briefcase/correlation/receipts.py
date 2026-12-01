@@ -218,7 +218,7 @@ class _Parser:
             return self._literal("false", False)
         if char == "n":
             return self._literal("null", None)
-        if char == "-" or char.isdigit():
+        if char == "-" or char in "0123456789":
             return self._number()
         raise ValueError("Invalid JSON")
 
@@ -257,10 +257,9 @@ class _Parser:
                 i += 4
                 if 0xD800 <= code <= 0xDBFF and text[i:i + 2] == "\\u":
                     low = _hex4(text, i + 2)
-                    if not 0xDC00 <= low <= 0xDFFF:
-                        raise ValueError("Invalid JSON")
-                    code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
-                    i += 6
+                    if 0xDC00 <= low <= 0xDFFF:
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        i += 6
                 out.append(chr(code))
                 continue
             if ord(char) < 0x20:
@@ -275,29 +274,29 @@ class _Parser:
         start = i
         if text[i] == "-":
             i += 1
-        if i >= self.n or not text[i].isdigit():
+        if i >= self.n or text[i] not in "0123456789":
             raise ValueError("Invalid JSON")
         if text[i] == "0":
             i += 1
         else:
-            while i < self.n and text[i].isdigit():
+            while i < self.n and text[i] in "0123456789":
                 i += 1
         floating = False
         if i < self.n and text[i] == ".":
             floating = True
             i += 1
-            if i >= self.n or not text[i].isdigit():
+            if i >= self.n or text[i] not in "0123456789":
                 raise ValueError("Invalid JSON")
-            while i < self.n and text[i].isdigit():
+            while i < self.n and text[i] in "0123456789":
                 i += 1
         if i < self.n and text[i] in "eE":
             floating = True
             i += 1
             if i < self.n and text[i] in "+-":
                 i += 1
-            if i >= self.n or not text[i].isdigit():
+            if i >= self.n or text[i] not in "0123456789":
                 raise ValueError("Invalid JSON")
-            while i < self.n and text[i].isdigit():
+            while i < self.n and text[i] in "0123456789":
                 i += 1
         self.i = i
         token = text[start:i]

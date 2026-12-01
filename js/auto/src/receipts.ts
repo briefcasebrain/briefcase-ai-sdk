@@ -106,53 +106,30 @@ function scanStructure(text: string, mode?: ScanMode): void {
       if (mode?.integers && !/^-?(?:0|[1-9][0-9]*)$/.test(item)) {
         throw new TypeError("Expected an integer workflow event field");
       }
-      if (mode?.versionTokens && pendingKey === "version") mode.versionTokens.push(item);
+      if (mode?.versionTokens && pendingKey === "version" && keys.length === 1) mode.versionTokens.push(item);
       pendingKey = null;
     }
   }
 }
 function applyVersionTokens(value: unknown, tokens: string[]): void {
-  let cursor = 0;
-  const stack: { node: unknown; index: number }[] = [{ node: value, index: 0 }];
-  while (stack.length) {
-    const frame = stack[stack.length - 1];
-    if (frame === undefined) break;
-    if (Array.isArray(frame.node)) {
-      if (frame.index >= frame.node.length) {
-        stack.pop();
-        continue;
-      }
-      const child: unknown = frame.node[frame.index++];
-      if (child !== null && typeof child === "object") stack.push({ node: child, index: 0 });
-      continue;
-    }
-    if (!fields(frame.node)) {
-      stack.pop();
-      continue;
-    }
-    const entries = Object.entries(frame.node);
-    if (frame.index >= entries.length) {
-      stack.pop();
-      continue;
-    }
-    const entry = entries[frame.index++];
-    if (entry === undefined) continue;
-    const [key, child] = entry;
-    if (key === "version" && typeof child === "number") {
-      const token = tokens[cursor++];
-      if (token !== "1" && child === 1) frame.node[key] = token;
-    }
-    if (child !== null && typeof child === "object") stack.push({ node: child, index: 0 });
-  }
+  const token = tokens[0];
+  if (token !== undefined && token !== "1" && fields(value) && value.version === 1) value.version = token;
 }
 function finiteDetail(value: unknown): void {
-  if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected finite JSON numbers");
-  // JSON.stringify writes every array index, including non-enumerable ones. Object.values skips those.
-  if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index += 1) finiteDetail(value[index]);
-    return;
+  const pending: unknown[] = [value];
+  while (pending.length) {
+    const item = pending.pop();
+    if (typeof item === "number") {
+      if (!Number.isFinite(item)) throw new TypeError("Expected finite JSON numbers");
+      continue;
+    }
+    // JSON.stringify writes every array index, including non-enumerable ones.
+    if (Array.isArray(item)) {
+      for (let index = item.length - 1; index >= 0; index -= 1) pending.push(item[index]);
+    } else if (item !== null && typeof item === "object") {
+      for (const child of Object.values(item)) pending.push(child);
+    }
   }
-  if (value !== null && typeof value === "object") for (const item of Object.values(value)) finiteDetail(item);
 }
 
 /** Save payload before delivery, and restore exactly that event after a lost reply. */
