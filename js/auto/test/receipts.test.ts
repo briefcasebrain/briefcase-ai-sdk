@@ -220,6 +220,10 @@ it("rejects a detail number that JSON would turn into null", () => {
   const hidden = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: NaN });
   Object.defineProperty(hidden, "0", { enumerable: false });
   expect(() => attempt.prepare("approval", { ...detail, evidence: hidden })).toThrow();
+  const boxed = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: new Number(NaN) });
+  expect(() => attempt.prepare("approval", { ...detail, evidence: boxed })).toThrow();
+  const encoded = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: { toJSON: () => NaN } });
+  expect(() => attempt.prepare("approval", { ...detail, evidence: encoded })).toThrow();
   expect(attempt.prepare("approval", detail).toObject().evidence).toEqual(row.evidence);
 });
 

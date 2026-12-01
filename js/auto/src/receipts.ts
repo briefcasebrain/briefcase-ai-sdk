@@ -118,7 +118,11 @@ function applyVersionTokens(value: unknown, tokens: string[]): void {
 function finiteDetail(value: unknown): void {
   const pending: unknown[] = [value];
   while (pending.length) {
-    const item = pending.pop();
+    let item = pending.pop();
+    if (item !== null && typeof item === "object" && typeof (item as { toJSON?: unknown }).toJSON === "function") {
+      item = (item as { toJSON: () => unknown }).toJSON();
+    }
+    if (item instanceof Number) item = item.valueOf();
     if (typeof item === "number") {
       if (!Number.isFinite(item)) throw new TypeError("Expected finite JSON numbers");
       continue;

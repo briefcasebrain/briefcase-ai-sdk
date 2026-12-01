@@ -80,7 +80,10 @@ def _finite(token: str) -> float:
 
 
 def _finite_int(token: str) -> int:
-    # Whole-number tokens have no fraction or exponent. Reject those outside the finite binary64 range.
+    # Whole-number tokens have no fraction or exponent. 310 digits cannot fit in a finite binary64.
+    digits = token[1:] if token.startswith("-") else token
+    if len(digits) > 309:
+        raise ValueError("Expected finite JSON numbers")
     value = int(token)
     try:
         if float(value) in (float("inf"), float("-inf")):
