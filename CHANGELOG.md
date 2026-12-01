@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.2] - 2026-12-01
+
 ### Fixed
 
 - TypeScript ExecutionAttempt.prepare rejects a boxed non-finite number, and a toJSON result that is a non-finite number, instead of saving either as null.
