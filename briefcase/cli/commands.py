@@ -273,7 +273,7 @@ def cmd_run_results(args, store, engine, stack=None) -> int:
         return gated
     result = engine.exec(engine.call_diff_bench(run["checkpoint"], run["repository"]))
     _maybe_print_rendered(result)
-    return 0
+    return 0 if _rc_of(result) == 0 else 1
 
 
 def cmd_run_stop(args, store, engine, stack=None) -> int:

@@ -10,7 +10,7 @@ import json
 import os
 from importlib.resources import files
 import re
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, Optional, Union
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -73,7 +73,27 @@ def _encode(event: Dict[str, Any]) -> str:
 
 
 def _reject_constant(token: str) -> None:
-    raise ValueError("Expected a JSON report manifest")
+    raise ValueError("Expected finite JSON numbers")
+
+
+def _finite(token: str) -> float:
+    value = float(token)
+    if value in (float("inf"), float("-inf")):
+        raise ValueError("Expected finite JSON numbers")
+    return value
+
+
+def _unique(pairs: list) -> Dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate JSON object key")
+    return result
+
+
+def _loads(data: Union[str, bytes], *, bom: bool = False) -> Any:
+    """Parse strict UTF-8 JSON as the TypeScript client does: finite numbers and unique keys only."""
+    text = data.decode("utf-8-sig" if bom else "utf-8") if isinstance(data, bytes) else data
+    return json.loads(text, parse_constant=_reject_constant, parse_float=_finite, object_pairs_hook=_unique)
 
 
 @dataclass(frozen=True)
@@ -84,7 +104,7 @@ class PreparedEvent:
     def __post_init__(self) -> None:
         if not isinstance(self.payload, str) or len(self.payload.encode("utf-8")) > 65536:
             raise ValueError("Invalid workflow event payload")
-        value = json.loads(self.payload)
+        value = _loads(self.payload)
         if not isinstance(value, dict):
             raise ValueError("Expected a JSON workflow event")
         _encode(value)  # Validate the parsed value but preserve the saved wire bytes for redelivery.
@@ -148,7 +168,7 @@ class ExecutionAttempt:
     def approve_report(self, report_ref: str, report_revision: str, report_bytes: bytes, *,
                        expected_generation: int) -> PreparedEvent:
         """Bind approval to the exact edition inspected and its recorded evidence."""
-        report = json.loads(report_bytes.decode("utf-8-sig"), parse_constant=_reject_constant)
+        report = _loads(report_bytes, bom=True)
         if not isinstance(report, dict) or type(report.get("version")) is not int or report["version"] != 1:
             raise ValueError("Expected a version 1 report manifest")
         return self.prepare("approval", expected_generation=expected_generation, report_ref=report_ref,
@@ -211,7 +231,7 @@ class ReceiptClient:
                 raise ReceiptError(exc.code) from None
         if len(raw) > 1024 * 1024:
             raise ValueError("Workflow service response exceeds 1 MiB")
-        result = json.loads(raw, parse_constant=_reject_constant) if raw else {}
+        result = _loads(raw) if raw else {}
         if not isinstance(result, dict):
             raise ValueError("Invalid workflow service response")
         return result

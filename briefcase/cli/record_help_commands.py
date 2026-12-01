@@ -75,7 +75,7 @@ def _verify_local_file(table, args):
         if not original_id or len(original_id.encode("utf-8")) > limit:
             raise ValueError
     except (EOFError, OSError, UnicodeError, ValueError, Warning):
-        print(spec["actions"]["file_check_incomplete"])
+        print(spec["actions"]["file_check_no_id"])
         return 1
     result = verify(args.verify_jsonl[0], original_id, spec["limits"])
     print(spec["actions"][result])

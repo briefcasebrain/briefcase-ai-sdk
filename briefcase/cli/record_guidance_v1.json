@@ -13,7 +13,8 @@
       "file_check_none": "No records in the selected file match the supplied decision ID.",
       "file_check_one": "One record in the selected file matches the supplied decision ID.",
       "file_check_multiple": "More than one record in the selected file matches the supplied decision ID.",
-      "file_check_incomplete": "The check could not read and validate the entire selected file. The result is unknown."
+      "file_check_incomplete": "The check could not read and validate the entire selected file. The result is unknown.",
+      "file_check_no_id": "Enter the decision ID at the prompt or pipe it as a single line of at most 1 MiB to run the check."
     },
     "cliDiscovery": "To check the original JSONL file locally, run briefcase-ai record-help --verify-jsonl FILE and enter the original decision ID. The check matches the top-level decision_id exactly in the file you select."
   }

@@ -213,3 +213,55 @@ def test_malformed_service_reply_is_rejected(body):
         finally:
             server.shutdown()
             thread.join()
+
+
+JSON_CASES = json.loads((Path(__file__).parents[1] / "fixtures/receipt_json_v1.json").read_text())
+
+
+def _serve(body):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.mark.parametrize("case", JSON_CASES, ids=lambda case: case["name"])
+def test_shared_json_cases(case):
+    data = bytes.fromhex(case["hex"])
+    row = next(r for r in WIRE if r["kind"] == "approval")
+    attempt = ExecutionAttempt.from_event(PreparedEvent(json.dumps(row)))
+    if case["surface"] == "report":
+        run = lambda: attempt.approve_report("report", "edition-B", data, expected_generation=3)  # noqa: E731
+    elif case["surface"] == "event":
+        run = lambda: PreparedEvent(data.decode("utf-8"))  # noqa: E731
+    else:
+        server = _serve(data)
+        try:
+            client = ReceiptClient(f"http://127.0.0.1:{server.server_port}", "synthetic-test")
+            run = lambda: client.lookup("original")  # noqa: E731
+            if case["accept"]:
+                run()
+            else:
+                with pytest.raises(ValueError):
+                    run()
+        finally:
+            server.shutdown()
+            server.server_close()
+        return
+    if case["accept"]:
+        run()
+    else:
+        with pytest.raises(ValueError):
+            run()

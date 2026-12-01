@@ -48,12 +48,42 @@ function validate(value: unknown, shape: Record<string, string>): void {
   }
 }
 
+type Reviver = (key: string, value: unknown, context?: { source?: string }) => unknown;
+/** Parse JSON as the Python client does: finite numbers and unique object keys only. */
+function parseStrict(text: string, reviver?: Reviver): unknown {
+  const value: unknown = JSON.parse(text, (key: string, item: unknown, context?: { source?: string }) => {
+    if (typeof item === "number" && !Number.isFinite(item)) throw new TypeError("Expected finite JSON numbers");
+    return reviver ? reviver(key, item, context) : item;
+  });
+  // The text is valid JSON here, so a scan of string tokens and brackets tracks every object's keys.
+  const keys: (Set<string> | null)[] = [];
+  const separator = /\s*:/y;
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/gs)) {
+    const item = token[0];
+    if (item === "{" || item === "[") keys.push(item === "{" ? new Set() : null);
+    else if (item === "}" || item === "]") keys.pop();
+    else {
+      const current = keys.at(-1);
+      separator.lastIndex = token.index + item.length;
+      if (!current || !separator.test(text)) continue;
+      const key = JSON.parse(item) as string;
+      if (current.has(key)) throw new TypeError("Duplicate JSON object key");
+      current.add(key);
+    }
+  }
+  return value;
+}
+function finiteDetail(value: unknown): void {
+  if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected finite JSON numbers");
+  if (value !== null && typeof value === "object") for (const item of Object.values(value)) finiteDetail(item);
+}
+
 /** Save payload before delivery, and restore exactly that event after a lost reply. */
 export class PreparedEvent {
   readonly payload: string;
   constructor(payload: string) {
     if (typeof payload !== "string" || Buffer.byteLength(payload, "utf8") > maxSize) throw new TypeError("Invalid workflow event payload");
-    const data: unknown = JSON.parse(payload, (_key: string, value: unknown, context?: { source?: string }) => {
+    const data: unknown = parseStrict(payload, (_key: string, value: unknown, context?: { source?: string }) => {
       // JSON.parse converts numbers before validation. Inspect their raw token so a rounded
       // fractional generation cannot become a different, valid integer on restoration.
       if (typeof value === "number" && !/^-?(?:0|[1-9][0-9]*)$/.test(context?.source ?? "")) {
@@ -92,6 +122,7 @@ export class ExecutionAttempt implements AttemptIdentity {
     if (Object.keys(detail).some(k => Object.hasOwn(schema.base, k))) {
       throw new TypeError("Workflow event identity fields are assigned by the attempt");
     }
+    finiteDetail(detail);
     return new PreparedEvent(JSON.stringify({ version: 1, kind, event_id: randomUUID(), workflow_id: this.workflow_id,
       step_id: this.step_id, attempt_id: this.attempt_id, ...detail }));
   }
@@ -111,9 +142,8 @@ export class ExecutionAttempt implements AttemptIdentity {
       ...(options.trackerRefs === undefined ? {} : { tracker_refs: options.trackerRefs }) });
   }
   approveReport(reportRef: string, reportRevision: string, bytes: Uint8Array, expectedGeneration: number): PreparedEvent {
-    const report: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    const report: unknown = parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       (key: string, value: unknown, context?: { source?: string }) => {
-        if (typeof value === "number" && !Number.isFinite(value)) throw new TypeError("Expected a JSON report manifest");
         if (key === "version" && value === 1 && context?.source !== "1") {
           // Preserve the key so schema validation can still reject unexpected evidence fields.
           return context?.source ?? null;
@@ -176,7 +206,7 @@ export class ReceiptClient {
         chunks.push(Buffer.from(value));
       }
     }
-    const result: unknown = length ? JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))) : {};
+    const result: unknown = length ? parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))) : {};
     if (!fields(result)) throw new TypeError("Invalid workflow service response");
     return result;
   }

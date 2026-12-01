@@ -214,3 +214,11 @@ def test_run_submit_dry_run_via_grpc_describes_call(store, capsys):
 
 def _ns(**kw):
     return Namespace(**kw)
+
+
+def test_run_results_fails_when_the_comparison_fails(store, capsys):
+    store.record_run({"name": "demo", "repository": "cand", "checkpoint": "base", "mode": "gate"})
+    engine = OciJJEngine(binary="oci-jj", server="S", repo="R", runner=RecordingRunner(returncode=7))
+    assert commands.cmd_run_results(Namespace(id="demo"), store, engine) == 1
+    ok = OciJJEngine(binary="oci-jj", server="S", repo="R", runner=RecordingRunner())
+    assert commands.cmd_run_results(Namespace(id="demo"), store, ok) == 0

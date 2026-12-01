@@ -176,3 +176,46 @@ it("rejects report numbers and service replies that cannot be represented exactl
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+const jsonCases: { name: string; surface: string; hex: string; accept: boolean }[] = JSON.parse(readFileSync(
+  new URL("../../../tests/fixtures/receipt_json_v1.json", import.meta.url), "utf8"));
+
+for (const testCase of jsonCases) {
+  it(`shared JSON case: ${testCase.name}`, async () => {
+    const data = Buffer.from(testCase.hex, "hex");
+    const row = wire.find(value => value.kind === "approval")!;
+    const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(row)));
+    let run: () => unknown;
+    let server: import("node:http").Server | undefined;
+    if (testCase.surface === "report") run = () => attempt.approveReport("report", "edition-B", data, 3);
+    else if (testCase.surface === "event") run = () => new PreparedEvent(data.toString("utf8"));
+    else {
+      const { createServer } = await import("node:http");
+      server = createServer((_req, res) => res.end(data));
+      await new Promise<void>(resolve => server!.listen(0, "127.0.0.1", resolve));
+      const addr = server.address();
+      if (!addr || typeof addr === "string") throw new Error("invalid test address");
+      const client = new ReceiptClient("http://127.0.0.1:" + addr.port, "test-only");
+      run = () => client.lookup("original");
+    }
+    try {
+      const outcome = (async () => run())();
+      if (testCase.accept) await expect(outcome).resolves.toBeDefined();
+      else await expect(outcome).rejects.toThrow();
+    } finally {
+      if (server) await new Promise(resolve => server!.close(resolve));
+    }
+  });
+}
+
+it("rejects a detail number that JSON would turn into null", () => {
+  const row = wire.find(value => value.kind === "approval")!;
+  const attempt = ExecutionAttempt.fromEvent(new PreparedEvent(JSON.stringify(row)));
+  const detail: Record<string, unknown> = { ...row };
+  for (const key of ["version", "kind", "event_id", "workflow_id", "step_id", "attempt_id"]) delete detail[key];
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const evidence = (row.evidence as Record<string, unknown>[]).map((entry, index) => index ? entry : { ...entry, attempt_id: bad });
+    expect(() => attempt.prepare("approval", { ...detail, evidence })).toThrow();
+  }
+  expect(attempt.prepare("approval", detail).toObject().evidence).toEqual(row.evidence);
+});
