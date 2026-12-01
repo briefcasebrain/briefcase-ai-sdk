@@ -42,6 +42,8 @@ export interface DecisionRecord {
   time_to_first_chunk_ms?: number;
   context_version?: string;
   workflow_id?: string;
+  step_id?: string;
+  attempt_id?: string;
   trace_id?: string;
   parent_span_id?: string;
   trace_flags?: number;

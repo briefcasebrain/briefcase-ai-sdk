@@ -23,7 +23,7 @@ import re
 import shutil
 import sys
 import textwrap
-from typing import Any, List
+from typing import Any, List, Optional
 
 try:
     from briefcase.cli import _discovery, _ux
@@ -112,6 +112,14 @@ class _GroupedParser(argparse.ArgumentParser):
         ])
 
 
+class _CommandParser(argparse.ArgumentParser):
+    def error(self, message):
+        # Invalid legacy options may carry an install code or a licence token.
+        if self.prog == "briefcase-ai engine" or self.prog.startswith("briefcase-ai engine "):
+            message = "Unsupported engine argument. See briefcase-ai engine --help."
+        super().error(message)
+
+
 def build_parser() -> _GroupedParser:
     from briefcase import __version__
 
@@ -132,7 +140,7 @@ def build_parser() -> _GroupedParser:
         "--no-input", action="store_true",
         help="Never prompt; a bare `briefcase-ai` prints status and this list (or set BRIEFCASE_NO_INPUT=1).",
     )
-    sub = parser.add_subparsers(dest="command", metavar="<command>", parser_class=argparse.ArgumentParser)
+    sub = parser.add_subparsers(dest="command", metavar="<command>", parser_class=_CommandParser)
     parser.subparsers = sub
     # Every briefcase/cli/*_commands.py with a register(subparsers); one broken module is
     # skipped, not fatal.
@@ -266,11 +274,26 @@ def _hook_unavailable(tool, rest) -> int:
         return 0
 
 
+def _command(argv) -> Optional[str]:
+    """The first argument that is neither a top-level option nor the value of one."""
+    tokens = iter(argv)
+    for token in tokens:
+        if len(token) > 2 and ("--server".startswith(token) or "--repo".startswith(token)):
+            next(tokens, None)  # argparse accepts any unambiguous prefix of an option that takes a value
+        elif not token.startswith("-"):
+            return token
+    return None
+
+
 def main(argv=None, store=None, engine=None, stack=None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     found = _hook_invocation(argv)
     if found is not None and found[0] == "":
         return _blocked_directly(argv)
+    if found is not None and found[1] in (["--help"], ["-h"]):
+        from briefcase.cli.hook_commands import print_hook_help
+
+        return print_hook_help(found[0])
     if found is not None:
         # Hook entry points: must stay silent and fail open (or block, when the command line binds them), so they
         # bypass argparse (which exits non-zero and prints on a bad flag), command discovery and the store. The import
@@ -284,9 +307,23 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     if _IMPORT_ERROR is not None:  # not a hook: the failure is the error
         raise _IMPORT_ERROR
     parser = build_parser()
-    args = parser.parse_args(argv)
+    if _command(sys.argv[1:] if argv is None else argv) == "record-help":
+        # argparse quotes the offending token, which may be a supplied file path.
+        parser.error = lambda message: parser.exit(  # type: ignore[method-assign]
+            2, "Invalid record-help arguments. See record-help --help.\n")
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        if args.command == "record-help":
+            print("Invalid record-help arguments. See record-help --help.", file=sys.stderr)
+            return 2
+        if args.command == "engine":
+            parser.error("Unsupported engine argument. See briefcase-ai engine --help.")
+        parser.error("unrecognized arguments: " + " ".join(extra))
     _ux.set_debug(args.debug)
     _ux.set_no_input(args.no_input)
+    if args.command == "record-help":
+        # A supplied decision ID or file path must never enter general exception or debug diagnostics.
+        return _run(lambda: args.func(args, None, None, None), (), private=True)
     if _ux.debug_enabled():
         for line in _discovery.warnings(parser.modules):
             print(line, file=sys.stderr)
@@ -323,7 +360,7 @@ def _scrub_argv(argv):
     return out
 
 
-def _run(call, argv) -> int:
+def _run(call, argv, *, private=False) -> int:
     """Run a handler. An unexpected exception becomes one ``error:`` line and exit 1; the
     traceback is shown only with ``--debug``."""
     try:
@@ -340,6 +377,9 @@ def _run(call, argv) -> int:
             pass
         return 0
     except Exception as exc:  # noqa: BLE001
+        if private:
+            print("Record guidance could not finish. Retry briefcase-ai record-help --static.", file=sys.stderr)
+            return 1
         if _ux.debug_enabled():
             raise
         message = " ".join(str(exc).split())

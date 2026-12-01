@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-11-27
+
+### Added
+
+- Use `briefcase-ai record-help --static` for the offline guide.
+
+### Changed
+
+- **Breaking change.** Briefcase AI now operates Engine as a hosted service. The SDK removes `briefcase-ai engine install`, `briefcase-ai engine up` and `briefcase-ai engine upgrade`, including offline installation. For an existing installation, back up the data you need and verify hosted access before stopping Engine. Use `briefcase-ai engine down --dry-run` and `briefcase-ai engine uninstall --dry-run` to preview cleanup. Standard removal retains volumes and secrets. SDK capture, storage, replay and the local receiver remain available. [Migration guide](docs/features/engine.md)
+- `briefcase-ai status` follows the path you selected during setup. Use `--all` for the full inventory or `--json` for machine-readable output.
+
 ## [5.0.0] - 2026-11-25
 
 ### Added

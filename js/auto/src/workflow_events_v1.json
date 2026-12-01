@@ -1,0 +1,72 @@
+{
+  "base": {
+    "version": "version",
+    "kind": "kind",
+    "event_id": "id",
+    "workflow_id": "id",
+    "step_id": "id",
+    "attempt_id": "id"
+  },
+  "kinds": {
+    "attempt": {
+      "expected_generation": "generation"
+    },
+    "offer": {
+      "handoff_id": "id",
+      "recipient_id": "id",
+      "parents": "parents?"
+    },
+    "acknowledgement": {
+      "handoff_id": "id",
+      "receipt_id": "id"
+    },
+    "artifact": {
+      "receipt_id": "id",
+      "artifact_ref": "id",
+      "artifact_revision": "id",
+      "sha256": "digest",
+      "tracker_refs": "ids?"
+    },
+    "result": {
+      "receipt_id": "id",
+      "artifact_ref": "id",
+      "artifact_revision": "id",
+      "sha256": "digest",
+      "tracker_refs": "ids?"
+    },
+    "import": {
+      "receipt_id": "id",
+      "artifact_ref": "id",
+      "artifact_revision": "id",
+      "sha256": "digest",
+      "tracker_refs": "ids?"
+    },
+    "selection": {
+      "receipt_id": "id",
+      "expected_generation": "generation"
+    },
+    "approval": {
+      "selection_event_id": "id",
+      "expected_generation": "generation",
+      "report_ref": "id",
+      "report_revision": "id",
+      "evidence": "evidence",
+      "report_sha256": "digest"
+    }
+  },
+  "parent": {
+    "receipt_id": "id",
+    "artifact_ref": "id",
+    "artifact_revision": "id"
+  },
+  "evidence": {
+    "receipt_id": "id",
+    "attempt_id": "nullable_id",
+    "artifact_ref": "id",
+    "artifact_revision": "id",
+    "sha256": "digest",
+    "source": "id",
+    "coverage": "id",
+    "evidence_revision": "digest"
+  }
+}

@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 
+import { currentAttempt } from "./receipts.js";
 import { debug, moduleUrl } from "./util.js";
 
 export interface WorkflowContext {
@@ -78,6 +79,10 @@ export function correlationFields(): Record<string, unknown> {
   try {
     const workflow = storage.getStore();
     if (workflow) out["workflow_id"] = workflow.workflowId;
+    const attempt = currentAttempt();
+    if (attempt && (!workflow || workflow.workflowId === attempt.workflow_id)) {
+      Object.assign(out, { workflow_id: attempt.workflow_id, step_id: attempt.step_id, attempt_id: attempt.attempt_id });
+    }
     const api = loadOtel();
     if (api) {
       const span = api.trace.getSpan(api.context.active());

@@ -539,6 +539,10 @@ def _add_correlation(record: dict) -> None:
         workflow = get_current_workflow()
         if workflow is not None:
             record["workflow_id"] = workflow.workflow_id
+        from briefcase.correlation.receipts import current_attempt
+        attempt = current_attempt()
+        if attempt is not None and (workflow is None or workflow.workflow_id == attempt.workflow_id):
+            record.update(workflow_id=attempt.workflow_id, step_id=attempt.step_id, attempt_id=attempt.attempt_id)
         if HAS_OTEL:
             span_context = _otel_trace.get_current_span().get_span_context()
             if span_context.is_valid:

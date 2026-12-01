@@ -127,7 +127,7 @@ def _hook(tool, options):
 def main():
     argv = sys.argv[1:]
     found = hook_invocation(argv)
-    if found is not None:
+    if found is not None and found[1] not in (["--help"], ["-h"]):
         return _hook(*found)
     from briefcase.cli.__main__ import main as cli_main
 

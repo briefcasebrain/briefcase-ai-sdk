@@ -126,3 +126,57 @@ def test_installed_mcp_major_is_supported():
     major = int(version("mcp").split(".")[0])
     assert major in (1, 2), f"mcp {version('mcp')} is untested with briefcase.mcp"
     assert type(build_server()).__name__ == ("FastMCP" if major == 1 else "MCPServer")
+
+
+@pytest.mark.asyncio
+async def test_hosted_receipt_tool_only_reads_the_operator_workspace(monkeypatch):
+    from briefcase.correlation.receipts import ReceiptClient
+
+    monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
+    monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
+    looked_up = []
+
+    def lookup(self, receipt_id):
+        looked_up.append(receipt_id)
+        return {"producer_report": None, "artifact_verification": {"verified": True}}
+
+    monkeypatch.setattr(ReceiptClient, "lookup", lookup)
+    server = build_server()
+    tool = next(t for t in await server.list_tools() if t.name == "get_execution_receipt")
+    assert set(tool.inputSchema["properties"]) == {"receipt_id"}
+    reply = await server.call_tool("get_execution_receipt", {"receipt_id": "original"})
+    assert "producer_status" in str(reply) and "current_availability" in str(reply) and "unknown" in str(reply)
+    assert looked_up == ["original"]
+
+
+@pytest.mark.asyncio
+async def test_foreign_and_absent_receipts_have_the_same_mcp_error(monkeypatch):
+    from briefcase.correlation.receipts import ReceiptClient, ReceiptError
+
+    monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
+    monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
+
+    def missing(self, receipt_id):
+        raise ReceiptError(404)
+
+    monkeypatch.setattr(ReceiptClient, "lookup", missing)
+    server = build_server()
+    errors = []
+    for receipt_id in ("missing", "foreign"):
+        with pytest.raises(Exception, match="Receipt not found") as captured:
+            await server.call_tool("get_execution_receipt", {"receipt_id": receipt_id})
+        errors.append(str(captured.value))
+    assert errors[0] == errors[1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attempt_id", [42, "  ", "", True, ["attempt"], "bad id"])
+async def test_only_a_valid_attempt_identifier_counts_as_a_producer_report(monkeypatch, attempt_id):
+    from briefcase.correlation.receipts import ReceiptClient
+
+    monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
+    monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
+    monkeypatch.setattr(
+        ReceiptClient, "lookup", lambda self, receipt_id: {"producer_report": {"attempt_id": attempt_id}})
+    reply = await build_server().call_tool("get_execution_receipt", {"receipt_id": "original"})
+    assert "'producer_status': 'unknown'" in str(reply) or '"producer_status": "unknown"' in str(reply)

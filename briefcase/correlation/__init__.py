@@ -2,6 +2,8 @@
 Correlation utilities for multi-agent workflows.
 """
 
+from .receipts import ExecutionAttempt, PreparedEvent, ReceiptClient, ReceiptError, current_attempt
+
 try:
     from briefcase.correlation.workflow import (
         briefcase_workflow,
@@ -20,6 +22,7 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 __all__ = [
+    "ExecutionAttempt", "PreparedEvent", "ReceiptClient", "ReceiptError", "current_attempt",
     "briefcase_workflow",
     "BriefcaseWorkflowContext",
     "get_current_workflow",

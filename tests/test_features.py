@@ -204,6 +204,9 @@ def _count_from(path_entry: Path, cwd: Path) -> dict:
         "import json, sys\n"
         "sys.modules['briefcase._native'] = None\n"
         "import briefcase, briefcase.features as f\n"
+        "from briefcase.correlation import ExecutionAttempt\n"
+        "attempt = ExecutionAttempt.start('workflow', 'probe')\n"
+        "assert attempt.artifact('object', 'r1', b'bytes').to_dict()['kind'] == 'artifact'\n"
         "c = f.load_catalog()\n"
         "print(json.dumps({'count': len(c.features), 'problems': c.problems, 'file': briefcase.__file__}))\n"
     )
