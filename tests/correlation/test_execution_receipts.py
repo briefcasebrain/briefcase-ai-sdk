@@ -286,6 +286,11 @@ def test_invalid_json_does_not_repeat_the_supplied_text():
     assert "DEMO" not in str(caught.value)
 
 
+def test_a_long_integer_token_is_rejected_as_non_finite():
+    with pytest.raises(ValueError, match="Expected finite JSON numbers"):
+        _loads('{"value":' + ("9" * 5000) + "}")
+
+
 def test_numbers_are_ascii_and_a_high_surrogate_escape_need_not_be_a_pair():
     with pytest.raises(ValueError):
         _loads('{"producer_report":null,"score":' + "\u0661" + "}")
