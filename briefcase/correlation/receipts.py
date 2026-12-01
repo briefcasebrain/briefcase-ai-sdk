@@ -72,6 +72,10 @@ def _encode(event: Dict[str, Any]) -> str:
     return encoded
 
 
+def _reject_constant(token: str) -> None:
+    raise ValueError("Expected a JSON report manifest")
+
+
 @dataclass(frozen=True)
 class PreparedEvent:
     """Serialized before sending. Store this value and reuse it after a lost reply."""
@@ -144,7 +148,7 @@ class ExecutionAttempt:
     def approve_report(self, report_ref: str, report_revision: str, report_bytes: bytes, *,
                        expected_generation: int) -> PreparedEvent:
         """Bind approval to the exact edition inspected and its recorded evidence."""
-        report = json.loads(report_bytes.decode("utf-8-sig"))
+        report = json.loads(report_bytes.decode("utf-8-sig"), parse_constant=_reject_constant)
         if not isinstance(report, dict) or type(report.get("version")) is not int or report["version"] != 1:
             raise ValueError("Expected a version 1 report manifest")
         return self.prepare("approval", expected_generation=expected_generation, report_ref=report_ref,

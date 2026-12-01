@@ -124,3 +124,32 @@ def test_table_holds_only_guide_and_file_check():
     assert sorted(table["localFileCheck"]) == ["actions", "cliDiscovery", "limits"]
     for removed in ("--source", "--result", "--answer", "--followup", "--coverage", "summary "):
         assert removed not in table["guide"]
+
+
+def test_option_like_filename_is_not_echoed(monkeypatch, capsys):
+    monkeypatch.setattr(_record_file, "verify", lambda *_: pytest.fail("Unexpected read"))
+    monkeypatch.setattr("sys.stdin", io.StringIO("private-id\n"))
+    with pytest.raises(SystemExit) as stopped:
+        main(["record-help", "--verify-jsonl", "--d=secret-file.jsonl"])
+    assert stopped.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out and output.err == "Invalid record-help arguments. See record-help --help.\n"
+
+
+@pytest.mark.parametrize("argv,env", [
+    (["--no-input", "record-help", "--verify-jsonl", "secret-file"], {}),
+    (["record-help", "--verify-jsonl", "secret-file"], {"BRIEFCASE_NO_INPUT": "1"}),
+])
+def test_no_input_never_prompts_for_the_id(argv, env, monkeypatch, capsys):
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(_record_file, "verify", lambda *_: pytest.fail("Unexpected read"))
+    monkeypatch.setattr("getpass.getpass", lambda *_: pytest.fail("Unexpected prompt"))
+    monkeypatch.setattr("sys.stdin", Terminal())
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    assert main(argv) == 1
+    output = capsys.readouterr()
+    assert output.out.strip() == SPEC["actions"]["file_check_incomplete"] and "secret" not in output.err

@@ -296,6 +296,10 @@ def main(argv=None, store=None, engine=None, stack=None) -> int:
     if _IMPORT_ERROR is not None:  # not a hook: the failure is the error
         raise _IMPORT_ERROR
     parser = build_parser()
+    if "record-help" in (sys.argv[1:] if argv is None else argv):
+        # argparse quotes the offending token, which may be a supplied file path.
+        parser.error = lambda message: parser.exit(  # type: ignore[method-assign]
+            2, "Invalid record-help arguments. See record-help --help.\n")
     args, extra = parser.parse_known_args(argv)
     if extra:
         if args.command == "record-help":

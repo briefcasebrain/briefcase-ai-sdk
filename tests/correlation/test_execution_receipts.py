@@ -173,6 +173,10 @@ def test_approval_binds_inspected_bytes_and_their_evidence():
         assert event["evidence"] == manifest["evidence"] and event["selection_event_id"] == "event-selection"
     with pytest.raises(ValueError):
         attempt.approve_report("report", "edition-B", b'{"version":1}', expected_generation=3)
+    for constant in ("NaN", "Infinity", "-Infinity"):
+        raw = json.dumps(manifest)[:-1].encode() + b', "score": ' + constant.encode() + b"}"
+        with pytest.raises(ValueError):
+            attempt.approve_report("report", "edition-B", raw, expected_generation=3)
 
 
 def test_foreign_serialization_retains_wire_order_whitespace_and_exact_integers():

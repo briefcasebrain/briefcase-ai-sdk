@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
+
+from briefcase.cli import _ux
 
 GROUP = "start"
 ORDER = 25
@@ -53,6 +56,8 @@ def _verify_local_file(table, args):
     original_id = ""
     try:
         if sys.stdin.isatty():
+            if getattr(args, "no_input", False) or _ux._truthy(os.environ.get(_ux.ENV_NO_INPUT)):
+                raise ValueError
             import getpass
             import warnings
 
