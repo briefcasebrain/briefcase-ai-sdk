@@ -196,12 +196,31 @@ def test_tracer_async_no_block():
     briefcase_setup(exporter=SlowExporter())
     tracer = OpenAIAgentsTracer(capture_content="full", async_capture=True)
 
+    import faulthandler
+    import gc
+    import tempfile
+    import threading
+    gc_events = []
+
+    def _gc_cb(phase, info):
+        gc_events.append((phase, info.get("generation"), time.monotonic()))
+
+    dump = tempfile.TemporaryFile(mode="w+")
+    gc.callbacks.append(_gc_cb)
+    faulthandler.dump_traceback_later(0.03, file=dump)
     start = time.monotonic()
     _run_trace(tracer, "t1", [("agent", "s1")])
     elapsed = time.monotonic() - start
+    faulthandler.cancel_dump_traceback_later()
+    gc.callbacks.remove(_gc_cb)
+    dump.seek(0)
+    diag = (f"\nthreads={[t.name for t in threading.enumerate()]}"
+            f"\ngc={[(p, g, round(t - start, 4)) for p, g, t in gc_events]}"
+            f"\ngc_counts={gc.get_count()} objects={len(gc.get_objects())}"
+            f"\nDUMP:\n{dump.read()}")
 
     # Returns quickly (well under 50 ms)
-    assert elapsed < 0.04, f"Blocked for {elapsed:.3f}s"
+    assert elapsed < 0.04, f"Blocked for {elapsed:.3f}s{diag}"
 
     assert wait_for_pending_exports(5.0)
     assert len(calls) == 1
