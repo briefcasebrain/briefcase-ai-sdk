@@ -236,28 +236,20 @@ def test_bundle_hash_of_string_keyed_content_is_unchanged():
     assert bundle.content_hash == expected
 
 
-def test_bundle_keeps_tuples_and_surrogate_keys_as_built():
-    from briefcase.compliance.examiner import _string_keys
-
-    pair = chr(0xD800) + chr(0xDC00)
-    strings = {pair: 1, chr(0x10000): 2}
-    assert _string_keys(strings) is strings
-    out = _string_keys({"codes": (1, 2), 3: [{4: 5}]})
-    assert out["codes"] == (1, 2)
-    assert out["3"] == [{"4": 5}]
-    with pytest.raises(ValueError, match="collide"):
-        _string_keys({1: "a", "1": "b"})
-
-
-def test_string_keys_leaves_untouched_containers_and_rejects_encoded_collisions():
-    from collections import namedtuple
-
-    from briefcase.compliance.examiner import _string_keys
+def test_bundle_keeps_its_content_as_built_and_verifies_after_export():
+    from collections import OrderedDict, namedtuple
 
     Point = namedtuple("Point", "x y")
-    plain = {"p": Point(1, 2), "l": [1]}
-    assert _string_keys(plain) is plain
-    rekeyed = _string_keys({"p": Point({1: 2}, 3)})
-    assert isinstance(rekeyed["p"], Point) and rekeyed["p"].x == {"1": 2}
-    with pytest.raises(ValueError, match="collide"):
-        _string_keys({1: 0, chr(0xD800) + chr(0xDC00): 1, chr(0x10000): 2})
+    evidence, reg, decision, _ = _build_scenario()
+    value = OrderedDict([("p", Point({1: "a"}, (2, 3))),
+                         ("s", {1: 0, chr(0xD800) + chr(0xDC00): 1, chr(0xE000): 2})])
+    odd = BitemporalRecord.new(key="odd", valid_time=_ts(0), value=value,
+                               source="model", transaction_time=_ts(0))
+    evidence.append(odd)
+    decision.evidence_refs.append(odd.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    kept = next(e for e in bundle.evidence if e["record_id"] == odd.record_id)["value"]
+    assert type(kept) is OrderedDict and kept == value
+    assert isinstance(kept["p"], Point) and 1 in kept["p"].x
+    bundle.verify()
+    ExaminerBundle.from_json(bundle.to_json()).verify()
