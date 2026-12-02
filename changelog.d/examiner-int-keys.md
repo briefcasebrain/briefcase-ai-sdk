@@ -1,5 +1,6 @@
 ### Fixed
-- `ExaminerBundle.build` stores the decision, policy and evidence as `to_json`
-  writes them, so a bundle whose content has non-string dict keys (for example
-  `{2: ..., 10: ...}`) still verifies after export. Bundles whose keys are all
+- `ExaminerBundle.build` replaces each non-string dict key in the decision,
+  policy and evidence with the string key JSON writes for it, so a bundle with
+  keys like `{2: ..., 10: ...}` still verifies after `to_json`. Two keys that
+  write the same JSON key raise `ValueError`. Bundles whose keys are all
   strings get the same `content_hash` as before.

@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.integrity.canonical import canonical_json_compat, dumps_sorted
+from briefcase.integrity.canonical import _json_key, canonical_json_compat, dumps_sorted
 from briefcase.bitemporal.store import BitemporalStore
 from briefcase.routing.policy import AgentRoutingDecision, PolicyRegistry
 
@@ -42,6 +42,25 @@ def _canonical_json(value: Any) -> str:
     # Compat profile: byte-compatible with content_hash values from
     # earlier releases.
     return canonical_json_compat(value)
+
+
+def _string_keys(value: Any) -> Any:
+    """``value`` with every non-string dict key replaced by the key JSON writes
+    for it, so the hash is the same before and after export. Raises
+    ``ValueError`` when two keys of one dict write the same JSON key."""
+    if isinstance(value, dict):
+        out: Dict[str, Any] = {}
+        for key, item in value.items():
+            text = key if isinstance(key, str) else _json_key(key)
+            if text in out:
+                raise ValueError(f"dict keys collide as the JSON key {text!r}")
+            out[text] = _string_keys(item)
+        return out
+    if isinstance(value, list):
+        return [_string_keys(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_string_keys(item) for item in value)
+    return value
 
 
 def _record_to_dict(record: BitemporalRecord) -> Dict[str, Any]:
@@ -134,14 +153,10 @@ class ExaminerBundle:
         # Sort evidence deterministically for a stable hash.
         evidence.sort(key=lambda d: d["record_id"])
 
-        # Hold the content as to_json writes it, so the hash survives export:
-        # a non-string dict key becomes a string and re-sorts.
-        content = json.loads(dumps_sorted(
-            {"decision": decision.to_dict(), "policy": policy_dict, "evidence": evidence}))
         bundle = cls(
-            decision=content["decision"],
-            policy=content["policy"],
-            evidence=content["evidence"],
+            decision=_string_keys(decision.to_dict()),
+            policy=_string_keys(policy_dict),
+            evidence=_string_keys(evidence),
             as_of_transaction_time=clamp.isoformat(),
             metadata=dict(metadata or {}),
         )
