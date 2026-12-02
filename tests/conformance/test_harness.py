@@ -178,3 +178,14 @@ def test_reconnect_points_a_connected_tool_at_a_new_endpoint(fakebin, monkeypatc
             [c.as_dict() for c in result.checks]
         settings = json.loads((sandbox.home / ".claude" / "settings.json").read_text())
         assert settings["env"]["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://127.0.0.1:9/tee"
+
+
+def test_changes_prints_nothing_when_nothing_changed(tmp_path, capsys):
+    from scripts.conformance.__main__ import main
+
+    report = {"tools": {"claude-code": {"level": core.TELEMETRY_VERIFIED, "version": "2.1.330", "status": "ok"}}}
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text(json.dumps(report))
+    new.write_text(json.dumps(report))
+    assert main(["changes", str(old), str(new)]) == 0
+    assert capsys.readouterr().out == ""
