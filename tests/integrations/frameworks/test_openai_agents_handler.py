@@ -196,25 +196,12 @@ def test_tracer_async_no_block():
     briefcase_setup(exporter=SlowExporter())
     tracer = OpenAIAgentsTracer(capture_content="full", async_capture=True)
 
-    import cProfile
-    import io
-    import pstats
-    import sys
-    import threading
-    prof = cProfile.Profile()
     start = time.monotonic()
-    prof.enable()
     _run_trace(tracer, "t1", [("agent", "s1")])
-    prof.disable()
     elapsed = time.monotonic() - start
-    buf = io.StringIO()
-    pstats.Stats(prof, stream=buf).sort_stats("cumulative").print_stats(40)
-    diag = (f"\nthreads={[t.name for t in threading.enumerate()]}"
-            f"\nmodules={len(sys.modules)}\n{buf.getvalue()}")
-    print("DIAG", elapsed, diag)
 
     # Returns quickly (well under 50 ms)
-    assert elapsed < 0.04, f"Blocked for {elapsed:.3f}s{diag}"
+    assert elapsed < 0.04, f"Blocked for {elapsed:.3f}s"
 
     assert wait_for_pending_exports(5.0)
     assert len(calls) == 1
