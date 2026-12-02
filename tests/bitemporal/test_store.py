@@ -100,3 +100,20 @@ def test_as_of_prefers_correction_on_tie():
     store.append(r2)
     seen = store.as_of("k", transaction_time=_ts(5))
     assert seen is not None and seen.value == 2
+
+
+def test_as_of_orders_repeated_local_hour_by_utc_instant():
+    """01:30 in New York occurs twice on 1 Nov 2026 (05:30 and 06:30 UTC)."""
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=first, value="early",
+                                      source="s", transaction_time=first))
+    store.append(BitemporalRecord.new(key="k", valid_time=first, value="late",
+                                      source="s", transaction_time=second))
+
+    assert store.as_of("k").value == "late"
+    assert store.as_of("k", transaction_time=first).value == "early"

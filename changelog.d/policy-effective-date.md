@@ -1,5 +1,6 @@
 ### Fixed
-- `AgentRouter.route` and `ExaminerBundle.build` choose the policy version in effect at the decision time. A version published before the decision but with a later `valid_from` is no longer applied; if no version is in effect, `route` raises `LookupError`. Times are compared in UTC, so a repeated local hour cannot select a version that is not yet in effect.
+- `AgentRouter.route` and `ExaminerBundle.build` choose the policy version in effect at the decision time. A version published before the decision but with a later `valid_from` is no longer applied; if no version is in effect, `route` raises `LookupError`. Versions published with a future transaction time are not visible to a decision made now.
+- `InMemoryBitemporalStore.as_of` compares and orders times as UTC instants, so a repeated local hour (a daylight-saving fall-back) no longer misorders records that share a time zone.
 
 ### Breaking
 - `AgentRouter.route` raises `ValueError` for a timezone-naive `decided_at` or `as_of_transaction_time`.

@@ -15,7 +15,7 @@ backend-agnostic.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Iterable, List, Optional, Protocol, runtime_checkable
 
 from briefcase.bitemporal.record import BitemporalRecord
@@ -53,6 +53,11 @@ class BitemporalStore(Protocol):
     ) -> Optional[BitemporalRecord]: ...
 
     def keys(self) -> List[str]: ...
+
+
+def _utc(value: datetime) -> datetime:
+    """``value`` as a UTC instant."""
+    return value.astimezone(timezone.utc)
 
 
 class InMemoryBitemporalStore:
@@ -103,11 +108,15 @@ class InMemoryBitemporalStore:
 
         # Filter first by transaction_time clamp: the system can only know
         # facts it had learned by the clamp.
+        # Compare in UTC: aware datetimes sharing a tzinfo compare by wall
+        # clock, which misorders a repeated local hour.
+        tx_clamp = _utc(transaction_time) if transaction_time is not None else None
+        valid_clamp = _utc(valid_time) if valid_time is not None else None
         candidates: List[BitemporalRecord] = []
         for r in bucket:
-            if transaction_time is not None and r.transaction_time > transaction_time:
+            if tx_clamp is not None and _utc(r.transaction_time) > tx_clamp:
                 continue
-            if valid_time is not None and r.valid_time > valid_time:
+            if valid_clamp is not None and _utc(r.valid_time) > valid_clamp:
                 continue
             candidates.append(r)
 
@@ -120,8 +129,8 @@ class InMemoryBitemporalStore:
         # (i.e. the correction wins over the corrected).
         def sort_key(r: BitemporalRecord):
             return (
-                r.transaction_time,
-                r.valid_time,
+                _utc(r.transaction_time),
+                _utc(r.valid_time),
                 1 if r.parent_record_id else 0,
             )
 

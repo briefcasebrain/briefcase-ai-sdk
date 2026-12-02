@@ -343,3 +343,16 @@ def test_agent_router_orders_repeated_local_hour_by_utc():
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     d = router.route({"jurisdiction": "LATAM"}, decided_at=first)
     assert d.policy_version == "1.0.0"
+
+
+def test_agent_router_ignores_future_dated_publication_by_default():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(
+        _v2(),
+        valid_from=_ts(0),
+        transaction_time=datetime.now(UTC) + timedelta(days=1),
+    )
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"})
+    assert d.policy_version == "1.0.0"
