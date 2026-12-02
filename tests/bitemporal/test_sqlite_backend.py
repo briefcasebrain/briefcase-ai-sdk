@@ -505,10 +505,7 @@ def test_read_only_store_does_not_parse_times_of_rows_past_the_cutoff(tmp_path):
         os.chmod(db, 0o644)
 
 
-@pytest.mark.parametrize("bad_value", [
-    "CAST(X'FF2B30303A3030' AS TEXT)",  # not UTF-8
-    "X'6261642B30303A3030'",  # a BLOB, not text
-])
+@pytest.mark.parametrize("bad_value", ["CAST(X'FF2B30303A3030' AS TEXT)"])  # not UTF-8
 @pytest.mark.parametrize("bad_column", ["transaction_time", "valid_time"])
 def test_read_only_store_ignores_unreadable_times_the_other_cutoff_excludes(
     tmp_path, bad_column, bad_value
@@ -594,3 +591,12 @@ def test_read_only_store_does_not_read_invalid_utf8_as_a_time(tmp_path):
                 store.as_of("k", transaction_time=cutoff, valid_time=cutoff)
     finally:
         os.chmod(db, 0o644)
+
+
+def test_a_stored_time_that_is_not_text_is_unreadable():
+    """A BLOB time reads as unreadable (ValueError), which the read-only
+    cutoff filter skips, not as a TypeError."""
+    from briefcase.bitemporal.backends.sqlite import _utc_instant
+
+    with pytest.raises(ValueError, match="unreadable"):
+        _utc_instant(b"2026-01-01T00:00:00+00:00")
