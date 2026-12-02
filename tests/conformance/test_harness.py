@@ -160,7 +160,8 @@ def test_tee_forwards_real_payloads_to_a_real_receiver_and_records_appear():
         assert tee.model_requests == 1
 
 
-@pytest.mark.parametrize("name", ["ENABLE_ENHANCED_TELEMETRY", "ENABLE_BETA_TRACING", "BETA_TRACING"])
+@pytest.mark.parametrize("name", ["ENABLE_ENHANCED_TELEMETRY", "ENABLE_BETA_TRACING", "BETA_TRACING",
+                                  "enable_enhanced_telemetry", "otel_exporter_otlp_endpoint"])
 def test_clean_env_drops_tracing_switches_connect_reads(monkeypatch, tmp_path, name):
     monkeypatch.setenv(name, "1")
     assert name not in core.clean_env(tmp_path)

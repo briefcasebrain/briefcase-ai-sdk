@@ -123,7 +123,8 @@ _SCRUB_ENV_PREFIXES = ("CLAUDE", "ANTHROPIC", "OPENAI", "CODEX", "GEMINI", "GOOG
 
 
 def clean_env(home: Path, extra: Optional[Dict[str, str]] = None, path_prepend: Sequence[Path] = ()) -> Dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith(_SCRUB_ENV_PREFIXES)}
+    # connect matches these names case-insensitively, so the scrub does too.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(_SCRUB_ENV_PREFIXES)}
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
     env["BRIEFCASE_HOME"] = str(home / ".briefcase")
