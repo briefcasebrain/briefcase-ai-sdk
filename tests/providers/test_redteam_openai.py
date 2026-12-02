@@ -465,7 +465,11 @@ def test_status_reports_limits_and_never_imports_anything(mem):
     text = "\n".join(auto_mod.format_status())
     assert "openai: patched" in text and "tested with 3.57.0" in text and "limit:" in text
     assert entry["reported_versions"] == ["3.3.0"] and "reported working with 3.3.0" in text
-    assert "NOT TESTED" not in text
+    # The warning tracks the installed SDK: CI pins a tested version.
+    if openai.__version__ in bc_openai.TESTED_VERSIONS:
+        assert "NOT TESTED" not in text
+    else:
+        assert f"sdk {openai.__version__}; tested with" in text and "NOT TESTED" in text
     auto_mod._PATCHES["openai"]["handler"].sdk_version = "9.9.9"
     assert "sdk 9.9.9" in "\n".join(auto_mod.format_status())
     assert "THIS VERSION WAS NOT TESTED" in "\n".join(auto_mod.format_status())

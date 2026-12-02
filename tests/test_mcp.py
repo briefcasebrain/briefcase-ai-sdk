@@ -143,7 +143,9 @@ async def test_hosted_receipt_tool_only_reads_the_operator_workspace(monkeypatch
     monkeypatch.setattr(ReceiptClient, "lookup", lookup)
     server = build_server()
     tool = next(t for t in await server.list_tools() if t.name == "get_execution_receipt")
-    assert set(tool.inputSchema["properties"]) == {"receipt_id"}
+    # The wire name: mcp 2.x renamed the attribute to input_schema.
+    schema = tool.model_dump(by_alias=True)["inputSchema"]
+    assert set(schema["properties"]) == {"receipt_id"}
     reply = await server.call_tool("get_execution_receipt", {"receipt_id": "original"})
     assert "producer_status" in str(reply) and "current_availability" in str(reply) and "unknown" in str(reply)
     assert looked_up == ["original"]
