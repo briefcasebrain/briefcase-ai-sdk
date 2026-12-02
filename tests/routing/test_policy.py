@@ -1,6 +1,6 @@
 """Tests for versioned routing policies."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -244,7 +244,7 @@ def test_agent_routing_decision_serialises():
 
 def test_agent_router_pins_decided_at_when_given():
     reg = PolicyRegistry()
-    reg.publish(_v1(), valid_from=_ts(0))
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     d = router.route({"jurisdiction": "US"}, decided_at=_ts(1))
     assert d.decided_at == _ts(1)
@@ -258,3 +258,108 @@ def test_agent_router_defaults_decided_at_to_now():
     d = router.route({"jurisdiction": "US"})
     after = datetime.now(UTC)
     assert before <= d.decided_at <= after
+
+
+def test_agent_router_skips_version_not_yet_effective_at_decision():
+    """v2 is published on day 1 but takes effect on day 30. A day-5 decision uses v1."""
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=_ts(30), transaction_time=_ts(1))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(5))
+    assert d.policy_version == "1.0.0"
+    assert d.selected == "USDT"
+
+    later = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(31))
+    assert later.policy_version == "2.0.0"
+    assert later.selected == "USDC"
+
+
+def test_agent_router_raises_when_only_version_is_not_yet_effective():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(10), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(LookupError):
+        router.route({"jurisdiction": "US"}, decided_at=_ts(5))
+
+
+def test_agent_router_records_transaction_clamp_as_decision_time():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "US"}, as_of_transaction_time=_ts(5))
+    assert d.decided_at == _ts(5)
+
+
+def test_agent_router_rejects_naive_decided_at():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20))
+
+
+def test_agent_router_rejects_naive_transaction_cutoff():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, as_of_transaction_time=datetime(2026, 4, 20))
+
+
+def test_agent_router_rejects_tzinfo_without_offset():
+    class NoOffset(tzinfo):
+        def utcoffset(self, dt):
+            return None
+
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20, tzinfo=NoOffset()))
+
+
+def test_agent_router_ignores_version_published_after_decided_at():
+    """A day-5 decision cannot use a version published on day 10."""
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=_ts(0), transaction_time=_ts(10))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(5))
+    assert d.policy_version == "1.0.0"
+
+
+def test_agent_router_orders_repeated_local_hour_by_utc():
+    """01:30 in New York occurs twice on 1 Nov 2026; the first is 05:30 UTC."""
+    class NewYorkFallBack(tzinfo):
+        """UTC-4 before the 1 Nov 2026 repeat of 01:00-02:00, UTC-5 for the repeat (fold=1)."""
+
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=second, transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=first)
+    assert d.policy_version == "1.0.0"
+
+
+def test_agent_router_ignores_future_dated_publication_by_default():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(
+        _v2(),
+        valid_from=_ts(0),
+        transaction_time=datetime.now(UTC) + timedelta(days=1),
+    )
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"})
+    assert d.policy_version == "1.0.0"

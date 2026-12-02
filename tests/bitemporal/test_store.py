@@ -1,6 +1,6 @@
 """Tests for InMemoryBitemporalStore."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -100,3 +100,45 @@ def test_as_of_prefers_correction_on_tie():
     store.append(r2)
     seen = store.as_of("k", transaction_time=_ts(5))
     assert seen is not None and seen.value == 2
+
+
+def test_as_of_orders_repeated_local_hour_by_utc_instant():
+    """01:30 in New York occurs twice on 1 Nov 2026 (05:30 and 06:30 UTC)."""
+    class NewYorkFallBack(tzinfo):
+        """UTC-4 before the 1 Nov 2026 repeat of 01:00-02:00, UTC-5 for the repeat (fold=1)."""
+
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=first, value="early",
+                                      source="s", transaction_time=first))
+    store.append(BitemporalRecord.new(key="k", valid_time=first, value="late",
+                                      source="s", transaction_time=second))
+
+    assert store.as_of("k").value == "late"
+    assert store.as_of("k", transaction_time=first).value == "early"
+
+
+def test_as_of_rejects_naive_cutoff():
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value=1, source="s",
+                                      transaction_time=_ts(0)))
+    with pytest.raises(TypeError, match="timezone-aware"):
+        store.as_of("k", transaction_time=datetime(2026, 4, 17, 12, 0))
+
+
+def test_as_of_handles_datetime_max_with_negative_offset():
+    minus_five = timezone(timedelta(hours=-5))
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value="old", source="s",
+                                      transaction_time=_ts(0)))
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value="far", source="s",
+                                      transaction_time=datetime.max.replace(tzinfo=minus_five)))
+    assert store.as_of("k").value == "far"

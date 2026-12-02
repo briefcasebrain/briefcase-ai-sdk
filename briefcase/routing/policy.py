@@ -366,18 +366,33 @@ class AgentRouter:
     ) -> AgentRoutingDecision:
         """Evaluate the policy against ``context`` and record the decision.
 
-        ``decided_at`` pins the decision timestamp; it defaults to now.
+        ``decided_at`` and ``as_of_transaction_time`` must be
+        timezone-aware. ``decided_at`` pins the decision timestamp; it
+        defaults to ``as_of_transaction_time`` when that is given, else now.
         Pin it for deterministic replay and tests, since downstream as-of
-        reconstruction (e.g. ExaminerBundle) clamps to this value.
+        reconstruction (e.g. ExaminerBundle) clamps to it.
+
+        The policy is the latest version published by
+        ``as_of_transaction_time`` (default: the decision time) whose
+        ``valid_from`` is not after the decision time.
         """
+        for name, value in (
+            ("decided_at", decided_at),
+            ("as_of_transaction_time", as_of_transaction_time),
+        ):
+            if value is not None and value.utcoffset() is None:
+                raise ValueError(f"{name} must be timezone-aware")
+        effective_at = decided_at or as_of_transaction_time or _utcnow()
+        published_by = as_of_transaction_time or effective_at
         policy = self._registry.get(
             self._policy_id,
-            as_of_transaction_time=as_of_transaction_time,
+            as_of_transaction_time=published_by,
+            as_of_valid_time=effective_at,
         )
         if policy is None:
             raise LookupError(
-                f"no policy '{self._policy_id}' visible as-of "
-                f"{as_of_transaction_time or 'now'}"
+                f"no policy '{self._policy_id}' published by "
+                f"{published_by} and in effect at {effective_at}"
             )
         evaluation = policy.select(context)
         candidates = (
@@ -391,5 +406,5 @@ class AgentRouter:
             candidates=candidates,
             evaluation=evaluation,
             evidence_refs=evidence_refs,
-            decided_at=decided_at,
+            decided_at=effective_at,
         )

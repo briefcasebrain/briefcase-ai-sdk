@@ -130,3 +130,69 @@ def test_bundle_reflects_policy_asof_decision():
     # the v1 policy, not v2.
     bundle = ExaminerBundle.build(decision, evidence, reg)
     assert bundle.policy["version"] == "1.0.0"
+
+
+def test_bundle_skips_policy_published_early_but_not_yet_effective():
+    """A version published before the decision but effective after it is not the policy in force."""
+    evidence, reg, decision, _ = _build_scenario()
+    reg.publish(
+        PolicyVersion(
+            policy_id="payout_router",
+            version="2.0.0",
+            rules=[PolicyRule(rule_id="r1", condition={}, choice="USDT")],
+            default_choice=None,
+        ),
+        valid_from=_ts(30),
+        transaction_time=_ts(0) + timedelta(hours=1),
+    )
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert bundle.policy["version"] == "1.0.0"
+
+
+def test_bundle_matches_router_on_transaction_clamp_replay():
+    """Route and bundle pick the same version when only a publication cutoff is given."""
+    evidence, reg, _, ofac_clean = _build_scenario()
+    reg.publish(
+        PolicyVersion(
+            policy_id="payout_router",
+            version="2.0.0",
+            rules=[PolicyRule(rule_id="r1", condition={}, choice="USDT")],
+            default_choice=None,
+        ),
+        valid_from=_ts(30),
+        transaction_time=_ts(2),
+    )
+    router = AgentRouter(reg, use_case="cross_border_payout", policy_id="payout_router")
+    decision = router.route(
+        {"sanctioned": False, "jurisdiction": "US"},
+        evidence_refs=[ofac_clean.record_id],
+        as_of_transaction_time=_ts(5),
+    )
+    assert decision.policy_version == "1.0.0"
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert bundle.policy["version"] == decision.policy_version
+
+
+def test_bundle_refuses_policy_version_other_than_the_decisions():
+    """A backdated publication would make the bundle show a policy the decision did not use."""
+    evidence, reg, decision, _ = _build_scenario()
+    reg.publish(
+        PolicyVersion(
+            policy_id="payout_router",
+            version="1.1.0",
+            rules=[PolicyRule(rule_id="r1", condition={}, choice="USDT")],
+            default_choice=None,
+        ),
+        valid_from=_ts(0) + timedelta(hours=1),
+        transaction_time=_ts(0) + timedelta(hours=1),
+    )
+    with pytest.raises(BundleIntegrityError, match="1.1.0"):
+        ExaminerBundle.build(decision, evidence, reg)
+
+
+def test_bundle_refuses_when_no_policy_is_in_effect_at_the_decision():
+    """The decision names a version, but none was in effect then: do not seal policy=None."""
+    evidence, reg, decision, _ = _build_scenario()
+    empty = PolicyRegistry()
+    with pytest.raises(BundleIntegrityError, match="no policy"):
+        ExaminerBundle.build(decision, evidence, empty)
