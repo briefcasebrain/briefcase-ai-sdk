@@ -39,6 +39,7 @@ from types import TracebackType
 from typing import Any, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
+from briefcase.integrity.canonical import dumps_sorted
 
 
 _INSTALL_HINT = (
@@ -280,11 +281,11 @@ class KdbBitemporalBackend:
             "key": record.key,
             "valid_time": _dt_to_q_timestamp(record.valid_time),
             "transaction_time": _dt_to_q_timestamp(record.transaction_time),
-            "value": json.dumps(record.value, sort_keys=True, default=str),
+            "value": dumps_sorted(record.value),
             "source": record.source,
             "source_trust_level": record.source_trust_level or "",
             "parent_record_id": record.parent_record_id or "",
-            "metadata": json.dumps(record.metadata or {}, sort_keys=True, default=str),
+            "metadata": dumps_sorted(record.metadata or {}),
         }
         conn(f"{{ `{self.table} upsert x }}", row)
 

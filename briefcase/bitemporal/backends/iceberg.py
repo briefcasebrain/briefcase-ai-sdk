@@ -44,6 +44,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
+from briefcase.integrity.canonical import dumps_sorted
 
 
 _INSTALL_HINT = (
@@ -66,12 +67,12 @@ def _record_to_row(r: BitemporalRecord) -> Dict[str, Any]:
         "key": r.key,
         "valid_time": r.valid_time,
         "transaction_time": r.transaction_time,
-        "value_json": json.dumps(r.value, sort_keys=True, default=str),
+        "value_json": dumps_sorted(r.value),
         "source": r.source,
         "source_trust_level": r.source_trust_level,
         "decision": r.decision,
         "parent_record_id": r.parent_record_id,
-        "metadata_json": json.dumps(r.metadata or {}, sort_keys=True, default=str),
+        "metadata_json": dumps_sorted(r.metadata or {}),
     }
 
 
@@ -276,10 +277,7 @@ class IcebergBitemporalBackend:
         from pyiceberg.expressions import EqualTo
 
         table = self._get_table()
-        try:
-            arrow = table.scan(row_filter=EqualTo("key", key)).to_arrow()
-        except Exception:
-            return []  # empty table / no snapshots yet
+        arrow = table.scan(row_filter=EqualTo("key", key)).to_arrow()
         return [_row_to_record(r) for r in arrow.to_pylist()]
 
     def history(self, key: str) -> List[BitemporalRecord]:
@@ -317,10 +315,7 @@ class IcebergBitemporalBackend:
         return max(candidates, key=sort_key)
 
     def keys(self) -> List[str]:
-        try:
-            arrow = self._get_table().scan(selected_fields=("key",)).to_arrow()
-        except Exception:
-            return []
+        arrow = self._get_table().scan(selected_fields=("key",)).to_arrow()
         seen: Dict[str, None] = {}
         for k in arrow["key"].to_pylist():
             seen[k] = None

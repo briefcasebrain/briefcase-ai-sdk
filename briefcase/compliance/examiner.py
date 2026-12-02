@@ -29,7 +29,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.integrity.canonical import canonical_json_compat
+from briefcase.integrity.canonical import canonical_json_compat, dumps_sorted
 from briefcase.bitemporal.store import BitemporalStore
 from briefcase.routing.policy import AgentRoutingDecision, PolicyRegistry
 
@@ -186,7 +186,7 @@ class ExaminerBundle:
         }
 
     def to_json(self, *, indent: Optional[int] = None) -> str:
-        return json.dumps(self.to_dict(), sort_keys=True, indent=indent, default=str)
+        return dumps_sorted(self.to_dict(), indent=indent)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ExaminerBundle":

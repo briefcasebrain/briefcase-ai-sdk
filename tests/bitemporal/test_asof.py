@@ -187,3 +187,19 @@ def test_asof_view_over_sqlite_accepts_a_naive_clamp():
         view = AsOfView(store, transaction_time=datetime(2027, 1, 1))
         assert view.latest("k").value == 1
         assert view.as_of("k").value == 1
+        assert [r.value for r in view.history("k")] == [1]
+        assert view.keys() == ["k"]
+        before = AsOfView(store, transaction_time=datetime(2020, 1, 1))
+        assert before.history("k") == [] and before.keys() == []
+
+
+def test_asof_view_reads_a_naive_clamp_as_utc_over_any_store():
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value=1,
+                                      source="s", transaction_time=_ts(0)))
+    view = AsOfView(store, transaction_time=datetime(2027, 1, 1))
+    assert view.transaction_time == datetime(2027, 1, 1, tzinfo=timezone.utc)
+    assert view.latest("k").value == 1
+    assert [r.value for r in view.history("k")] == [1]
+    assert view.as_of("k", transaction_time=_ts(0)).value == 1
+    assert view.as_of("k", transaction_time=datetime(2000, 1, 1)) is None

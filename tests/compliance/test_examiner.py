@@ -196,3 +196,9 @@ def test_bundle_refuses_when_no_policy_is_in_effect_at_the_decision():
     empty = PolicyRegistry()
     with pytest.raises(BundleIntegrityError, match="no policy"):
         ExaminerBundle.build(decision, evidence, empty)
+
+
+def test_bundle_to_json_accepts_evidence_with_mixed_type_keys():
+    bundle = ExaminerBundle({}, None, [{"value": {1: "a", "b": 2}}])
+    revived = ExaminerBundle.from_json(bundle.to_json())
+    assert revived.evidence == [{"value": {"1": "a", "b": 2}}]
