@@ -1,6 +1,6 @@
 """AsOfView — the API-wrapping pattern. No-lookahead guarantee."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, tzinfo
 
 import pytest
 
@@ -130,3 +130,60 @@ def test_no_lookahead_in_backtest_scenario():
 
     # The divergence is the whole point.
     assert naive.value != clean.value
+
+
+class _NewYorkFallBack(tzinfo):
+    """UTC-4 before the 1 Nov 2026 repeat of 01:00-02:00, UTC-5 for the repeat (fold=1)."""
+
+    def utcoffset(self, dt):
+        return timedelta(hours=-5 if dt.fold else -4)
+
+    def dst(self, dt):
+        return timedelta(0)
+
+
+_NY = _NewYorkFallBack()
+_FIRST = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=_NY)   # 05:30 UTC
+_SECOND = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=_NY)  # 06:30 UTC
+
+
+def _repeated_hour_store():
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_FIRST, value="early",
+                                      source="s", transaction_time=_FIRST))
+    store.append(BitemporalRecord.new(key="k", valid_time=_FIRST, value="late",
+                                      source="s", transaction_time=_SECOND))
+    return store
+
+
+def test_asof_caller_clamp_in_repeated_hour_cannot_widen_the_view():
+    view = AsOfView(_repeated_hour_store(), transaction_time=_FIRST)
+    assert view.as_of("k", transaction_time=_SECOND).value == "early"
+
+
+def test_asof_history_hides_rows_learned_in_the_repeated_hour():
+    view = AsOfView(_repeated_hour_store(), transaction_time=_FIRST)
+    assert [r.value for r in view.history("k")] == ["early"]
+
+
+def test_asof_valid_time_clamp_in_repeated_hour_hides_the_later_valid_time():
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_FIRST, value="first",
+                                      source="s", transaction_time=_ts(0)))
+    store.append(BitemporalRecord.new(key="k", valid_time=_SECOND, value="second",
+                                      source="s", transaction_time=_ts(0)))
+    view = AsOfView(store, valid_time=_FIRST)
+    assert view.as_of("k", valid_time=_SECOND).value == "first"
+    assert [r.value for r in view.history("k")] == ["first"]
+
+
+def test_asof_view_over_sqlite_accepts_a_naive_clamp():
+    """SQLite reads a naive time as UTC; the view must not reject it first."""
+    from briefcase.bitemporal.backends import SqliteBitemporalBackend
+
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value=1,
+                                          source="s", transaction_time=_ts(0)))
+        view = AsOfView(store, transaction_time=datetime(2027, 1, 1))
+        assert view.latest("k").value == 1
+        assert view.as_of("k").value == 1

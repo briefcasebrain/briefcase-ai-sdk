@@ -1,6 +1,6 @@
 """Bloomberg-correction scenario: appending supersedes without mutating."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, tzinfo
 
 import pytest
 
@@ -97,3 +97,42 @@ def test_correction_records_parent_in_metadata():
     )
     assert correction.metadata.get("correction_of") == original.record_id
     assert correction.valid_time == original.valid_time
+
+
+def test_correction_later_in_a_repeated_local_hour_is_accepted():
+    """01:30 New York occurs twice on 1 Nov 2026; the second one is an hour later."""
+    class NewYorkFallBack(tzinfo):
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    store = InMemoryBitemporalStore()
+    original = BitemporalRecord.new(key="k", valid_time=first, value=1,
+                                    source="s", transaction_time=first)
+    store.append(original)
+    correction = append_correction(store, original, 2, transaction_time=second)
+    assert store.as_of("k").record_id == correction.record_id
+
+
+def test_correction_earlier_in_a_repeated_local_hour_is_refused():
+    class NewYorkFallBack(tzinfo):
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    store = InMemoryBitemporalStore()
+    original = BitemporalRecord.new(key="k", valid_time=first, value=1,
+                                    source="s", transaction_time=second)
+    store.append(original)
+    with pytest.raises(ValueError, match="strictly after"):
+        append_correction(store, original, 2, transaction_time=first)

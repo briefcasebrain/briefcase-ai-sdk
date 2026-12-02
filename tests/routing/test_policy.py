@@ -363,3 +363,55 @@ def test_agent_router_ignores_future_dated_publication_by_default():
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     d = router.route({"jurisdiction": "LATAM"})
     assert d.policy_version == "1.0.0"
+
+
+def test_registry_keeps_an_empty_store_it_was_given():
+    from briefcase.bitemporal import InMemoryBitemporalStore
+    from briefcase.bitemporal.backends import SqliteBitemporalBackend
+
+    def check(store):
+        reg = PolicyRegistry(store)
+        assert reg.store is store
+        reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+        assert len(store) == 1
+
+    check(InMemoryBitemporalStore())
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        check(store)
+
+
+def test_publish_refuses_a_version_label_already_published():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    changed = PolicyVersion(
+        policy_id="stablecoin_router",
+        version="1.0.0",
+        rules=[PolicyRule(rule_id="r1", condition={}, choice="USDT")],
+        default_choice=None,
+    )
+    for policy in (changed, _v1()):
+        with pytest.raises(ValueError, match="1.0.0"):
+            reg.publish(policy, valid_from=_ts(1), transaction_time=_ts(1))
+    assert len(reg.history("stablecoin_router")) == 1
+
+
+def test_publish_refuses_a_reused_label_on_a_sqlite_store():
+    from briefcase.bitemporal.backends import SqliteBitemporalBackend
+
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        reg = PolicyRegistry(store)
+        reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+        with pytest.raises(ValueError, match="1.0.0"):
+            reg.publish(_v1(), valid_from=_ts(-1), transaction_time=_ts(1))
+        reg.publish(_v2(), valid_from=_ts(1), transaction_time=_ts(1))
+        assert [p.version for p in reg.history("stablecoin_router")] == ["1.0.0", "2.0.0"]
+
+
+def test_registry_pickles():
+    import pickle
+
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    copy = pickle.loads(pickle.dumps(reg))
+    copy.publish(_v2(), valid_from=_ts(1), transaction_time=_ts(1))
+    assert len(copy.history("stablecoin_router")) == 2
