@@ -6,6 +6,92 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-02
+
+### Changed
+- **Breaking:** `AgentRouter.route` raises `ValueError` for a timezone-naive
+  `decided_at` or `as_of_transaction_time`.
+- **Breaking:** `AgentRouter.route` called with `decided_at` and no
+  `as_of_transaction_time` only sees versions published by `decided_at`,
+  matching `ExaminerBundle.build`. Tests that pin `decided_at` must publish
+  their policy no later than it.
+- **Breaking:** `AgentRouter.route` called with `as_of_transaction_time` and no
+  `decided_at` timestamps the decision at that cutoff instead of now, so
+  `ExaminerBundle.build` reconstructs the same policy version, unless a later
+  publication with a transaction time at or before the cutoff changes which
+  version label was in effect; `build` then raises `BundleIntegrityError`.
+  A caller that passes both `decided_at` and a different
+  `as_of_transaction_time` to `route` passes the same `as_of_transaction_time`
+  to `build`.
+- **Breaking:** `ExaminerBundle.build` raises `BundleIntegrityError` when the
+  policy version it reconstructs is missing or differs from the version the
+  decision used, instead of sealing `policy=None` or another version. Rebuilding
+  a decision made by an earlier release that applied a not-yet-effective version
+  now raises, unless an earlier release published that version label twice; then
+  the bundle can seal the other policy with that label.
+- **Breaking:** `ExaminerBundle.build` with an explicit aware
+  `as_of_transaction_time` can raise `TypeError` or `ValueError` for a decision
+  whose `decided_at` is naive, as an earlier release could record, unless the
+  registry is backed by SQLite. Give `decided_at` the intended time zone before
+  rebuilding.
+- **Breaking:** `PolicyRegistry.publish` raises `ValueError` when the version
+  label was already published for that policy, including with identical content.
+  Publish a change, or an earlier `valid_from`, under a new version. The check
+  reads the store's `history` and is not atomic with the append, so concurrent
+  publishers of one label can both succeed.
+- **Breaking:** `SqliteBitemporalBackend.append`, `append_many` and opening a
+  store with legacy offset rows raise `ValueError` instead of `OverflowError`
+  for a time whose UTC form is outside the `datetime` range.
+- **Breaking:** `AsOfView` reads a naive `transaction_time` or `valid_time` as
+  UTC in every method, and its `transaction_time` and `valid_time` properties
+  return the aware time. Over `InMemoryBitemporalStore`, a view with a naive
+  clamp used to raise `TypeError`; over SQLite, its `history` and `keys` raised.
+- **Breaking:** `InMemoryBitemporalStore.as_of` and `latest` raise `TypeError`
+  for a stored record whose times are naive, which
+  `BitemporalRecord.from_dict` can produce from offset-free ISO strings.
+
+### Fixed
+- `AgentRouter.route` and `ExaminerBundle.build` choose the policy version in
+  effect at the decision time. A version published before the decision but with
+  a later `valid_from` is no longer applied; if no version is in effect, `route`
+  raises `LookupError`. By default (no `as_of_transaction_time`), versions
+  published with a future transaction time are not visible to a decision made
+  now.
+- `InMemoryBitemporalStore.as_of`, `AsOfView` and `append_correction` compare
+  times as UTC instants. Inside a repeated local hour (a daylight-saving
+  fall-back), records that share a time zone are no longer misordered, a clamp
+  no longer lets later records through, and a later correction is no longer
+  refused.
+- `PolicyRegistry` keeps an empty store it is given. An empty
+  `InMemoryBitemporalStore` or `SqliteBitemporalBackend` is falsy (it defines
+  `__len__`), so the registry used to replace it with a new in-memory store and
+  publish nothing to it.
+- `SqliteBitemporalBackend.as_of` accepts a cutoff whose UTC form is past
+  `datetime.max` (for example `datetime.max` at a negative offset) and returns
+  `None` for one before `datetime.min`, instead of raising `OverflowError`.
+- `IcebergBitemporalBackend.history`, `as_of`, `latest` and `keys` raise when
+  the table scan fails, and `keys` raises when `pyiceberg` is not installed or
+  the catalog cannot be opened, instead of returning an empty result. An empty table still returns empty
+  results.
+- `BitemporalRecord.content_hash`, `ExaminerBundle.to_json`, the OPA router's
+  cache key and the SQLite, Iceberg and kdb+ backends accept a dict whose keys are
+  JSON key types (str, int, float, bool, None) that Python cannot order
+  (`{1: "a", "b": 2}`) and sort it by the keys JSON writes for them. Such a dict raises `ValueError` if two of its keys write the same
+  JSON key (`{1: "a", "1": "b"}`). Every value that could be encoded before
+  encodes to the same text, so stored hashes still verify. Int keys come back
+  from JSON as strings, so, as for any int-keyed dict, the hash can change after
+  a round trip through a store or bundle file when that reorders the keys
+  (`{2: "a", 10: "b"}`).
+- `SqliteBitemporalBackend` on a read-only store with legacy offsets compares
+  times to the microsecond, not the millisecond, and reads the payload only of
+  the rows it returns. Once the store is open, `as_of` raises `ValueError`
+  for a time that cannot be parsed unless another cutoff excludes its row.
+- `SqliteBitemporalBackend` reads a time whose `tzinfo` gives no UTC offset as
+  UTC, not as the machine's local time.
+- `SqliteBitemporalBackend.as_of` returns the first inserted of rows that tie on
+  both times and on being a correction, on both the writable and read-only
+  paths. It used to return either.
+
 ## [6.0.2] - 2026-12-01
 
 ### Fixed
