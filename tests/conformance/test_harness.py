@@ -160,7 +160,14 @@ def test_tee_forwards_real_payloads_to_a_real_receiver_and_records_appear():
         assert tee.model_requests == 1
 
 
-def test_reconnect_points_a_connected_tool_at_a_new_endpoint(fakebin):
+@pytest.mark.parametrize("name", ["ENABLE_ENHANCED_TELEMETRY", "ENABLE_BETA_TRACING", "BETA_TRACING"])
+def test_clean_env_drops_tracing_switches_connect_reads(monkeypatch, tmp_path, name):
+    monkeypatch.setenv(name, "1")
+    assert name not in core.clean_env(tmp_path)
+
+
+def test_reconnect_points_a_connected_tool_at_a_new_endpoint(fakebin, monkeypatch):
+    monkeypatch.setenv("ENABLE_ENHANCED_TELEMETRY", "1")
     fakebin("claude", 'echo "2.1.330 (Claude Code)"\n')
     driver = DRIVERS["claude-code"](existing_binary=True)
     with core.Sandbox() as sandbox:
