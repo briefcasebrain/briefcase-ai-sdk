@@ -134,10 +134,14 @@ class ExaminerBundle:
         # Sort evidence deterministically for a stable hash.
         evidence.sort(key=lambda d: d["record_id"])
 
+        # Hold the content as to_json writes it, so the hash survives export:
+        # a non-string dict key becomes a string and re-sorts.
+        content = json.loads(dumps_sorted(
+            {"decision": decision.to_dict(), "policy": policy_dict, "evidence": evidence}))
         bundle = cls(
-            decision=decision.to_dict(),
-            policy=policy_dict,
-            evidence=evidence,
+            decision=content["decision"],
+            policy=content["policy"],
+            evidence=content["evidence"],
             as_of_transaction_time=clamp.isoformat(),
             metadata=dict(metadata or {}),
         )

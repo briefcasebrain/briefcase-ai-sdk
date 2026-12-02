@@ -202,3 +202,35 @@ def test_bundle_to_json_accepts_evidence_with_mixed_type_keys():
     bundle = ExaminerBundle({}, None, [{"value": {1: "a", "b": 2}}])
     revived = ExaminerBundle.from_json(bundle.to_json())
     assert revived.evidence == [{"value": {"1": "a", "b": 2}}]
+
+
+def test_bundle_with_int_keys_verifies_after_a_json_round_trip():
+    evidence, reg, decision, _ = _build_scenario()
+    scores = BitemporalRecord.new(
+        key="scores", valid_time=_ts(0), value={2: "low", 10: "high"},
+        source="model", transaction_time=_ts(0),
+    )
+    evidence.append(scores)
+    decision.evidence_refs.append(scores.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    bundle.verify()
+    ExaminerBundle.from_json(bundle.to_json()).verify()
+
+
+def test_bundle_hash_of_string_keyed_content_is_unchanged():
+    import hashlib
+
+    from briefcase.integrity.canonical import canonical_json_compat
+
+    evidence, reg, decision, ofac_clean = _build_scenario()
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    payload = {
+        "schema_version": "1",
+        "decision": decision.to_dict(),
+        "policy": reg.get("payout_router", as_of_transaction_time=decision.decided_at,
+                          as_of_valid_time=decision.decided_at).to_dict(),
+        "evidence": [ofac_clean.to_dict()],
+        "as_of_transaction_time": decision.decided_at.isoformat(),
+    }
+    expected = "sha256:" + hashlib.sha256(canonical_json_compat(payload).encode()).hexdigest()
+    assert bundle.content_hash == expected
