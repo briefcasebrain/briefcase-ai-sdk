@@ -158,9 +158,9 @@ class ExaminerBundle:
         }
 
     def _compute_hash(self) -> str:
-        from briefcase.compliance.bundle import examiner_content_hash
+        from briefcase.compliance.bundle import exported_content_hash
 
-        return examiner_content_hash(self._hashable_payload())
+        return exported_content_hash(self._hashable_payload())
 
     def verify(self) -> None:
         """Raise :class:`BundleIntegrityError` if the bundle is inconsistent."""

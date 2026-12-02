@@ -283,3 +283,13 @@ def test_format_2_bundle_with_a_line_separator_in_a_string_verifies(tmp_path):
     ExaminerBundle.build(decision, evidence, reg).to_bundle(path)
     report = verify_bundle(path)
     assert report.intact, report.problems
+
+
+def test_empty_evidence_replaced_by_none_fails_verify():
+    evidence, reg, decision, _ = _build_scenario()
+    decision.evidence_refs.clear()
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert bundle.evidence == []
+    bundle.evidence = None
+    with pytest.raises(BundleIntegrityError):
+        bundle.verify()

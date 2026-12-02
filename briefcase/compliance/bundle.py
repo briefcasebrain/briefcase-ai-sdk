@@ -362,6 +362,11 @@ def examiner_content_hash(payload: Dict[str, Any]) -> str:
         "evidence": payload.get("evidence") or [],
         "as_of_transaction_time": payload.get("as_of_transaction_time"),
     }
+    return exported_content_hash(body)
+
+
+def exported_content_hash(body: Dict[str, Any]) -> str:
+    """``sha256:`` of the compat encoding of ``body`` as it reads back from JSON."""
     exported = json.loads(dumps_sorted(body), object_pairs_hook=_unique_members)
     return "sha256:" + hashlib.sha256(canonical_json_compat(exported).encode()).hexdigest()
 
