@@ -1,6 +1,6 @@
 """Tests for InMemoryBitemporalStore."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -104,9 +104,16 @@ def test_as_of_prefers_correction_on_tie():
 
 def test_as_of_orders_repeated_local_hour_by_utc_instant():
     """01:30 in New York occurs twice on 1 Nov 2026 (05:30 and 06:30 UTC)."""
-    from zoneinfo import ZoneInfo
+    class NewYorkFallBack(tzinfo):
+        """UTC-4 before the 1 Nov 2026 repeat of 01:00-02:00, UTC-5 for the repeat (fold=1)."""
 
-    ny = ZoneInfo("America/New_York")
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
     first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
     second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
     store = InMemoryBitemporalStore()
