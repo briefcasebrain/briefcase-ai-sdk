@@ -4,7 +4,7 @@ The `agents` package is stubbed by conftest.py; span data objects are
 MagicMocks specced against the stub classes so isinstance dispatch works.
 """
 
-import time
+import threading
 from datetime import datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -181,11 +181,14 @@ def test_tracer_captures_guardrails():
 def test_tracer_async_no_block():
     """async_capture=True returns without blocking on the exporter."""
     calls = []
+    release = threading.Event()
 
-    class SlowExporter:
+    class GatedExporter:
         async def export(self, record):
-            time.sleep(0.05)
-            calls.append(record)
+            # Records only once the trace call has returned: a caller that
+            # waited on this export would time out here and record nothing.
+            if release.wait(5):
+                calls.append(record)
 
         async def flush(self):
             pass
@@ -193,15 +196,13 @@ def test_tracer_async_no_block():
         async def close(self):
             pass
 
-    briefcase_setup(exporter=SlowExporter())
+    briefcase_setup(exporter=GatedExporter())
     tracer = OpenAIAgentsTracer(capture_content="full", async_capture=True)
 
-    start = time.monotonic()
-    _run_trace(tracer, "t1", [("agent", "s1")])
-    elapsed = time.monotonic() - start
-
-    # Returns quickly (well under 50 ms)
-    assert elapsed < 0.04, f"Blocked for {elapsed:.3f}s"
+    try:
+        _run_trace(tracer, "t1", [("agent", "s1")])
+    finally:
+        release.set()
 
     assert wait_for_pending_exports(5.0)
     assert len(calls) == 1
