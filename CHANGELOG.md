@@ -18,8 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 - `PolicyRegistry.publish` refuses a reused string version label atomically on
-  the in-memory and SQLite stores, so concurrent publishers of one label cannot
-  both succeed once every publisher sharing the store runs this release. On
+  the in-memory and SQLite stores, so concurrent publishers of one label for
+  one policy cannot both succeed once every publisher sharing the store runs this release. On
   Iceberg and kdb+ stores, and for a non-string label, the check is still not
   atomic. The error is now `DuplicateValueError`, a subclass of the `ValueError`
   it raised before.
