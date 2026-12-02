@@ -15,7 +15,7 @@ backend-agnostic.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, List, Optional, Protocol, runtime_checkable
 
 from briefcase.bitemporal.record import BitemporalRecord
@@ -55,9 +55,18 @@ class BitemporalStore(Protocol):
     def keys(self) -> List[str]: ...
 
 
-def _utc(value: datetime) -> datetime:
-    """``value`` as a UTC instant."""
-    return value.astimezone(timezone.utc)
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _instant(value: datetime) -> timedelta:
+    """Exact position of ``value`` on the UTC timeline, as an offset from the epoch.
+
+    Subtraction across time zones uses each side's UTC offset, so a repeated
+    local hour orders correctly, and it cannot overflow at datetime limits.
+    """
+    if value.utcoffset() is None:
+        raise TypeError("bitemporal times must be timezone-aware")
+    return value - _EPOCH
 
 
 class InMemoryBitemporalStore:
@@ -108,15 +117,15 @@ class InMemoryBitemporalStore:
 
         # Filter first by transaction_time clamp: the system can only know
         # facts it had learned by the clamp.
-        # Compare in UTC: aware datetimes sharing a tzinfo compare by wall
-        # clock, which misorders a repeated local hour.
-        tx_clamp = _utc(transaction_time) if transaction_time is not None else None
-        valid_clamp = _utc(valid_time) if valid_time is not None else None
+        # Compare UTC instants: aware datetimes sharing a tzinfo compare by
+        # wall clock, which misorders a repeated local hour.
+        tx_clamp = _instant(transaction_time) if transaction_time is not None else None
+        valid_clamp = _instant(valid_time) if valid_time is not None else None
         candidates: List[BitemporalRecord] = []
         for r in bucket:
-            if tx_clamp is not None and _utc(r.transaction_time) > tx_clamp:
+            if tx_clamp is not None and _instant(r.transaction_time) > tx_clamp:
                 continue
-            if valid_clamp is not None and _utc(r.valid_time) > valid_clamp:
+            if valid_clamp is not None and _instant(r.valid_time) > valid_clamp:
                 continue
             candidates.append(r)
 
@@ -129,8 +138,8 @@ class InMemoryBitemporalStore:
         # (i.e. the correction wins over the corrected).
         def sort_key(r: BitemporalRecord):
             return (
-                _utc(r.transaction_time),
-                _utc(r.valid_time),
+                _instant(r.transaction_time),
+                _instant(r.valid_time),
                 1 if r.parent_record_id else 0,
             )
 

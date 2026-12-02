@@ -117,3 +117,21 @@ def test_as_of_orders_repeated_local_hour_by_utc_instant():
 
     assert store.as_of("k").value == "late"
     assert store.as_of("k", transaction_time=first).value == "early"
+
+
+def test_as_of_rejects_naive_cutoff():
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value=1, source="s",
+                                      transaction_time=_ts(0)))
+    with pytest.raises(TypeError, match="timezone-aware"):
+        store.as_of("k", transaction_time=datetime(2026, 4, 17, 12, 0))
+
+
+def test_as_of_handles_datetime_max_with_negative_offset():
+    minus_five = timezone(timedelta(hours=-5))
+    store = InMemoryBitemporalStore()
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value="old", source="s",
+                                      transaction_time=_ts(0)))
+    store.append(BitemporalRecord.new(key="k", valid_time=_ts(0), value="far", source="s",
+                                      transaction_time=datetime.max.replace(tzinfo=minus_five)))
+    assert store.as_of("k").value == "far"
