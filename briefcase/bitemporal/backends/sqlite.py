@@ -32,18 +32,10 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 
 from briefcase._logging import get_logger
 from briefcase.bitemporal.record import BitemporalRecord
+from briefcase.bitemporal.store import _instant
+from briefcase.integrity.canonical import dumps_sorted
 
 logger = get_logger(__name__)
-
-
-def _utc(column: str) -> str:
-    """SQL that compares a timestamp column in real time, not as raw text.
-
-    ``strftime`` resolves the stored offset to UTC and keeps milliseconds;
-    ``COALESCE`` keeps a value SQLite cannot parse comparable (as itself)
-    instead of turning it into NULL, which would drop the row silently.
-    """
-    return f"COALESCE(strftime('%Y-%m-%d %H:%M:%f', {column}), {column})"
 
 
 def _is_readonly_error(exc: BaseException) -> bool:
@@ -101,7 +93,7 @@ def _iso(dt: datetime) -> str:
     Raises ``ValueError`` for an aware time whose UTC form falls outside
     ``datetime.min``..``datetime.max``, which cannot be stored.
     """
-    if dt.tzinfo is None:
+    if dt.utcoffset() is None:
         dt = dt.replace(tzinfo=timezone.utc)
     try:
         return dt.astimezone(timezone.utc).isoformat()
@@ -129,6 +121,28 @@ def _parse_iso(s: str) -> datetime:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
     return dt
+
+
+def _utc_instant(text: Any):
+    """Stored timestamp text as its position on the UTC timeline. Raises
+    ``ValueError`` for anything else, including text that was not UTF-8."""
+    if not isinstance(text, str) or "\ufffd" in text:
+        raise ValueError(f"unreadable timestamp {text!r}")
+    return _instant(_parse_iso(text))
+
+
+def _excluded(timed: Any, clamps: Any) -> bool:
+    """Whether a cutoff excludes the row ``timed``, judged on the times that
+    parse; an unparseable time neither excludes nor admits it."""
+    for index, clamp in clamps:
+        if clamp is None:
+            continue
+        try:
+            if _utc_instant(timed[index]) > clamp:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def _row_to_record(row: sqlite3.Row) -> BitemporalRecord:
@@ -168,7 +182,7 @@ class SqliteBitemporalBackend:
         self.path = path
         self._lock = threading.RLock()
         # Set when legacy non-UTC rows could not be rewritten (a read-only
-        # store). Reads then normalize in SQL so answers stay correct.
+        # store). Reads then load the key's rows and compare UTC instants in Python.
         self._compare_in_utc = False
         if path != ":memory:":
             parent = os.path.dirname(os.path.abspath(path))
@@ -234,12 +248,12 @@ class SqliteBitemporalBackend:
                     raise
                 # An archived or read-only-mounted store still opens for
                 # queries. The rows keep their original representation, so
-                # reads normalize in SQL instead: slower (the comparison is no
-                # longer a plain indexed column) but correct.
+                # as_of/history load all rows of the key and compare exact UTC
+                # instants in Python: slower than the indexed SQL path.
                 self._compare_in_utc = True
                 logger.warning(
                     "%s is read-only, so %d legacy timestamp row(s) keep their "
-                    "original offsets; as_of/history normalize them per query "
+                    "original offsets; as_of/history compare them in Python "
                     "instead, which cannot use the timestamp index.",
                     self.path,
                     len(updates),
@@ -299,12 +313,12 @@ class SqliteBitemporalBackend:
             "key": r.key,
             "valid_time": _iso(r.valid_time),
             "transaction_time": _iso(r.transaction_time),
-            "value_json": json.dumps(r.value, sort_keys=True, default=str),
+            "value_json": dumps_sorted(r.value),
             "source": r.source,
             "decision_id": r.decision,
             "source_trust_level": r.source_trust_level,
             "parent_record_id": r.parent_record_id,
-            "metadata_json": json.dumps(r.metadata or {}, sort_keys=True, default=str),
+            "metadata_json": dumps_sorted(r.metadata or {}),
             "content_hash": r.content_hash(),
         }
 
@@ -313,23 +327,55 @@ class SqliteBitemporalBackend:
     # ------------------------------------------------------------------
 
     def history(self, key: str) -> List[BitemporalRecord]:
-        tt, vt = self._time_exprs()
+        if self._compare_in_utc:
+            timed = self._timed_rows(key)
+            timed.sort(key=lambda t: (_utc_instant(t[0]), _utc_instant(t[1])))
+            return [self._record_at(rowid) for _, _, _, rowid in timed]
         with self._lock:
             cur = self._conn.execute(
-                f"""
+                """
                 SELECT * FROM bitemporal_records
                 WHERE key = ?
-                ORDER BY {tt}, {vt}
+                ORDER BY transaction_time, valid_time
                 """,
                 (key,),
             )
             return [_row_to_record(row) for row in cur.fetchall()]
 
-    def _time_exprs(self):
-        """(transaction_time, valid_time) SQL expressions to order/compare on."""
-        if self._compare_in_utc:
-            return _utc("transaction_time"), _utc("valid_time")
-        return "transaction_time", "valid_time"
+    def _timed_rows(self, key: str) -> List[Any]:
+        """``(transaction_time, valid_time, is correction, rowid)`` for every
+        row of ``key``, in insertion order. Payloads are not read; time text
+        that is not valid UTF-8 comes back with replacement characters, so it
+        fails to parse rather than to fetch."""
+        with self._lock:
+            factory = self._conn.text_factory
+            self._conn.text_factory = lambda b: b.decode("utf-8", "replace")
+            try:
+                cur = self._conn.execute(
+                    "SELECT rowid, transaction_time, valid_time,"
+                    " parent_record_id IS NOT NULL AS is_correction"
+                    " FROM bitemporal_records WHERE key = ? ORDER BY rowid",
+                    (key,),
+                )
+                fetched = cur.fetchall()
+            finally:
+                self._conn.text_factory = factory
+            return [
+                (
+                    row["transaction_time"],
+                    row["valid_time"],
+                    row["is_correction"],
+                    row["rowid"],
+                )
+                for row in fetched
+            ]
+
+    def _record_at(self, rowid: int) -> BitemporalRecord:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM bitemporal_records WHERE rowid = ?", (rowid,)
+            ).fetchone()
+        return _row_to_record(row)
 
     def latest(self, key: str) -> Optional[BitemporalRecord]:
         return self.as_of(key)
@@ -341,14 +387,11 @@ class SqliteBitemporalBackend:
         transaction_time: Optional[datetime] = None,
         valid_time: Optional[datetime] = None,
     ) -> Optional[BitemporalRecord]:
-        tt, vt = self._time_exprs()
-        # The bound value is always well-formed _iso() output, so it needs the
-        # normalization but not the COALESCE fallback (one placeholder, one
-        # parameter).
-        bound = "strftime('%Y-%m-%d %H:%M:%f', ?)" if self._compare_in_utc else "?"
+        if self._compare_in_utc:
+            return self._as_of_in_python(key, transaction_time, valid_time)
         sql = ["SELECT * FROM bitemporal_records WHERE key = ?"]
         params: List[Any] = [key]
-        for column, cutoff in ((tt, transaction_time), (vt, valid_time)):
+        for column, cutoff in (("transaction_time", transaction_time), ("valid_time", valid_time)):
             if cutoff is None:
                 continue
             cutoff_text = _cutoff_iso(cutoff)
@@ -356,18 +399,49 @@ class SqliteBitemporalBackend:
                 continue
             if cutoff_text is False:
                 return None
-            sql.append(f"AND {column} <= {bound}")
+            sql.append(f"AND {column} <= ?")
             params.append(cutoff_text)
         # Order picks the correction-wins-over-corrected tuple; LIMIT 1.
         sql.append(
-            f"ORDER BY {tt} DESC, {vt} DESC, "
-            "(CASE WHEN parent_record_id IS NOT NULL THEN 1 ELSE 0 END) DESC "
-            "LIMIT 1"
+            "ORDER BY transaction_time DESC, valid_time DESC, "
+            "(CASE WHEN parent_record_id IS NOT NULL THEN 1 ELSE 0 END) DESC, "
+            "rowid ASC LIMIT 1"
         )
         with self._lock:
             cur = self._conn.execute(" ".join(sql), params)
             row = cur.fetchone()
             return _row_to_record(row) if row else None
+
+    def _as_of_in_python(
+        self,
+        key: str,
+        transaction_time: Optional[datetime],
+        valid_time: Optional[datetime],
+    ) -> Optional[BitemporalRecord]:
+        """``as_of`` for rows that keep their original offsets: compares exact
+        UTC instants in Python, reading a naive cutoff as UTC like ``_iso``,
+        and picks the same row as the SQL path."""
+        tx_clamp, vt_clamp = (
+            _instant(c if c.utcoffset() is not None else c.replace(tzinfo=timezone.utc))
+            if c is not None else None
+            for c in (transaction_time, valid_time)
+        )
+        # A row any readable time excludes is dropped without parsing the
+        # rest; a time that cannot be parsed raises only for a row that stays.
+        rows = [
+            t for t in self._timed_rows(key)
+            if not _excluded(t, ((0, tx_clamp), (1, vt_clamp)))
+        ]
+        candidates = [
+            (_utc_instant(tx), _utc_instant(vt), is_correction, rowid)
+            for tx, vt, is_correction, rowid in rows
+        ]
+        if not candidates:
+            return None
+        # max() keeps the first of equal keys, the lowest rowid, as the SQL
+        # ORDER BY does.
+        best = max(candidates, key=lambda t: (t[0], t[1], t[2]))
+        return self._record_at(best[3])
 
     def keys(self) -> List[str]:
         with self._lock:

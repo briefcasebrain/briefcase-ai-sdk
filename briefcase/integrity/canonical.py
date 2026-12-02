@@ -49,7 +49,7 @@ import hashlib
 import json
 import math
 from json.encoder import encode_basestring as _encode_basestring
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 HASH_SCHEME_V1 = "json-sorted-1"
 HASH_SCHEME_V2 = "jcs-1"
@@ -73,13 +73,98 @@ def canonical_json(obj: Any, *, fallback: Optional[Callable[[Any], Any]] = None)
     ).encode("utf-8")
 
 
+def _json_key(key: Any) -> Any:
+    """The object key ``json.dumps`` writes for ``key``."""
+    if isinstance(key, str):
+        return key
+    if key is True:
+        return "true"
+    if key is False:
+        return "false"
+    if key is None:
+        return "null"
+    if isinstance(key, int):
+        return int.__repr__(key)
+    if isinstance(key, float):
+        if math.isnan(key):
+            return "NaN"
+        if math.isinf(key):
+            return "Infinity" if key > 0 else "-Infinity"
+        return float.__repr__(key)
+    raise TypeError(
+        f"keys must be str, int, float, bool or None, not {type(key).__name__}"
+    )
+
+
+def _sortable(obj: Any, active: set) -> Any:
+    """``obj`` with each dict whose keys Python cannot order rekeyed by the
+    keys JSON writes for them. Other dicts keep their keys.
+
+    Raises ``ValueError`` when two keys of a rekeyed dict write the same JSON
+    key, or on a circular reference.
+    """
+    if not isinstance(obj, (dict, list, tuple)):
+        return obj
+    if id(obj) in active:
+        raise ValueError("Circular reference detected")
+    active.add(id(obj))
+    try:
+        # Plain loops, not comprehensions: one stack frame per nesting level.
+        if isinstance(obj, (list, tuple)):
+            items = []
+            for item in obj:
+                items.append(_sortable(item, active))
+            return items
+        try:
+            sorted(obj)
+        except TypeError:
+            out: Dict[Any, Any] = {}
+            written = set()
+            for key, value in obj.items():
+                text = _json_key(key)
+                encoded = json.dumps(text)
+                if encoded in written:
+                    raise ValueError(f"dict keys collide as the JSON key {encoded}")
+                written.add(encoded)
+                out[text] = _sortable(value, active)
+            return out
+        kept = {}
+        for key, value in obj.items():
+            kept[key] = _sortable(value, active)
+        return kept
+    finally:
+        active.discard(id(obj))
+
+
+def dumps_sorted(
+    obj: Any,
+    *,
+    separators: Optional[Tuple[str, str]] = None,
+    indent: Optional[int] = None,
+) -> str:
+    """``json.dumps(obj, sort_keys=True, default=str, ...)`` that also encodes
+    a dict whose keys Python cannot order (``{1: "a", "b": 2}``).
+
+    Such a dict sorts by the keys JSON writes for its keys. Every value
+    ``json.dumps`` could sort gives the same text as ``json.dumps``.
+    """
+    kwargs: Dict[str, Any] = {"sort_keys": True, "default": str,
+                              "separators": separators, "indent": indent}
+    try:
+        return json.dumps(obj, **kwargs)
+    except TypeError:
+        return json.dumps(_sortable(obj, set()), **kwargs)
+
+
 def canonical_json_compat(obj: Any) -> str:
     """Legacy canonical encoding: ASCII-escaped ``str`` with ``default=str``.
 
     Byte-compatible with hashes computed by earlier releases; kept only for
-    those call sites. New code should use :func:`canonical_json`.
+    those call sites. New code should use :func:`canonical_json`. Dicts with
+    mixed-type keys, which earlier releases could not hash, sort by their
+    JSON keys (:func:`dumps_sorted`).
     """
-    return json.dumps(obj, sort_keys=True, default=str, separators=(",", ":"))
+    return dumps_sorted(obj, separators=(",", ":"))
 
 
 # --------------------------------------------------------------------------

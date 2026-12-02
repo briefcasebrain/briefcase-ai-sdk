@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import json
 import time
 from collections import OrderedDict
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from briefcase._logging import get_logger
 from briefcase.exporters.base import get_field
+from briefcase.integrity.canonical import dumps_sorted
 from briefcase.routing.base import BaseRouter, RoutingDecision
 from briefcase.routing.internal import InternalRouter
 
@@ -189,7 +189,7 @@ class OPARouter(BaseRouter):
 
     @staticmethod
     def _cache_key(input_doc: dict) -> str:
-        serialised = json.dumps(input_doc, sort_keys=True, default=str)
+        serialised = dumps_sorted(input_doc)
         return hashlib.sha256(serialised.encode()).hexdigest()
 
     # ------------------------------------------------------------------

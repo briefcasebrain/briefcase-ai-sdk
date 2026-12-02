@@ -15,11 +15,18 @@ Writes are refused: a view of the past does not accept new knowledge.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Iterable, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
 from briefcase.bitemporal.store import BitemporalStore, _at_or_before
+
+
+def _as_aware(value: Optional[datetime]) -> Optional[datetime]:
+    """``value``, with a naive time read as UTC."""
+    if value is not None and value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value
 
 
 class AsOfViewWriteError(RuntimeError):
@@ -65,8 +72,10 @@ class AsOfView:
                 "AsOfView requires transaction_time and/or valid_time"
             )
         self._store = store
-        self._tx = transaction_time
-        self._vt = valid_time
+        # A naive clamp reads as UTC, as the SQLite backend reads a naive
+        # cutoff; record times are always aware.
+        self._tx = _as_aware(transaction_time)
+        self._vt = _as_aware(valid_time)
 
     # ------------------------------------------------------------------
     # Context-manager protocol
@@ -107,8 +116,8 @@ class AsOfView:
         valid_time: Optional[datetime] = None,
     ) -> Optional[BitemporalRecord]:
         # Caller-supplied clamps narrow further; they must not widen.
-        tx = transaction_time if transaction_time is not None else self._tx
-        vt = valid_time if valid_time is not None else self._vt
+        tx = _as_aware(transaction_time) if transaction_time is not None else self._tx
+        vt = _as_aware(valid_time) if valid_time is not None else self._vt
         if self._tx is not None and tx is not None and not _at_or_before(tx, self._tx):
             tx = self._tx
         if self._vt is not None and vt is not None and not _at_or_before(vt, self._vt):

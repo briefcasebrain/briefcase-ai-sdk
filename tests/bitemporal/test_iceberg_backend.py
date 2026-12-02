@@ -97,3 +97,17 @@ def test_iceberg_empty_table_queries_are_safe(iceberg_backend):
     assert iceberg_backend.history("missing") == []
     assert iceberg_backend.latest("missing") is None
     assert iceberg_backend.keys() == []
+
+
+def test_iceberg_scan_errors_propagate(iceberg_backend, monkeypatch):
+    """A failed scan must not read as an empty history."""
+    table = iceberg_backend._get_table()
+
+    def broken_scan(*args, **kwargs):
+        raise OSError("warehouse unreachable")
+
+    monkeypatch.setattr(table, "scan", broken_scan)
+    with pytest.raises(OSError, match="unreachable"):
+        iceberg_backend.history("k")
+    with pytest.raises(OSError, match="unreachable"):
+        iceberg_backend.keys()

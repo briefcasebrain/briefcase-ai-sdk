@@ -329,3 +329,274 @@ def test_read_only_store_accepts_a_cutoff_past_the_last_utc_datetime(tmp_path):
         store.close()
     finally:
         os.chmod(db, 0o644)
+
+
+def test_read_only_store_compares_below_a_millisecond(tmp_path):
+    """Legacy rows on a read-only store compare at full microsecond precision."""
+    import sqlite3
+
+    db = str(tmp_path / "ro_micro.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    conn = sqlite3.connect(db)
+    conn.executemany(
+        "INSERT INTO bitemporal_records "
+        "(record_id, key, valid_time, transaction_time, value_json, content_hash) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            ("first", "k", "2026-01-01T10:00:00.000100+05:30",
+             "2026-01-01T10:00:00.000100+05:30", '{"px": 1.0}', "h1"),
+            ("second", "k", "2026-01-01T10:00:00.000600+05:30",
+             "2026-01-01T10:00:00.000600+05:30", '{"px": 2.0}', "h2"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            assert store._compare_in_utc
+            at = datetime(2026, 1, 1, 4, 30, tzinfo=UTC)
+            assert store.as_of("k", transaction_time=at + timedelta(microseconds=50)) is None
+            rec = store.as_of("k", transaction_time=at + timedelta(microseconds=300))
+            assert rec is not None and rec.record_id == "first"
+            assert store.latest("k").record_id == "second"
+            assert [r.record_id for r in store.history("k")] == ["first", "second"]
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_append_accepts_a_value_with_mixed_type_keys():
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        store.append(BitemporalRecord.new(
+            key="k", valid_time=datetime(2026, 4, 17, tzinfo=UTC),
+            value={1: "a", "b": 2}, source="s", metadata={None: 1, "x": 2},
+        ))
+        loaded = store.latest("k")
+        assert loaded.value == {"1": "a", "b": 2}
+        assert loaded.metadata == {"null": 1, "x": 2}
+
+
+def test_append_refuses_keys_that_collide_as_json():
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        with pytest.raises(ValueError, match="collide"):
+            store.append(BitemporalRecord.new(
+                key="k", valid_time=datetime(2026, 4, 17, tzinfo=UTC),
+                value={1: "a", "1": "b"}, source="s",
+            ))
+        assert store.keys() == []
+
+
+def _make_read_only(db):
+    """chmod 0444, or skip where the runner can still write (root)."""
+    os.chmod(db, 0o444)
+    if os.access(db, os.W_OK):
+        os.chmod(db, 0o644)
+        pytest.skip("the runner can write a 0444 file")
+
+
+def _seed_rows(db, rows):
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    conn.executemany(
+        "INSERT INTO bitemporal_records "
+        "(record_id, key, valid_time, transaction_time, value_json, content_hash, "
+        "parent_record_id) VALUES (?, 'k', ?, ?, ?, 'h', ?)",
+        rows,
+    )
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_as_of_breaks_a_full_tie_by_insertion_order(tmp_path, read_only):
+    """Both query paths return the first inserted of fully tied rows."""
+    db = str(tmp_path / "tie.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    t = "2026-01-01T01:00:00+01:00"
+    _seed_rows(db, [("A", t, t, "1", None), ("B", t, t, "2", None)])
+    if read_only:
+        _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            assert store._compare_in_utc is read_only
+            assert store.latest("k").record_id == "A"
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_read_only_store_prefers_a_correction_with_an_empty_parent_id(tmp_path):
+    db = str(tmp_path / "ro_parent.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    t = "2026-01-01T01:00:00+01:00"
+    _seed_rows(db, [("A", t, t, "1", None), ("B", t, t, "2", "")])
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            assert store.latest("k").record_id == "B"
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_read_only_store_does_not_decode_rows_past_the_cutoff(tmp_path):
+    db = str(tmp_path / "ro_decode.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    early, late = "2026-01-01T01:00:00+01:00", "2026-01-02T01:00:00+01:00"
+    _seed_rows(db, [("A", early, early, "1", None)])
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO bitemporal_records (record_id, key, valid_time, transaction_time,"
+        " value_json, content_hash, parent_record_id)"
+        " VALUES ('B', 'k', ?, ?, CAST(X'FF' AS TEXT), 'h', CAST(X'FF' AS TEXT))",
+        (late, late),
+    )
+    conn.commit()
+    conn.close()
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            cutoff = datetime(2026, 1, 1, 12, tzinfo=UTC)
+            assert store.as_of("k", transaction_time=cutoff).record_id == "A"
+    finally:
+        os.chmod(db, 0o644)
+
+
+@pytest.mark.skipif(not hasattr(__import__("time"), "tzset"), reason="needs time.tzset")
+def test_as_of_reads_a_tzinfo_without_an_offset_as_utc(monkeypatch):
+    """Not as local time: in India, local midnight is 18:30 UTC the day before."""
+    import time
+    from datetime import tzinfo
+
+    class NoOffset(tzinfo):
+        def utcoffset(self, dt):
+            return None
+
+        def dst(self, dt):
+            return None
+
+    monkeypatch.setenv("TZ", "Asia/Kolkata")
+    time.tzset()
+    try:
+        midnight = datetime(2026, 4, 17, tzinfo=UTC)
+        with SqliteBitemporalBackend(":memory:", wal=False) as store:
+            store.append(BitemporalRecord.new(key="k", valid_time=midnight, value=1,
+                                              source="s", transaction_time=midnight))
+            cutoff = datetime(2026, 4, 17, tzinfo=NoOffset())
+            assert store.as_of("k", transaction_time=cutoff) is not None
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_read_only_store_does_not_parse_times_of_rows_past_the_cutoff(tmp_path):
+    db = str(tmp_path / "ro_parse.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    # B ends in +00:00, so opening the store does not try to rewrite it.
+    early, late = "2026-01-01T01:00:00+01:00", "2026-01-03T00:00:00+00:00"
+    _seed_rows(db, [("A", early, early, "1", None), ("B", "bad+00:00", late, "2", None)])
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            cutoff = datetime(2026, 1, 2, tzinfo=UTC)
+            assert store.as_of("k", transaction_time=cutoff).record_id == "A"
+    finally:
+        os.chmod(db, 0o644)
+
+
+@pytest.mark.parametrize("bad_value", ["CAST(X'FF2B30303A3030' AS TEXT)"])  # not UTF-8
+@pytest.mark.parametrize("bad_column", ["transaction_time", "valid_time"])
+def test_read_only_store_ignores_unreadable_times_the_other_cutoff_excludes(
+    tmp_path, bad_column, bad_value
+):
+    """B is excluded by the cutoff on its readable column; its other column is
+    never parsed or decoded."""
+    import sqlite3
+
+    db = str(tmp_path / "ro_unreadable.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    early = "2026-01-01T01:00:00+01:00"
+    _seed_rows(db, [("A", early, early, "1", None)])
+    good = "2026-01-03T00:00:00+00:00"
+    other = "valid_time" if bad_column == "transaction_time" else "transaction_time"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        f"INSERT INTO bitemporal_records (record_id, key, {other}, {bad_column},"
+        " value_json, content_hash)"
+        f" VALUES ('B', 'k', ?, {bad_value}, '2', 'h')",
+        (good,),
+    )
+    conn.commit()
+    conn.close()
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            cutoff = datetime(2026, 1, 2, tzinfo=UTC)
+            for cutoffs in ({other: cutoff}, {other: cutoff, bad_column: cutoff}):
+                rec = store.as_of("k", **cutoffs)
+                assert rec is not None and rec.record_id == "A"
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_read_only_utf16_store_answers_as_of(tmp_path):
+    import sqlite3
+
+    db = str(tmp_path / "ro_utf16.db")
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA encoding = 'UTF-16le'")
+    conn.execute("CREATE TABLE fix_encoding (x)")  # the encoding sticks once the file has content
+    assert conn.execute("PRAGMA encoding").fetchone()[0] == "UTF-16le"
+    conn.close()
+    SqliteBitemporalBackend(db, wal=False).close()
+    t = "2026-01-01T01:00:00+01:00"
+    _seed_rows(db, [("A", t, t, "1", None)])
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            assert store._compare_in_utc
+            assert store.latest("k").record_id == "A"
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_read_only_store_does_not_read_invalid_utf8_as_a_time(tmp_path):
+    """A time whose separator byte is not UTF-8 is unreadable, not a date."""
+    import sqlite3
+
+    db = str(tmp_path / "ro_sep.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    # A ends in +00:00 so opening skips it; the legacy row on another key
+    # makes the store fall back to comparing in Python.
+    legacy = "2026-01-01T01:00:00+01:00"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "INSERT INTO bitemporal_records (record_id, key, valid_time, transaction_time,"
+        " value_json, content_hash) VALUES ('L', 'other', ?, ?, '0', 'h')",
+        (legacy, legacy),
+    )
+    conn.execute(
+        "INSERT INTO bitemporal_records (record_id, key, valid_time, transaction_time,"
+        " value_json, content_hash) VALUES ('A', 'k', '2026-01-01T00:00:00+00:00',"
+        " CAST(X'323032362D30312D3033FF30303A30303A30302B30303A3030' AS TEXT), '1', 'h')",
+    )
+    conn.commit()
+    conn.close()
+    _make_read_only(db)
+    try:
+        with SqliteBitemporalBackend(db, wal=False) as store:
+            cutoff = datetime(2026, 1, 2, tzinfo=UTC)
+            with pytest.raises(ValueError, match="unreadable"):
+                store.as_of("k", transaction_time=cutoff, valid_time=cutoff)
+    finally:
+        os.chmod(db, 0o644)
+
+
+def test_a_stored_time_that_is_not_text_is_unreadable():
+    """A BLOB time reads as unreadable (ValueError), which the read-only
+    cutoff filter skips, not as a TypeError."""
+    from briefcase.bitemporal.backends.sqlite import _utc_instant
+
+    with pytest.raises(ValueError, match="unreadable"):
+        _utc_instant(b"2026-01-01T00:00:00+00:00")
