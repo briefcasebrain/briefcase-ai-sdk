@@ -28,7 +28,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   each record, not the batch.
 - `PolicyRegistry.publish` writes a string label through `append_unique`, not
   `append`, on the in-memory and SQLite stores. A store subclass that enforces
-  write rules in `append` must enforce them in `append_unique` too.
+  write rules in `append` or `append_many` must enforce them in `append_unique`
+  too.
 
 ## [7.0.0] - 2026-12-02
 
