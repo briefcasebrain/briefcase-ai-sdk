@@ -240,10 +240,24 @@ def test_bundle_keeps_tuples_and_surrogate_keys_as_built():
     from briefcase.compliance.examiner import _string_keys
 
     pair = chr(0xD800) + chr(0xDC00)
-    value = {"codes": (1, 2), pair: 1, chr(0x10000): 2, 3: [{4: 5}]}
-    out = _string_keys(value)
+    strings = {pair: 1, chr(0x10000): 2}
+    assert _string_keys(strings) is strings
+    out = _string_keys({"codes": (1, 2), 3: [{4: 5}]})
     assert out["codes"] == (1, 2)
-    assert out[pair] == 1 and out[chr(0x10000)] == 2
     assert out["3"] == [{"4": 5}]
     with pytest.raises(ValueError, match="collide"):
         _string_keys({1: "a", "1": "b"})
+
+
+def test_string_keys_leaves_untouched_containers_and_rejects_encoded_collisions():
+    from collections import namedtuple
+
+    from briefcase.compliance.examiner import _string_keys
+
+    Point = namedtuple("Point", "x y")
+    plain = {"p": Point(1, 2), "l": [1]}
+    assert _string_keys(plain) is plain
+    rekeyed = _string_keys({"p": Point({1: 2}, 3)})
+    assert isinstance(rekeyed["p"], Point) and rekeyed["p"].x == {"1": 2}
+    with pytest.raises(ValueError, match="collide"):
+        _string_keys({1: 0, chr(0xD800) + chr(0xDC00): 1, chr(0x10000): 2})

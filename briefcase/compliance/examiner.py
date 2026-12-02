@@ -46,20 +46,34 @@ def _canonical_json(value: Any) -> str:
 
 def _string_keys(value: Any) -> Any:
     """``value`` with every non-string dict key replaced by the key JSON writes
-    for it, so the hash is the same before and after export. Raises
-    ``ValueError`` when two keys of one dict write the same JSON key."""
+    for it, so the hash is the same before and after export. Containers with no
+    such key anywhere inside are returned as they are. Raises ``ValueError``
+    when two keys of a rewritten dict write the same JSON key."""
     if isinstance(value, dict):
+        rewrite = any(not isinstance(key, str) for key in value)
+        items = {key: _string_keys(item) for key, item in value.items()}
+        if not rewrite and all(items[key] is item for key, item in value.items()):
+            return value
+        if not rewrite:
+            return items
         out: Dict[str, Any] = {}
-        for key, item in value.items():
+        written = set()
+        for key, item in items.items():
             text = key if isinstance(key, str) else _json_key(key)
-            if text in out:
-                raise ValueError(f"dict keys collide as the JSON key {text!r}")
-            out[text] = _string_keys(item)
+            encoded = json.dumps(text)
+            if encoded in written:
+                raise ValueError(f"dict keys collide as the JSON key {encoded}")
+            written.add(encoded)
+            out[text] = item
         return out
-    if isinstance(value, list):
-        return [_string_keys(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_string_keys(item) for item in value)
+    if isinstance(value, (list, tuple)):
+        converted = [_string_keys(item) for item in value]
+        if all(new is old for new, old in zip(converted, value)):
+            return value
+        if isinstance(value, list):
+            return converted
+        make = getattr(type(value), "_make", None)
+        return make(converted) if callable(make) else type(value)(converted)
     return value
 
 
