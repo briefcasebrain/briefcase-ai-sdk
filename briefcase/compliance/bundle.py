@@ -50,7 +50,9 @@ from briefcase.compliance.signers import (
     check_signature,
 )
 from briefcase.integrity import merkle
-from briefcase.integrity.canonical import HASH_SCHEME_V2, canonical_json_compat, canonical_json_v2, parse_canonical_text
+from briefcase.integrity.canonical import (
+    HASH_SCHEME_V2, canonical_json_compat, canonical_json_v2, dumps_sorted, parse_canonical_text,
+)
 from briefcase.integrity.evidence import (
     EvidenceFormatError,
     VerifyReport,
@@ -336,8 +338,23 @@ def load_legacy(path: Union[str, Path]) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _unique_members(pairs: List[Any]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"examiner content has two members named {key!r}")
+        out[key] = value
+    return out
+
+
 def examiner_content_hash(payload: Dict[str, Any]) -> str:
-    """The format-1 content hash: ``ExaminerBundle._compute_hash`` exactly."""
+    """The format-1 content hash, which ``ExaminerBundle._compute_hash`` uses.
+
+    It hashes the content as it reads back from JSON, so a bundle hashes the
+    same before and after export. Content whose JSON has two members with one
+    name (``{1: x, "1": y}`` cannot be written; two NaN keys can) raises
+    ``ValueError``.
+    """
     body = {
         "schema_version": payload.get("schema_version", "1"),
         "decision": payload.get("decision"),
@@ -345,7 +362,13 @@ def examiner_content_hash(payload: Dict[str, Any]) -> str:
         "evidence": payload.get("evidence") or [],
         "as_of_transaction_time": payload.get("as_of_transaction_time"),
     }
-    return "sha256:" + hashlib.sha256(canonical_json_compat(body).encode()).hexdigest()
+    return exported_content_hash(body)
+
+
+def exported_content_hash(body: Dict[str, Any]) -> str:
+    """``sha256:`` of the compat encoding of ``body`` as it reads back from JSON."""
+    exported = json.loads(dumps_sorted(body), object_pairs_hook=_unique_members)
+    return "sha256:" + hashlib.sha256(canonical_json_compat(exported).encode()).hexdigest()
 
 
 def legacy_signature_record(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -369,7 +392,7 @@ def inspect_bundle(path: Union[str, Path]) -> Dict[str, Any]:
         roles: Dict[str, int] = {}
         with zipfile.ZipFile(path) as zf:
             names = sorted(zf.namelist())
-            for raw in zf.read("records.jsonl").decode("utf-8").splitlines() if "records.jsonl" in names else []:
+            for raw in zf.read("records.jsonl").decode("utf-8").split("\n") if "records.jsonl" in names else []:
                 if raw.strip():
                     role = json.loads(raw).get("role", "record")
                     roles[role] = roles.get(role, 0) + 1
@@ -590,7 +613,7 @@ def _verify_v2(path: Path, manifest: Dict[str, Any], pins: Pins) -> VerifyReport
         report.last_checkpoint_seq = max(int(c["seq"]) for c in checkpoints)
 
     by_role: Dict[str, List[Any]] = {}
-    for number, raw in enumerate(contents.get("records.jsonl", b"").decode("utf-8").splitlines(), 1):
+    for number, raw in enumerate(contents.get("records.jsonl", b"").decode("utf-8").split("\n"), 1):
         if not raw.strip():
             continue
         try:

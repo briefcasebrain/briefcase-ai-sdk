@@ -22,7 +22,6 @@ signed commit / WORM record — outside the scope of this module.
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -159,8 +158,9 @@ class ExaminerBundle:
         }
 
     def _compute_hash(self) -> str:
-        payload = _canonical_json(self._hashable_payload())
-        return "sha256:" + hashlib.sha256(payload.encode()).hexdigest()
+        from briefcase.compliance.bundle import exported_content_hash
+
+        return exported_content_hash(self._hashable_payload())
 
     def verify(self) -> None:
         """Raise :class:`BundleIntegrityError` if the bundle is inconsistent."""
@@ -243,7 +243,7 @@ class ExaminerBundle:
             return cls.from_dict(legacy)
         with zipfile.ZipFile(path) as zf:
             manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
-            lines = [json.loads(raw) for raw in zf.read("records.jsonl").decode("utf-8").splitlines() if raw.strip()]
+            lines = [json.loads(raw) for raw in zf.read("records.jsonl").decode("utf-8").split("\n") if raw.strip()]
         if manifest.get("subject") != "examiner":
             raise BundleIntegrityError("%s is a %r bundle, not an examiner bundle" % (path, manifest.get("subject")))
         context = manifest.get("context") or {}

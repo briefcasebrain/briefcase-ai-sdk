@@ -118,11 +118,13 @@ def level_changes(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
 # Identity and session variables of the environment the harness itself runs in. A tool under
 # test must not inherit them: they would end up in captured payloads and could authenticate.
 _SCRUB_ENV_PREFIXES = ("CLAUDE", "ANTHROPIC", "OPENAI", "CODEX", "GEMINI", "GOOGLE_", "GITHUB_TOKEN",
-                       "GH_TOKEN", "COPILOT", "OTEL_", "AI_AGENT", "SESSION_INGRESS")
+                       "GH_TOKEN", "COPILOT", "OTEL_", "AI_AGENT", "SESSION_INGRESS",
+                       "ENABLE_ENHANCED_TELEMETRY", "ENABLE_BETA_TRACING", "BETA_TRACING")
 
 
 def clean_env(home: Path, extra: Optional[Dict[str, str]] = None, path_prepend: Sequence[Path] = ()) -> Dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith(_SCRUB_ENV_PREFIXES)}
+    # connect matches these names case-insensitively, so the scrub does too.
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(_SCRUB_ENV_PREFIXES)}
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
     env["BRIEFCASE_HOME"] = str(home / ".briefcase")

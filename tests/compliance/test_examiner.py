@@ -202,3 +202,94 @@ def test_bundle_to_json_accepts_evidence_with_mixed_type_keys():
     bundle = ExaminerBundle({}, None, [{"value": {1: "a", "b": 2}}])
     revived = ExaminerBundle.from_json(bundle.to_json())
     assert revived.evidence == [{"value": {"1": "a", "b": 2}}]
+
+
+def test_bundle_with_int_keys_verifies_after_a_json_round_trip():
+    evidence, reg, decision, _ = _build_scenario()
+    scores = BitemporalRecord.new(
+        key="scores", valid_time=_ts(0), value={2: "low", 10: "high"},
+        source="model", transaction_time=_ts(0),
+    )
+    evidence.append(scores)
+    decision.evidence_refs.append(scores.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    bundle.verify()
+    ExaminerBundle.from_json(bundle.to_json()).verify()
+
+
+def test_bundle_hash_of_string_keyed_content_is_unchanged():
+    import hashlib
+
+    from briefcase.integrity.canonical import canonical_json_compat
+
+    evidence, reg, decision, ofac_clean = _build_scenario()
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    payload = {
+        "schema_version": "1",
+        "decision": decision.to_dict(),
+        "policy": reg.get("payout_router", as_of_transaction_time=decision.decided_at,
+                          as_of_valid_time=decision.decided_at).to_dict(),
+        "evidence": [ofac_clean.to_dict()],
+        "as_of_transaction_time": decision.decided_at.isoformat(),
+    }
+    expected = "sha256:" + hashlib.sha256(canonical_json_compat(payload).encode()).hexdigest()
+    assert bundle.content_hash == expected
+
+
+def test_bundle_keeps_its_content_as_built_and_verifies_after_export():
+    from collections import OrderedDict, namedtuple
+
+    Point = namedtuple("Point", "x y")
+    evidence, reg, decision, _ = _build_scenario()
+    value = OrderedDict([("p", Point({1: "a"}, (2, 3))),
+                         ("s", {1: 0, chr(0xD800) + chr(0xDC00): 1, chr(0xE000): 2})])
+    odd = BitemporalRecord.new(key="odd", valid_time=_ts(0), value=value,
+                               source="model", transaction_time=_ts(0))
+    evidence.append(odd)
+    decision.evidence_refs.append(odd.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    kept = next(e for e in bundle.evidence if e["record_id"] == odd.record_id)["value"]
+    assert type(kept) is OrderedDict and kept == value
+    assert isinstance(kept["p"], Point) and 1 in kept["p"].x
+    bundle.verify()
+    ExaminerBundle.from_json(bundle.to_json()).verify()
+
+
+def test_hash_helper_agrees_and_duplicate_json_members_are_refused():
+    from briefcase.compliance.bundle import examiner_content_hash
+
+    evidence, reg, decision, _ = _build_scenario()
+    scores = BitemporalRecord.new(key="scores", valid_time=_ts(0), value={2: "low", 10: "high"},
+                                  source="model", transaction_time=_ts(0))
+    evidence.append(scores)
+    decision.evidence_refs.append(scores.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert examiner_content_hash(bundle.to_dict()) == bundle.content_hash
+
+    bundle.evidence[0]["value"] = {float("nan"): 1, float("nan"): 2}
+    with pytest.raises(ValueError, match="two members"):
+        bundle.verify()
+
+
+def test_format_2_bundle_with_a_line_separator_in_a_string_verifies(tmp_path):
+    from briefcase.compliance import verify_bundle
+
+    evidence, reg, decision, _ = _build_scenario()
+    note = BitemporalRecord.new(key="note", valid_time=_ts(0), value={"text": "a b"},
+                                source="analyst", transaction_time=_ts(0))
+    evidence.append(note)
+    decision.evidence_refs.append(note.record_id)
+    path = tmp_path / "b.zip"
+    ExaminerBundle.build(decision, evidence, reg).to_bundle(path)
+    report = verify_bundle(path)
+    assert report.intact, report.problems
+
+
+def test_empty_evidence_replaced_by_none_fails_verify():
+    evidence, reg, decision, _ = _build_scenario()
+    decision.evidence_refs.clear()
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert bundle.evidence == []
+    bundle.evidence = None
+    with pytest.raises(BundleIntegrityError):
+        bundle.verify()

@@ -9,7 +9,7 @@ without needing a real kdb+ instance.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any
 
 import pytest
@@ -272,3 +272,27 @@ def test_trailing_newline_in_key_is_rejected(fake_conn):
 def test_trailing_newline_in_table_name_is_rejected():
     with pytest.raises(ValueError):
         KdbBitemporalBackend(table="bitemporal_records\n")
+
+
+def test_append_correction_orders_a_repeated_local_hour_by_utc(fake_conn: FakeConn) -> None:
+    class NewYorkFallBack(tzinfo):
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
+
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
+    # 2026-11-01 01:30 EDT is 05:30Z; 01:10 EST, after the clocks fall back, is 06:10Z.
+    parent = BitemporalRecord.new(
+        key="k",
+        valid_time=datetime(2026, 11, 1, 1, 30, tzinfo=ny),
+        transaction_time=datetime(2026, 11, 1, 1, 30, tzinfo=ny),
+        value={"px": 1.0},
+        source="test",
+    )
+    later = datetime(2026, 11, 1, 1, 10, fold=1, tzinfo=ny)
+    assert later.astimezone(UTC) > parent.transaction_time.astimezone(UTC)
+    backend = KdbBitemporalBackend(host="localhost", port=5000)
+    correction = backend.append_correction(parent, {"px": 1.1}, later, source="feed")
+    assert correction.parent_record_id == parent.record_id

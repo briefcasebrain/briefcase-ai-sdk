@@ -58,7 +58,8 @@ Install commands come from each vendor's documentation (checked 2026-11-21) and 
 
 Everything happens in temp directories removed at the end: a temp HOME, an isolated npm prefix, a temp project.
 It never touches your real tool configuration. The harness removes `CLAUDE*`, `ANTHROPIC*`, `OPENAI*`, `GEMINI*`,
-`COPILOT*` and `OTEL_*` variables from the environment it hands the tool, so no identity or credential leaks in.
+`COPILOT*` and `OTEL_*` variables, and the `ENABLE_ENHANCED_TELEMETRY`, `ENABLE_BETA_TRACING` and `BETA_TRACING`
+switches, from the environment it hands the tool, so no identity or credential leaks in.
 The telemetry step talks only to `127.0.0.1`: a local stub answers the tool's model API call with a canned
 "ok", and a tee records the tool's OTLP requests and forwards them to a real `briefcase-ai receive`. The tool's
 telemetry is its own; only the model's answer is canned.
