@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.1.1] - 2026-12-02
+
+### Fixed
+- `ExaminerBundle.content_hash` and `examiner_content_hash` hash the content as
+  it reads back after `to_json`, so a bundle with non-string dict keys (for
+  example `{2: ..., 10: ...}`) verifies both before and after export. The built
+  bundle keeps its content as given, and every bundle that already verified
+  after export keeps the same hash. Content whose JSON would hold two members
+  with one name raises `ValueError`.
+- `verify_bundle` splits `records.jsonl` on newlines only, as the TypeScript
+  verifier does, so a record holding U+2028 or another Unicode line break is no
+  longer reported as `malformed_record`.
+- `KdbBitemporalBackend.append_correction` compares the correction time with the
+  original's on the UTC timeline, so a correction made during the repeated hour
+  after a daylight-saving fall-back is no longer refused when both times share a
+  time zone.
+
 ## [7.1.0] - 2026-12-02
 
 ### Added
