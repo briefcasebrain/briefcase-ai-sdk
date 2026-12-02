@@ -253,3 +253,33 @@ def test_bundle_keeps_its_content_as_built_and_verifies_after_export():
     assert isinstance(kept["p"], Point) and 1 in kept["p"].x
     bundle.verify()
     ExaminerBundle.from_json(bundle.to_json()).verify()
+
+
+def test_hash_helper_agrees_and_duplicate_json_members_are_refused():
+    from briefcase.compliance.bundle import examiner_content_hash
+
+    evidence, reg, decision, _ = _build_scenario()
+    scores = BitemporalRecord.new(key="scores", valid_time=_ts(0), value={2: "low", 10: "high"},
+                                  source="model", transaction_time=_ts(0))
+    evidence.append(scores)
+    decision.evidence_refs.append(scores.record_id)
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert examiner_content_hash(bundle.to_dict()) == bundle.content_hash
+
+    bundle.evidence[0]["value"] = {float("nan"): 1, float("nan"): 2}
+    with pytest.raises(ValueError, match="two members"):
+        bundle.verify()
+
+
+def test_format_2_bundle_with_a_line_separator_in_a_string_verifies(tmp_path):
+    from briefcase.compliance import verify_bundle
+
+    evidence, reg, decision, _ = _build_scenario()
+    note = BitemporalRecord.new(key="note", valid_time=_ts(0), value={"text": "a b"},
+                                source="analyst", transaction_time=_ts(0))
+    evidence.append(note)
+    decision.evidence_refs.append(note.record_id)
+    path = tmp_path / "b.zip"
+    ExaminerBundle.build(decision, evidence, reg).to_bundle(path)
+    report = verify_bundle(path)
+    assert report.intact, report.problems
