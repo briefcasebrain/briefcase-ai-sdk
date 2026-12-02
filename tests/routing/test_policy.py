@@ -1,6 +1,6 @@
 """Tests for versioned routing policies."""
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 
@@ -298,3 +298,23 @@ def test_agent_router_rejects_naive_decided_at():
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     with pytest.raises(ValueError, match="timezone-aware"):
         router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20))
+
+
+def test_agent_router_rejects_naive_transaction_cutoff():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, as_of_transaction_time=datetime(2026, 4, 20))
+
+
+def test_agent_router_rejects_tzinfo_without_offset():
+    class NoOffset(tzinfo):
+        def utcoffset(self, dt):
+            return None
+
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20, tzinfo=NoOffset()))

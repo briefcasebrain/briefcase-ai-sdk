@@ -366,18 +366,23 @@ class AgentRouter:
     ) -> AgentRoutingDecision:
         """Evaluate the policy against ``context`` and record the decision.
 
-        ``decided_at`` pins the decision timestamp and must be
-        timezone-aware. It defaults to ``as_of_transaction_time`` when that
-        is given, else now. Pin it for deterministic replay and tests, since
-        downstream as-of reconstruction (e.g. ExaminerBundle) clamps to it.
+        ``decided_at`` and ``as_of_transaction_time`` must be
+        timezone-aware. ``decided_at`` pins the decision timestamp; it
+        defaults to ``as_of_transaction_time`` when that is given, else now.
+        Pin it for deterministic replay and tests, since downstream as-of
+        reconstruction (e.g. ExaminerBundle) clamps to it.
 
         The policy is the latest version published by
         ``as_of_transaction_time`` whose ``valid_from`` is not after
         ``decided_at``.
         """
-        if decided_at is not None and decided_at.tzinfo is None:
-            raise ValueError("decided_at must be timezone-aware")
         effective_at = decided_at or as_of_transaction_time or _utcnow()
+        for name, value in (
+            ("decided_at", decided_at),
+            ("as_of_transaction_time", as_of_transaction_time),
+        ):
+            if value is not None and value.utcoffset() is None:
+                raise ValueError(f"{name} must be timezone-aware")
         policy = self._registry.get(
             self._policy_id,
             as_of_transaction_time=as_of_transaction_time,
