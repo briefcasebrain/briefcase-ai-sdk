@@ -282,3 +282,19 @@ def test_agent_router_raises_when_only_version_is_not_yet_effective():
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     with pytest.raises(LookupError):
         router.route({"jurisdiction": "US"}, decided_at=_ts(5))
+
+
+def test_agent_router_records_transaction_clamp_as_decision_time():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "US"}, as_of_transaction_time=_ts(5))
+    assert d.decided_at == _ts(5)
+
+
+def test_agent_router_rejects_naive_decided_at():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20))
