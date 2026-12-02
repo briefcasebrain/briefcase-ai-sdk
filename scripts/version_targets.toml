@@ -84,3 +84,65 @@ id = "cargo_lock_python"
 path = "Cargo.lock"
 pattern = '(?m)^(?P<pre>name = "briefcase-python"\nversion = ")(?P<version>[^"]+)(?P<post>")$'
 replacement = '{pre}{version}{post}'
+
+# Each npm package-lock.json repeats the package version at the top and under packages[""].
+[[targets]]
+id = "npm_lock_native_top"
+path = "bindings/node/package-lock.json"
+pattern = '(?m)^(?P<pre>  "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_native_root_package"
+path = "bindings/node/package-lock.json"
+pattern = '(?m)^(?P<pre>    "": \{\n      "name": "[^"]+",\n      "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_auto_top"
+path = "js/auto/package-lock.json"
+pattern = '(?m)^(?P<pre>  "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_auto_root_package"
+path = "js/auto/package-lock.json"
+pattern = '(?m)^(?P<pre>    "": \{\n      "name": "[^"]+",\n      "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_controls_top"
+path = "js/controls/package-lock.json"
+pattern = '(?m)^(?P<pre>  "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_controls_root_package"
+path = "js/controls/package-lock.json"
+pattern = '(?m)^(?P<pre>    "": \{\n      "name": "[^"]+",\n      "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_runtime_top"
+path = "js/runtime/package-lock.json"
+pattern = '(?m)^(?P<pre>  "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "npm_lock_runtime_root_package"
+path = "js/runtime/package-lock.json"
+pattern = '(?m)^(?P<pre>    "": \{\n      "name": "[^"]+",\n      "version": ")(?P<version>[^"]+)(?P<post>",)$'
+replacement = '{pre}{version}{post}'
+
+# Standalone crates that depend on briefcase-core by path keep their own lockfiles.
+[[targets]]
+id = "cargo_lock_examples_core"
+path = "examples/rust/Cargo.lock"
+pattern = '(?m)^(?P<pre>name = "briefcase-core"\nversion = ")(?P<version>[^"]+)(?P<post>")$'
+replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "cargo_lock_native_oracle_core"
+path = "scripts/pricing/native_oracle/Cargo.lock"
+pattern = '(?m)^(?P<pre>name = "briefcase-core"\nversion = ")(?P<version>[^"]+)(?P<post>")$'
+replacement = '{pre}{version}{post}'
