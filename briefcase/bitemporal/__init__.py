@@ -42,7 +42,9 @@ Example
 from briefcase.bitemporal.record import BitemporalRecord
 from briefcase.bitemporal.store import (
     BitemporalStore,
+    DuplicateValueError,
     InMemoryBitemporalStore,
+    UniqueAppendStore,
 )
 from briefcase.bitemporal.asof import AsOfView
 from briefcase.bitemporal.corrections import append_correction
@@ -51,7 +53,9 @@ from briefcase.bitemporal.ingest import batch_append, stream_append
 __all__ = [
     "BitemporalRecord",
     "BitemporalStore",
+    "DuplicateValueError",
     "InMemoryBitemporalStore",
+    "UniqueAppendStore",
     "AsOfView",
     "append_correction",
     "batch_append",

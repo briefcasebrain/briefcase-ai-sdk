@@ -364,6 +364,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install pytest pytest-mock pytest-asyncio pytest-subtests jsonschema \
             "moto[kms,glue,s3]>=5" "pyiceberg[sql-sqlite,pyiceberg-core]>=0.9" "pyarrow>=14"
+          # Without these, tests/providers/test_redteam_openai.py and
+          # tests/test_mcp.py skip. openai is the tested version; both need 3.10+.
+          if python -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+            pip install openai==3.57.0 "mcp>=1.2,<3"
+          fi
           pip install target/wheels/*.whl
 
       - name: Mypy

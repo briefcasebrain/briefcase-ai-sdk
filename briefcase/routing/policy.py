@@ -35,7 +35,11 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.bitemporal.store import BitemporalStore, InMemoryBitemporalStore
+from briefcase.bitemporal.store import (
+    BitemporalStore,
+    DuplicateValueError,
+    InMemoryBitemporalStore,
+)
 
 
 def _utcnow() -> datetime:
@@ -199,11 +203,14 @@ class PolicyRegistry:
         defaults to now and records when the registry learned of the
         version.
 
-        Raises ``ValueError`` if ``policy.version`` was already published for
-        this policy: a decision names its policy by version label, so each
-        label stands for one published version. The check reads the store's
-        ``history`` and is not atomic with the append, so concurrent publishers
-        of one label can both succeed.
+        Raises :class:`~briefcase.bitemporal.DuplicateValueError` (a
+        ``ValueError``) if ``policy.version`` was already published for this
+        policy: a decision names its policy by version label, so each label
+        stands for one published version. For a ``str`` label on a store with
+        ``append_unique`` (the in-memory store and SQLite) the check and the
+        append are one atomic step among publishers that all use it. Otherwise
+        (Iceberg, kdb+, a non-string label) the check reads ``history`` before
+        the append, so concurrent publishers of one label can both succeed.
         """
         record = BitemporalRecord.new(
             key=f"{self._KEY_PREFIX}{policy.policy_id}",
@@ -213,12 +220,22 @@ class PolicyRegistry:
             transaction_time=transaction_time,
             metadata={"policy_version": policy.version},
         )
+        duplicate = DuplicateValueError(
+            f"policy '{policy.policy_id}' version {policy.version} is already "
+            "published; publish the change under a new version"
+        )
+        # getattr, not isinstance: a proxy may forward append_unique through
+        # __getattr__, which a runtime protocol check does not see.
+        append_unique = getattr(self._store, "append_unique", None)
+        if callable(append_unique) and isinstance(policy.version, str):
+            try:
+                append_unique(record, value_field="version")
+            except DuplicateValueError:
+                raise duplicate from None
+            return record
         for earlier in self._store.history(record.key):
             if earlier.value.get("version") == policy.version:
-                raise ValueError(
-                    f"policy '{policy.policy_id}' version {policy.version} is already "
-                    "published; publish the change under a new version"
-                )
+                raise duplicate
         self._store.append(record)
         return record
 

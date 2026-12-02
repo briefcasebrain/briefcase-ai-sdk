@@ -17,8 +17,16 @@ Concurrency
 SQLite's default write serialization is sufficient for single-writer
 workloads. For multi-writer setups, enable WAL
 (``pragma journal_mode=wal``) and coordinate writers at the application
-layer. For true multi-writer analytics, use
-:class:`IcebergBitemporalBackend` or the enterprise Postgres backend.
+layer. ``append_unique`` checks and appends inside ``BEGIN IMMEDIATE``, which
+holds the database write lock, so it is atomic across threads and processes
+sharing one file, each process opening its own backend (a connection carried
+across ``fork`` is not safe to use). A writer on another connection waits for
+that lock up to the connection's busy timeout (5 s), then raises
+``sqlite3.OperationalError`` (a connection sharing its cache with the lock
+holder raises at once);
+threads sharing one backend wait on its Python lock without a limit. For
+true multi-writer analytics, use :class:`IcebergBitemporalBackend` or the
+enterprise Postgres backend.
 """
 
 from __future__ import annotations
@@ -32,7 +40,12 @@ from typing import Any, Dict, Iterable, List, Optional, Union
 
 from briefcase._logging import get_logger
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.bitemporal.store import _instant
+from briefcase.bitemporal.store import (
+    _duplicate,
+    _holds_value,
+    _instant,
+    _unique_value,
+)
 from briefcase.integrity.canonical import dumps_sorted
 
 logger = get_logger(__name__)
@@ -143,6 +156,25 @@ def _excluded(timed: Any, clamps: Any) -> bool:
         except ValueError:
             continue
     return False
+
+
+_INSERT = """
+INSERT INTO bitemporal_records (
+    record_id, key, valid_time, transaction_time,
+    value_json, source, decision_id, source_trust_level,
+    parent_record_id, metadata_json, content_hash
+) VALUES (
+    :record_id, :key, :valid_time, :transaction_time,
+    :value_json, :source, :decision_id, :source_trust_level,
+    :parent_record_id, :metadata_json, :content_hash
+)
+"""
+
+
+def _rollback_if_began(conn: sqlite3.Connection, began: bool) -> None:
+    """Roll back the transaction a call began, if SQLite has not already."""
+    if began and conn.in_transaction:
+        conn.execute("ROLLBACK")
 
 
 def _row_to_record(row: sqlite3.Row) -> BitemporalRecord:
@@ -284,26 +316,47 @@ class SqliteBitemporalBackend:
         with self._lock:
             try:
                 self._conn.execute("BEGIN")
-                self._conn.executemany(
-                    """
-                    INSERT INTO bitemporal_records (
-                        record_id, key, valid_time, transaction_time,
-                        value_json, source, decision_id, source_trust_level,
-                        parent_record_id, metadata_json, content_hash
-                    ) VALUES (
-                        :record_id, :key, :valid_time, :transaction_time,
-                        :value_json, :source, :decision_id, :source_trust_level,
-                        :parent_record_id, :metadata_json, :content_hash
-                    )
-                    """,
-                    rows,
-                )
+                self._conn.executemany(_INSERT, rows)
                 self._conn.execute("COMMIT")
             except sqlite3.IntegrityError as exc:
                 self._conn.execute("ROLLBACK")
                 raise ValueError(str(exc)) from exc
             except Exception:
                 self._conn.execute("ROLLBACK")
+                raise
+
+    def append_unique(self, record: BitemporalRecord, *, value_field: str) -> None:
+        _unique_value(record, value_field)
+        params = self._record_to_params(record)
+        # Check the field and label as they read back from value_json: a JSON
+        # round trip joins an escaped surrogate pair into one character, and
+        # two keys that serialize alike keep only the last value.
+        field = json.loads(json.dumps(value_field))
+        stored = json.loads(params["value_json"])
+        wanted = stored.get(field)
+        if not isinstance(wanted, str):
+            raise TypeError(f"append_unique needs a dict value with a str {value_field!r}")
+        with self._lock:
+            # A transaction already open on this connection is not ours to
+            # roll back; BEGIN then raises and the caller keeps its state.
+            began = not self._conn.in_transaction
+            try:
+                # IMMEDIATE takes the write lock before the read, so no other
+                # writer can commit between the check and the insert.
+                self._conn.execute("BEGIN IMMEDIATE")
+                for row in self._conn.execute(
+                    "SELECT value_json FROM bitemporal_records WHERE key = ?",
+                    (params["key"],),
+                ):
+                    if _holds_value(json.loads(row[0]), field, wanted):
+                        raise _duplicate(record, value_field, wanted)
+                self._conn.execute(_INSERT, params)
+                self._conn.execute("COMMIT")
+            except sqlite3.IntegrityError as exc:
+                _rollback_if_began(self._conn, began)
+                raise ValueError(str(exc)) from exc
+            except BaseException:
+                _rollback_if_began(self._conn, began)
                 raise
 
     @staticmethod
