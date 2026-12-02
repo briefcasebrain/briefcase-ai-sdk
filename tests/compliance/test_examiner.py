@@ -130,3 +130,20 @@ def test_bundle_reflects_policy_asof_decision():
     # the v1 policy, not v2.
     bundle = ExaminerBundle.build(decision, evidence, reg)
     assert bundle.policy["version"] == "1.0.0"
+
+
+def test_bundle_skips_policy_published_early_but_not_yet_effective():
+    """A version published before the decision but effective after it is not the policy in force."""
+    evidence, reg, decision, _ = _build_scenario()
+    reg.publish(
+        PolicyVersion(
+            policy_id="payout_router",
+            version="2.0.0",
+            rules=[PolicyRule(rule_id="r1", condition={}, choice="USDT")],
+            default_choice=None,
+        ),
+        valid_from=_ts(30),
+        transaction_time=_ts(0) + timedelta(hours=1),
+    )
+    bundle = ExaminerBundle.build(decision, evidence, reg)
+    assert bundle.policy["version"] == "1.0.0"

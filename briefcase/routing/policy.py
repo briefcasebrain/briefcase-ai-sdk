@@ -369,15 +369,22 @@ class AgentRouter:
         ``decided_at`` pins the decision timestamp; it defaults to now.
         Pin it for deterministic replay and tests, since downstream as-of
         reconstruction (e.g. ExaminerBundle) clamps to this value.
+
+        The policy is the latest version published by
+        ``as_of_transaction_time`` whose ``valid_from`` is not after the
+        decision: ``decided_at``, else ``as_of_transaction_time``, else now.
         """
+        now = _utcnow()
+        effective_at = decided_at or as_of_transaction_time or now
         policy = self._registry.get(
             self._policy_id,
             as_of_transaction_time=as_of_transaction_time,
+            as_of_valid_time=effective_at,
         )
         if policy is None:
             raise LookupError(
-                f"no policy '{self._policy_id}' visible as-of "
-                f"{as_of_transaction_time or 'now'}"
+                f"no policy '{self._policy_id}' published by "
+                f"{as_of_transaction_time or 'now'} and in effect at {effective_at}"
             )
         evaluation = policy.select(context)
         candidates = (
@@ -391,5 +398,5 @@ class AgentRouter:
             candidates=candidates,
             evaluation=evaluation,
             evidence_refs=evidence_refs,
-            decided_at=decided_at,
+            decided_at=decided_at or now,
         )

@@ -89,8 +89,8 @@ class ExaminerBundle:
             in ``decision.evidence_refs``. Records are looked up by
             ``record_id`` across all keys.
         policy_registry
-            Registry used to reload the policy version that was in effect
-            at ``as_of_transaction_time``.
+            Registry used to reload the policy version published by
+            ``as_of_transaction_time`` and in effect at ``decision.decided_at``.
         as_of_transaction_time
             Clamp for policy lookup. Defaults to ``decision.decided_at`` so
             the bundle reconstructs the policy as-of the decision.
@@ -101,7 +101,9 @@ class ExaminerBundle:
 
         # Policy as-of the decision.
         policy = policy_registry.get(
-            decision.policy_id, as_of_transaction_time=clamp
+            decision.policy_id,
+            as_of_transaction_time=clamp,
+            as_of_valid_time=decision.decided_at,
         )
         policy_dict = policy.to_dict() if policy is not None else None
 

@@ -258,3 +258,27 @@ def test_agent_router_defaults_decided_at_to_now():
     d = router.route({"jurisdiction": "US"})
     after = datetime.now(UTC)
     assert before <= d.decided_at <= after
+
+
+def test_agent_router_skips_version_not_yet_effective_at_decision():
+    """v2 is published on day 1 but takes effect on day 30. A day-5 decision uses v1."""
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=_ts(30), transaction_time=_ts(1))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(5))
+    assert d.policy_version == "1.0.0"
+    assert d.selected == "USDT"
+
+    later = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(31))
+    assert later.policy_version == "2.0.0"
+    assert later.selected == "USDC"
+
+
+def test_agent_router_raises_when_only_version_is_not_yet_effective():
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(10), transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    with pytest.raises(LookupError):
+        router.route({"jurisdiction": "US"}, decided_at=_ts(5))
