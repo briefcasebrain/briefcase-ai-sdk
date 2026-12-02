@@ -26,6 +26,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `InMemoryBitemporalStore` writes hold a lock, so `append`, `append_many` and
   `append_unique` are safe to call from several threads. `append_many` locks
   each record, not the batch.
+- `PolicyRegistry.publish` writes a string label through `append_unique`, not
+  `append`, on the in-memory and SQLite stores. A store subclass that enforces
+  write rules in `append` must enforce them in `append_unique` too.
 
 ## [7.0.0] - 2026-12-02
 
