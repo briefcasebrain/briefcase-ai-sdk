@@ -92,7 +92,9 @@ def cmd_scrub(args) -> int:
 
 def cmd_changes(args) -> int:
     lines = core.level_changes(_load(args.old), _load(args.new))
-    print("\n".join(lines))
+    # Nothing at all when nothing changed: the workflow opens an issue for a non-empty file.
+    if lines:
+        print("\n".join(lines))
     return 0
 
 
