@@ -9,7 +9,7 @@ without needing a real kdb+ instance.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any
 
 import pytest
@@ -275,9 +275,14 @@ def test_trailing_newline_in_table_name_is_rejected():
 
 
 def test_append_correction_orders_a_repeated_local_hour_by_utc(fake_conn: FakeConn) -> None:
-    from zoneinfo import ZoneInfo
+    class NewYorkFallBack(tzinfo):
+        def utcoffset(self, dt):
+            return timedelta(hours=-5 if dt.fold else -4)
 
-    ny = ZoneInfo("America/New_York")
+        def dst(self, dt):
+            return timedelta(0)
+
+    ny = NewYorkFallBack()
     # 2026-11-01 01:30 EDT is 05:30Z; 01:10 EST, after the clocks fall back, is 06:10Z.
     parent = BitemporalRecord.new(
         key="k",
