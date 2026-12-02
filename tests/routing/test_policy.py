@@ -244,7 +244,7 @@ def test_agent_routing_decision_serialises():
 
 def test_agent_router_pins_decided_at_when_given():
     reg = PolicyRegistry()
-    reg.publish(_v1(), valid_from=_ts(0))
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     d = router.route({"jurisdiction": "US"}, decided_at=_ts(1))
     assert d.decided_at == _ts(1)
@@ -318,3 +318,28 @@ def test_agent_router_rejects_tzinfo_without_offset():
     router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
     with pytest.raises(ValueError, match="timezone-aware"):
         router.route({"jurisdiction": "US"}, decided_at=datetime(2026, 4, 20, tzinfo=NoOffset()))
+
+
+def test_agent_router_ignores_version_published_after_decided_at():
+    """A day-5 decision cannot use a version published on day 10."""
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=_ts(0), transaction_time=_ts(10))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=_ts(5))
+    assert d.policy_version == "1.0.0"
+
+
+def test_agent_router_orders_repeated_local_hour_by_utc():
+    """01:30 in New York occurs twice on 1 Nov 2026; the first is 05:30 UTC."""
+    from zoneinfo import ZoneInfo
+
+    ny = ZoneInfo("America/New_York")
+    first = datetime(2026, 11, 1, 1, 30, fold=0, tzinfo=ny)
+    second = datetime(2026, 11, 1, 1, 30, fold=1, tzinfo=ny)
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    reg.publish(_v2(), valid_from=second, transaction_time=_ts(0))
+    router = AgentRouter(reg, use_case="x", policy_id="stablecoin_router")
+    d = router.route({"jurisdiction": "LATAM"}, decided_at=first)
+    assert d.policy_version == "1.0.0"

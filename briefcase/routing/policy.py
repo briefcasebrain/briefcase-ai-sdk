@@ -373,25 +373,31 @@ class AgentRouter:
         reconstruction (e.g. ExaminerBundle) clamps to it.
 
         The policy is the latest version published by
-        ``as_of_transaction_time`` whose ``valid_from`` is not after
-        ``decided_at``.
+        ``as_of_transaction_time`` (default ``decided_at``, else now) whose
+        ``valid_from`` is not after ``decided_at``.
         """
-        effective_at = decided_at or as_of_transaction_time or _utcnow()
         for name, value in (
             ("decided_at", decided_at),
             ("as_of_transaction_time", as_of_transaction_time),
         ):
             if value is not None and value.utcoffset() is None:
                 raise ValueError(f"{name} must be timezone-aware")
+        # UTC so a repeated local hour compares by instant, not wall clock.
+        effective_at = (decided_at or as_of_transaction_time or _utcnow()).astimezone(
+            timezone.utc
+        )
+        published_by = as_of_transaction_time or decided_at
         policy = self._registry.get(
             self._policy_id,
-            as_of_transaction_time=as_of_transaction_time,
+            as_of_transaction_time=(
+                published_by.astimezone(timezone.utc) if published_by else None
+            ),
             as_of_valid_time=effective_at,
         )
         if policy is None:
             raise LookupError(
                 f"no policy '{self._policy_id}' published by "
-                f"{as_of_transaction_time or 'now'} and in effect at {effective_at}"
+                f"{published_by or 'now'} and in effect at {effective_at}"
             )
         evaluation = policy.select(context)
         candidates = (

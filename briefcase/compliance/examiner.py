@@ -105,12 +105,17 @@ class ExaminerBundle:
             as_of_transaction_time=clamp,
             as_of_valid_time=decision.decided_at,
         )
-        if policy is not None and policy.version != decision.policy_version:
+        if policy is None:
+            raise BundleIntegrityError(
+                f"no policy '{decision.policy_id}' was in effect at the decision "
+                f"time, but the decision used {decision.policy_version}"
+            )
+        if policy.version != decision.policy_version:
             raise BundleIntegrityError(
                 f"policy '{decision.policy_id}' resolves to version {policy.version} "
                 f"at the decision time, but the decision used {decision.policy_version}"
             )
-        policy_dict = policy.to_dict() if policy is not None else None
+        policy_dict = policy.to_dict()
 
         # Evidence records. Lookup is O(N) across keys but bundles are small.
         wanted = set(decision.evidence_refs)

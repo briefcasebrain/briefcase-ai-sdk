@@ -188,3 +188,11 @@ def test_bundle_refuses_policy_version_other_than_the_decisions():
     )
     with pytest.raises(BundleIntegrityError, match="1.1.0"):
         ExaminerBundle.build(decision, evidence, reg)
+
+
+def test_bundle_refuses_when_no_policy_is_in_effect_at_the_decision():
+    """The decision names a version, but none was in effect then: do not seal policy=None."""
+    evidence, reg, decision, _ = _build_scenario()
+    empty = PolicyRegistry()
+    with pytest.raises(BundleIntegrityError, match="no policy"):
+        ExaminerBundle.build(decision, evidence, empty)
