@@ -283,3 +283,49 @@ def test_read_only_store_opens_for_queries(tmp_path):
         store.close()
     finally:
         os.chmod(db, 0o644)
+
+
+def test_as_of_accepts_a_cutoff_past_the_last_utc_datetime():
+    minus_five = timezone(timedelta(hours=-5))
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        store.append(_record(px=1.0))
+        seen = store.as_of("k", transaction_time=datetime.max.replace(tzinfo=minus_five),
+                           valid_time=datetime.max.replace(tzinfo=minus_five))
+        assert seen is not None and seen.value == {"px": 1.0}
+
+
+def test_as_of_cutoff_before_the_first_utc_datetime_sees_nothing():
+    plus_five = timezone(timedelta(hours=5))
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        store.append(BitemporalRecord.new(key="k", valid_time=datetime.min.replace(tzinfo=UTC),
+                                          value=1, source="s",
+                                          transaction_time=datetime.min.replace(tzinfo=UTC)))
+        assert store.as_of("k", transaction_time=datetime.min.replace(tzinfo=plus_five)) is None
+
+
+def test_append_refuses_a_time_outside_the_utc_range_with_value_error():
+    minus_five = timezone(timedelta(hours=-5))
+    far = datetime.max.replace(tzinfo=minus_five)
+    with SqliteBitemporalBackend(":memory:", wal=False) as store:
+        with pytest.raises(ValueError, match="UTC"):
+            store.append(BitemporalRecord.new(key="k", valid_time=far, value=1,
+                                              source="s", transaction_time=far))
+        assert len(store) == 0
+
+
+def test_read_only_store_accepts_a_cutoff_past_the_last_utc_datetime(tmp_path):
+    """The UTC-normalizing comparison must not turn an out-of-range bound into NULL."""
+    import os
+
+    db = str(tmp_path / "ro_max.db")
+    SqliteBitemporalBackend(db, wal=False).close()
+    _seed_legacy_offsets(db)
+    os.chmod(db, 0o444)
+    try:
+        store = SqliteBitemporalBackend(db, wal=False)
+        far = datetime.max.replace(tzinfo=timezone(timedelta(hours=-5)))
+        rec = store.as_of("k", transaction_time=far, valid_time=far)
+        assert rec is not None and rec.record_id == "late"
+        store.close()
+    finally:
+        os.chmod(db, 0o644)

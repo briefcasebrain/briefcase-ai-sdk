@@ -69,6 +69,17 @@ def _instant(value: datetime) -> timedelta:
     return value - _EPOCH
 
 
+def _at_or_before(a: datetime, b: datetime) -> bool:
+    """``a <= b`` on the UTC timeline when both are aware.
+
+    Two naive times compare by wall clock, and a naive time against an aware
+    one raises ``TypeError``, as plain ``<=`` does.
+    """
+    if a.utcoffset() is not None and b.utcoffset() is not None:
+        return _instant(a) <= _instant(b)
+    return a <= b
+
+
 class InMemoryBitemporalStore:
     """Reference implementation. Thread-unsafe — wrap with a lock if needed."""
 

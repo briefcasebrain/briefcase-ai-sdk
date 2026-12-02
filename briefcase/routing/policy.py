@@ -173,7 +173,8 @@ class PolicyRegistry:
     _KEY_PREFIX = "policy:"
 
     def __init__(self, store: Optional[BitemporalStore] = None) -> None:
-        self._store = store or InMemoryBitemporalStore()
+        # An empty store is falsy (it defines __len__), so test for None.
+        self._store = store if store is not None else InMemoryBitemporalStore()
 
     @property
     def store(self) -> BitemporalStore:
@@ -197,6 +198,12 @@ class PolicyRegistry:
         policy was effective in the real world. ``transaction_time``
         defaults to now and records when the registry learned of the
         version.
+
+        Raises ``ValueError`` if ``policy.version`` was already published for
+        this policy: a decision names its policy by version label, so each
+        label stands for one published version. The check reads the store's
+        ``history`` and is not atomic with the append, so concurrent publishers
+        of one label can both succeed.
         """
         record = BitemporalRecord.new(
             key=f"{self._KEY_PREFIX}{policy.policy_id}",
@@ -206,6 +213,12 @@ class PolicyRegistry:
             transaction_time=transaction_time,
             metadata={"policy_version": policy.version},
         )
+        for earlier in self._store.history(record.key):
+            if earlier.value.get("version") == policy.version:
+                raise ValueError(
+                    f"policy '{policy.policy_id}' version {policy.version} is already "
+                    "published; publish the change under a new version"
+                )
         self._store.append(record)
         return record
 

@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Iterable, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.bitemporal.store import BitemporalStore
+from briefcase.bitemporal.store import BitemporalStore, _at_or_before
 
 
 class AsOfViewWriteError(RuntimeError):
@@ -109,9 +109,9 @@ class AsOfView:
         # Caller-supplied clamps narrow further; they must not widen.
         tx = transaction_time if transaction_time is not None else self._tx
         vt = valid_time if valid_time is not None else self._vt
-        if self._tx is not None and tx is not None and tx > self._tx:
+        if self._tx is not None and tx is not None and not _at_or_before(tx, self._tx):
             tx = self._tx
-        if self._vt is not None and vt is not None and vt > self._vt:
+        if self._vt is not None and vt is not None and not _at_or_before(vt, self._vt):
             vt = self._vt
         return self._store.as_of(key, transaction_time=tx, valid_time=vt)
 
@@ -119,8 +119,8 @@ class AsOfView:
         rows = self._store.history(key)
         return [
             r for r in rows
-            if (self._tx is None or r.transaction_time <= self._tx)
-            and (self._vt is None or r.valid_time <= self._vt)
+            if (self._tx is None or _at_or_before(r.transaction_time, self._tx))
+            and (self._vt is None or _at_or_before(r.valid_time, self._vt))
         ]
 
     def keys(self) -> List[str]:

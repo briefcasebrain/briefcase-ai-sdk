@@ -18,7 +18,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
-from briefcase.bitemporal.store import BitemporalStore
+from briefcase.bitemporal.store import BitemporalStore, _at_or_before
 
 
 def append_correction(
@@ -62,7 +62,7 @@ def append_correction(
         metadata=new_metadata,
     )
 
-    if correction.transaction_time <= original.transaction_time:
+    if _at_or_before(correction.transaction_time, original.transaction_time):
         raise ValueError(
             "correction.transaction_time must be strictly after the "
             "original's transaction_time"

@@ -28,7 +28,7 @@ import os
 import sqlite3
 import threading
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Union
 
 from briefcase._logging import get_logger
 from briefcase.bitemporal.record import BitemporalRecord
@@ -96,10 +96,32 @@ END;
 
 
 def _iso(dt: datetime) -> str:
-    """Normalize to a UTC ISO-8601 string so TEXT order equals time order."""
+    """Normalize to a UTC ISO-8601 string so TEXT order equals time order.
+
+    Raises ``ValueError`` for an aware time whose UTC form falls outside
+    ``datetime.min``..``datetime.max``, which cannot be stored.
+    """
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat()
+    try:
+        return dt.astimezone(timezone.utc).isoformat()
+    except OverflowError as exc:
+        raise ValueError(f"{dt.isoformat()} is outside the UTC datetime range") from exc
+
+
+_LAST_UTC = datetime.max.replace(tzinfo=timezone.utc)
+
+
+def _cutoff_iso(dt: datetime) -> Union[str, bool]:
+    """Bound text for an upper cutoff, from ``_iso``.
+
+    A cutoff outside the UTC range gives ``True`` when it is past every
+    storable time and ``False`` when it is before every storable time.
+    """
+    try:
+        return _iso(dt)
+    except ValueError:
+        return dt > _LAST_UTC
 
 
 def _parse_iso(s: str) -> datetime:
@@ -326,12 +348,16 @@ class SqliteBitemporalBackend:
         bound = "strftime('%Y-%m-%d %H:%M:%f', ?)" if self._compare_in_utc else "?"
         sql = ["SELECT * FROM bitemporal_records WHERE key = ?"]
         params: List[Any] = [key]
-        if transaction_time is not None:
-            sql.append(f"AND {tt} <= {bound}")
-            params.append(_iso(transaction_time))
-        if valid_time is not None:
-            sql.append(f"AND {vt} <= {bound}")
-            params.append(_iso(valid_time))
+        for column, cutoff in ((tt, transaction_time), (vt, valid_time)):
+            if cutoff is None:
+                continue
+            cutoff_text = _cutoff_iso(cutoff)
+            if cutoff_text is True:
+                continue
+            if cutoff_text is False:
+                return None
+            sql.append(f"AND {column} <= {bound}")
+            params.append(cutoff_text)
         # Order picks the correction-wins-over-corrected tuple; LIMIT 1.
         sql.append(
             f"ORDER BY {tt} DESC, {vt} DESC, "
