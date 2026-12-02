@@ -158,3 +158,15 @@ def test_tee_forwards_real_payloads_to_a_real_receiver_and_records_appear():
         model = urllib.request.Request(tee.url + "/v1/messages", data=b"{}", method="POST")
         assert json.loads(opener.open(model, timeout=10).read()) == {"ok": True}
         assert tee.model_requests == 1
+
+
+def test_reconnect_points_a_connected_tool_at_a_new_endpoint(fakebin):
+    fakebin("claude", 'echo "2.1.330 (Claude Code)"\n')
+    driver = DRIVERS["claude-code"](existing_binary=True)
+    with core.Sandbox() as sandbox:
+        result = core.ToolResult(tool="claude-code")
+        assert driver.connect(sandbox, result), [c.as_dict() for c in result.checks]
+        assert driver.reconnect(sandbox, result, ["--endpoint", "http://127.0.0.1:9/tee", "--no-mcp"]), \
+            [c.as_dict() for c in result.checks]
+        settings = json.loads((sandbox.home / ".claude" / "settings.json").read_text())
+        assert settings["env"]["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://127.0.0.1:9/tee"

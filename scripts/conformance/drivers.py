@@ -64,6 +64,15 @@ class Driver:
         done = run(argv, sandbox.env(), cwd=sandbox.project, timeout=180)
         return result.add("briefcase-ai connect --yes", done.ok, done.out[-400:] if not done.ok else "exit 0")
 
+    def reconnect(self, sandbox: Sandbox, result: ToolResult, extra: List[str]) -> bool:
+        """Undo the first connect, then connect again with ``extra``: connect refuses to change a
+        target it already wrote."""
+        done = run(briefcase_cli("connect", "--undo", self.tool, "--yes"), sandbox.env(), cwd=sandbox.project,
+                   timeout=180)
+        if not result.add("briefcase-ai connect --undo", done.ok, done.out[-400:] if not done.ok else "exit 0"):
+            return False
+        return self.connect(sandbox, result, extra)
+
     def verify_config(self, sandbox: Sandbox, result: ToolResult) -> bool:
         raise NotImplementedError
 
@@ -145,8 +154,8 @@ class ClaudeCode(Driver):
     def telemetry(self, sandbox: Sandbox, result: ToolResult) -> bool:
         env0 = sandbox.env()
         with ReceiverProcess(sandbox, env0) as receiver, Tee(receiver.url, ANTHROPIC_REPLY) as tee:
-            # Point the tool at the tee (which forwards OTLP to the real receiver) by re-running connect.
-            if not self.connect(sandbox, result, ["--endpoint", tee.url, "--no-mcp"]):
+            # Point the tool at the tee (which forwards OTLP to the real receiver) by connecting again.
+            if not self.reconnect(sandbox, result, ["--endpoint", tee.url, "--no-mcp"]):
                 return False
             env = sandbox.env({
                 "ANTHROPIC_BASE_URL": tee.url, "ANTHROPIC_API_KEY": "sk-ant-conformance-dummy",
