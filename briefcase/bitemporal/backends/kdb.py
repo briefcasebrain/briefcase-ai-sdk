@@ -39,6 +39,7 @@ from types import TracebackType
 from typing import Any, List, Optional
 
 from briefcase.bitemporal.record import BitemporalRecord
+from briefcase.bitemporal.store import _at_or_before
 from briefcase.integrity.canonical import dumps_sorted
 
 
@@ -315,7 +316,7 @@ class KdbBitemporalBackend:
         enforced identically.
         """
         _ensure_utc(corrected_at, "corrected_at")
-        if corrected_at <= parent.transaction_time:
+        if _at_or_before(corrected_at, parent.transaction_time):
             raise ValueError(
                 "correction.transaction_time must be strictly after the "
                 "original's transaction_time"
