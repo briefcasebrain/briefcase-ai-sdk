@@ -15,8 +15,10 @@ backend-agnostic.
 
 from __future__ import annotations
 
+import os
+import threading
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Iterable, List, Optional, Protocol, runtime_checkable
+from typing import Any, Dict, Iterable, List, Optional, Protocol, runtime_checkable
 
 from briefcase.bitemporal.record import BitemporalRecord
 
@@ -55,6 +57,59 @@ class BitemporalStore(Protocol):
     def keys(self) -> List[str]: ...
 
 
+class DuplicateValueError(ValueError):
+    """``append_unique`` found a record of the same key holding the same value."""
+
+
+@runtime_checkable
+class UniqueAppendStore(Protocol):
+    """A store that can refuse an append when the key already holds a value.
+
+    ``record.value`` must be a dict holding a ``str`` under ``value_field``;
+    anything else raises ``TypeError``. ``append_unique`` appends ``record``
+    unless a record with the same key already has ``value[value_field]`` equal
+    to ``record.value[value_field]``,
+    and raises :class:`DuplicateValueError` instead. Both sides are compared as
+    the store keeps them: a store that serializes values compares the
+    serialized form. The check and the append
+    are one atomic step for every writer the store serializes.
+    """
+
+    def append_unique(self, record: BitemporalRecord, *, value_field: str) -> None: ...
+
+
+def _unique_value(record: BitemporalRecord, value_field: str) -> str:
+    """The string ``record.value[value_field]`` that ``append_unique`` checks.
+
+    Raises ``TypeError`` when ``value_field`` is not a string, or the record
+    value is not a dict holding a string under it.
+    """
+    if not isinstance(value_field, str):
+        raise TypeError(f"value_field must be a str, not {type(value_field).__name__}")
+    value = record.value
+    if not isinstance(value, dict) or not isinstance(value.get(value_field), str):
+        raise TypeError(f"append_unique needs a dict value with a str {value_field!r}")
+    return value[value_field]
+
+
+def _holds_value(value: Any, value_field: str, wanted: str) -> bool:
+    """Whether a stored record value holds the string ``wanted`` under
+    ``value_field``, by ``==``: an equal ``UserString`` matches, ``1`` does not.
+    A value is read through its ``get``, as ``PolicyRegistry.publish`` read
+    history, and an error from ``get`` propagates so the append does not
+    happen; a value without ``get`` never matches."""
+    get = getattr(value, "get", None)
+    if not callable(get):
+        return False
+    return bool(get(value_field) == wanted)
+
+
+def _duplicate(record: BitemporalRecord, value_field: str, wanted: str) -> DuplicateValueError:
+    return DuplicateValueError(
+        f"{record.key!r} already holds {value_field}={wanted!r}"
+    )
+
+
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -80,8 +135,35 @@ def _at_or_before(a: datetime, b: datetime) -> bool:
     return a <= b
 
 
+# One lock for the writes of every in-memory store: copies, pickles and
+# subclasses cannot end up with separate locks over shared rows.
+_WRITES = threading.RLock()
+
+
+def _reset_writes_lock() -> None:
+    """A forked child gets a fresh lock: the parent's may be held by a thread
+    that does not exist in the child."""
+    global _WRITES
+    _WRITES = threading.RLock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_reset_writes_lock)
+
+
+def _insert_into(rows: Dict[str, List[BitemporalRecord]], record: BitemporalRecord) -> None:
+    """Append ``record`` to ``rows``; the caller holds ``_WRITES``."""
+    bucket = rows.setdefault(record.key, [])
+    # Defensive: record_id must be unique even across keys.
+    for existing in bucket:
+        if existing.record_id == record.record_id:
+            raise ValueError(f"record_id {record.record_id!r} already present")
+    bucket.append(record)
+
+
 class InMemoryBitemporalStore:
-    """Reference implementation. Thread-unsafe — wrap with a lock if needed."""
+    """Reference implementation. Writes of all in-memory stores share one lock,
+    so ``append_unique`` is atomic across threads of one process."""
 
     def __init__(self) -> None:
         # key -> list of records in insertion order
@@ -92,18 +174,23 @@ class InMemoryBitemporalStore:
     # ------------------------------------------------------------------
 
     def append(self, record: BitemporalRecord) -> None:
-        bucket = self._rows.setdefault(record.key, [])
-        # Defensive: record_id must be unique even across keys.
-        for existing in bucket:
-            if existing.record_id == record.record_id:
-                raise ValueError(
-                    f"record_id {record.record_id!r} already present"
-                )
-        bucket.append(record)
+        with _WRITES:
+            _insert_into(self._rows, record)
 
     def append_many(self, records: Iterable[BitemporalRecord]) -> None:
         for r in records:
             self.append(r)
+
+    def append_unique(self, record: BitemporalRecord, *, value_field: str) -> None:
+        """Atomic check and append. Inserts directly rather than through
+        ``append``, so a subclass that overrides ``append`` must override this
+        too to apply its own rules."""
+        wanted = _unique_value(record, value_field)
+        with _WRITES:
+            for existing in self._rows.get(record.key, ()):
+                if _holds_value(existing.value, value_field, wanted):
+                    raise _duplicate(record, value_field, wanted)
+            _insert_into(self._rows, record)
 
     # ------------------------------------------------------------------
     # Reads

@@ -415,3 +415,138 @@ def test_registry_pickles():
     copy = pickle.loads(pickle.dumps(reg))
     copy.publish(_v2(), valid_from=_ts(1), transaction_time=_ts(1))
     assert len(copy.history("stablecoin_router")) == 2
+
+
+def test_publish_uses_append_unique_when_the_store_has_it():
+    from briefcase.bitemporal import DuplicateValueError, InMemoryBitemporalStore
+
+    calls = []
+
+    class Spy(InMemoryBitemporalStore):
+        def append_unique(self, record, *, value_field):
+            calls.append(value_field)
+            super().append_unique(record, value_field=value_field)
+
+        def history(self, key):
+            raise AssertionError("publish must not read history before append_unique")
+
+    reg = PolicyRegistry(Spy())
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    with pytest.raises(DuplicateValueError, match="stablecoin_router.*1.0.0"):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+    assert calls == ["version", "version"]
+
+
+def test_publish_checks_history_on_a_store_without_append_unique():
+    from briefcase.bitemporal import DuplicateValueError, InMemoryBitemporalStore
+
+    class Plain:
+        def __init__(self):
+            self._inner = InMemoryBitemporalStore()
+            self.append = self._inner.append
+            self.append_many = self._inner.append_many
+            self.history = self._inner.history
+            self.latest = self._inner.latest
+            self.as_of = self._inner.as_of
+            self.keys = self._inner.keys
+
+    reg = PolicyRegistry(Plain())
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    with pytest.raises(DuplicateValueError, match="1.0.0"):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+    reg.publish(_v2(), valid_from=_ts(1), transaction_time=_ts(1))
+    assert [p.version for p in reg.history("stablecoin_router")] == ["1.0.0", "2.0.0"]
+
+
+def test_pickled_registry_still_refuses_a_reused_label():
+    import pickle
+
+    reg = PolicyRegistry()
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    copy = pickle.loads(pickle.dumps(reg))
+    with pytest.raises(ValueError, match="1.0.0"):
+        copy.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+
+
+def test_publish_uses_append_unique_forwarded_by_a_proxy():
+    from briefcase.bitemporal import DuplicateValueError, InMemoryBitemporalStore
+
+    calls = []
+
+    class Proxy:
+        def __init__(self):
+            self._inner = InMemoryBitemporalStore()
+
+        def __getattr__(self, name):
+            if name == "append_unique":
+                calls.append(name)
+            return getattr(self._inner, name)
+
+    reg = PolicyRegistry(Proxy())
+    reg.publish(_v1(), valid_from=_ts(0), transaction_time=_ts(0))
+    with pytest.raises(DuplicateValueError):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+    assert calls == ["append_unique", "append_unique"]
+
+
+def test_publish_refuses_a_str_label_after_the_same_userstring_label():
+    from collections import UserString
+
+    from briefcase.bitemporal import DuplicateValueError
+
+    reg = PolicyRegistry()
+    first = PolicyVersion.from_dict({**_v1().to_dict(), "version": UserString("1.0.0")})
+    reg.publish(first, valid_from=_ts(0), transaction_time=_ts(0))
+    with pytest.raises(DuplicateValueError):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+
+
+def test_publish_refuses_a_str_label_after_an_equal_non_string_label():
+    from briefcase.bitemporal import DuplicateValueError
+
+    class Label:
+        def __init__(self, text):
+            self.text = text
+
+        def __eq__(self, other):
+            return other == self.text
+
+    reg = PolicyRegistry()
+    first = PolicyVersion.from_dict({**_v1().to_dict(), "version": Label("1.0.0")})
+    reg.publish(first, valid_from=_ts(0), transaction_time=_ts(0))
+    with pytest.raises(DuplicateValueError):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+
+
+def test_publish_refuses_a_label_held_by_a_mapping_payload():
+    from collections import UserDict
+
+    from briefcase.bitemporal import BitemporalRecord, DuplicateValueError
+
+    reg = PolicyRegistry()
+    reg._store.append(BitemporalRecord.new(
+        key="policy:stablecoin_router", valid_time=_ts(0),
+        value=UserDict(_v1().to_dict()), source="legacy"))
+    with pytest.raises(DuplicateValueError):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
+
+
+def test_publish_refuses_a_label_held_by_a_row_with_get_that_is_not_a_mapping():
+    from briefcase.bitemporal import BitemporalRecord, DuplicateValueError
+
+    class Row(list):
+        """Like psycopg2's DictRow: a list with named lookup through get."""
+
+        def __init__(self, d):
+            super().__init__(d.values())
+            self._names = list(d)
+
+        def get(self, name, default=None):
+            return self[self._names.index(name)] if name in self._names else default
+
+    reg = PolicyRegistry()
+    reg._store.append(BitemporalRecord.new(
+        key="policy:stablecoin_router", valid_time=_ts(0),
+        value=Row(_v1().to_dict()), source="legacy"))
+    with pytest.raises(DuplicateValueError):
+        reg.publish(_v1(), valid_from=_ts(1), transaction_time=_ts(1))
