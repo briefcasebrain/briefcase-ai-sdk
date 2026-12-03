@@ -46,6 +46,8 @@ default = ["recording", "async", "storage"]
 recording = []
 replay = ["dep:strsim"]
 drift = ["dep:rayon", "dep:strsim"]
+# Baseline-versus-window embedding drift (spread and whitened shift). No dependencies.
+embedding-drift = []
 sanitize = ["dep:regex"]
 storage = ["sqlite-storage"]
 sqlite-storage = ["dep:rusqlite"]

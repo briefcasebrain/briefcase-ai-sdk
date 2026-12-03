@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import math
 import random
+import sys
 
 import pytest
 
@@ -189,6 +191,22 @@ def test_cli_gate_exit_codes(tmp_path, capsys):
     assert data["thresholds"]["psi"] == 100
 
 
+def test_cli_require_fails_when_a_required_signal_was_not_scored(tmp_path, capsys):
+    base = [rec(i, 100, f"answer {i}") for i in range(60)]
+    bl.save_profile(bl.build_profile(base, "emb", embed=lambda t: [[1.0, float(i % 3)] for i in range(len(t))]))
+    window = write(tmp_path / "window.jsonl", base[:40])
+    # Without --embed the embedding signals are unavailable, and the run still passes.
+    assert cli(["drift", "check", "emb", "--from", window, "--fail-on", "insufficient"]) == 0
+    capsys.readouterr()
+    assert cli(["drift", "check", "emb", "--from", window, "--require", "output_embedding*"]) == 1
+    err = capsys.readouterr().err
+    assert "output_embedding.shift" in err and "not scored" in err
+    assert cli(["drift", "check", "emb", "--from", window, "--json", "--require", "latency_ms.psi"]) == 0
+    capsys.readouterr()
+    assert cli(["drift", "check", "emb", "--from", window, "--require", "no_such_signal"]) == 1
+    assert "no_such_signal" in capsys.readouterr().err
+
+
 def test_cli_errors_and_listing(tmp_path, capsys):
     assert cli(["drift", "check", "missing", "--from", "x"]) == 1
     assert "drift baseline save missing" in capsys.readouterr().err
@@ -202,8 +220,196 @@ def test_cli_errors_and_listing(tmp_path, capsys):
     capsys.readouterr()
     assert cli(["drift", "check", "p2", "--from", base, "--threshold", "nope=1"]) == 1
     assert "unknown threshold" in capsys.readouterr().err
+    assert cli(["drift", "check", "p2", "--from", base, "--threshold", "embedding_alpha=nan"]) == 1
+    assert "drift check --help" in capsys.readouterr().err
     assert cli(["drift", "baselines", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)
     assert [b["name"] for b in listed["baselines"]] == ["p2"]
     saved = (tmp_path / "home" / "baselines" / "p2.json").read_text()
     assert str(tmp_path) not in saved  # host path dropped: basename only
+
+
+def test_embedding_spread_and_shift_unavailable_without_native_extension():
+    rng = random.Random(5)
+    base = [rec(i, 100, f"answer {i}") for i in range(60)]
+
+    def embed(texts):
+        return [[1.0 + rng.random(), rng.random()] for _ in texts]
+
+    profile = bl.build_profile(base, "p", embed=embed)
+    assert profile["embedding"]["kernel"] is None  # _native is mocked under tests/
+    by = {s["signal"]: s for s in bl.check(profile, base[:40], embed=embed)["signals"]}
+    for name in ("output_embedding.spread", "output_embedding.shift"):
+        assert by[name]["state"] == "unavailable"
+        assert "without the native extension" in by[name]["reading"]
+
+
+def test_cli_validity_reports_the_first_window_needing_attention(tmp_path, capsys):
+    records = baseline_records(600) + drifted_records(200)
+    for i, r in enumerate(records):
+        r["started_at"] = f"2026-11-{1 + i // 1440:02d}T{(i // 60) % 24:02d}:{i % 60:02d}:00+00:00"
+    path = write(tmp_path / "stream.jsonl", list(reversed(records)))  # sorted by start time
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "300",
+                "--window-n", "100", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert [w["start"] for w in result["windows"]] == [300, 400, 500, 600, 700]
+    assert [w["state"] for w in result["windows"]][:3] == ["ok", "ok", "ok"]
+    assert result["first_attention"] == 3 and result["valid_records"] == 300
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "300", "--window-n", "100"]) == 0
+    out = capsys.readouterr().out
+    assert "Valid for 300 records; window 3 is the first" in out
+    assert "read that window with briefcase-ai drift check" in out
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "790", "--window-n", "100"]) == 1
+    assert "needs at least 890 records" in capsys.readouterr().err
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "300", "--window-n", "100",
+                "--threshold", "nope=1"]) == 1
+
+
+def test_validity_counts_only_scored_windows_and_reports_order(tmp_path, capsys):
+    records = baseline_records(50)
+    v = bl.validity_window(records, baseline_n=30, window_n=10)
+    assert [w["state"] for w in v["windows"]] == ["insufficient_data", "insufficient_data"]
+    assert v["valid_windows"] == 0 and v["unscored_windows"] == 2 and v["valid_records"] == 0
+    assert v["ordered_by"] == "time"
+    del records[7]["started_at"]
+    assert bl.validity_window(records, baseline_n=30, window_n=10)["ordered_by"] == "given_order"
+    path = write(tmp_path / "few.jsonl", records)
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "30", "--window-n", "10"]) == 0
+    out = capsys.readouterr().out
+    assert "No window could be scored: use --window-n of at least 30" in out
+    assert "windows follow the order selected" in out
+    assert cli(["drift", "validity", "--from", path, "--baseline-n", "10", "--window-n", "10"]) == 0
+    assert "use --baseline-n and --window-n of at least 30" in capsys.readouterr().out
+
+
+def test_embed_hook_must_return_one_vector_per_text():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    with pytest.raises(ValueError, match="returned 39 vectors for 40 texts"):
+        bl.build_profile(base, "p", embed=lambda texts: [[1.0, 0.0]] * (len(texts) - 1))
+
+
+def test_embed_hook_must_return_vectors_of_one_length():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    with pytest.raises(ValueError, match="vectors of different lengths"):
+        bl.build_profile(base, "p", embed=lambda texts: [[1.0, 0.0]] * (len(texts) - 1) + [[1.0]])
+
+
+def test_window_embeddings_of_another_dimension_are_unavailable():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0, float(i % 3)] for i, _ in enumerate(texts)])
+    result = bl.check(profile, base, embed=lambda texts: [[1.0, 0.0, 2.0] for _ in texts])
+    by = {s["signal"]: s for s in result["signals"]}
+    for name in ("output_embedding", "output_embedding.spread", "output_embedding.shift"):
+        assert by[name]["state"] == "unavailable"
+        assert "3 dimensions, the baseline has 2" in by[name]["reading"]
+
+
+def test_embed_hook_must_return_finite_values():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    with pytest.raises(ValueError, match="non-finite"):
+        bl.build_profile(base, "p", embed=lambda texts: [[float("nan")] for _ in texts])
+
+
+def test_a_baseline_with_embeddings_checked_without_embed_lists_every_embedding_signal():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0, float(i % 3)] for i, _ in enumerate(texts)])
+    by = {s["signal"]: s for s in bl.check(profile, base)["signals"]}
+    for name in ("output_embedding", "output_embedding.spread", "output_embedding.shift"):
+        assert by[name]["state"] == "unavailable"
+        assert "pass embed=" in by[name]["reading"]
+
+
+def test_invalid_embedding_thresholds_raise():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0, float(i % 3)] for i, _ in enumerate(texts)])
+    for bad in ({"embedding_top": -1}, {"embedding_top": 1.5}, {"embedding_alpha": 0},
+                {"embedding_shift_ratio": -1}, {"embedding_components": 0},
+                {"embedding_distance": -0.1}, {"embedding_spread_change": False},
+                {"embedding_shift_ratio": float("inf")}):
+        with pytest.raises(ValueError, match=next(iter(bad))):
+            bl.check(profile, base, embed=lambda texts: [[1.0, 0.0] for _ in texts], thresholds=bad)
+    with pytest.raises(ValueError, match="embedding_components"):
+        bl.build_profile(base, "p", embed=lambda texts: [[1.0, 0.0]] * len(texts), embedding_components=1.5)
+    np = pytest.importorskip("numpy")
+    for bad in ({"embedding_top": np.bool_(True)}, {"embedding_alpha": np.str_("0.25")}):
+        with pytest.raises(ValueError, match=next(iter(bad))):
+            bl.check(profile, base, embed=lambda texts: [[1.0, 0.0] for _ in texts], thresholds=bad)
+    report = bl.check(profile, base, embed=lambda texts: [[1.0, 0.0] for _ in texts],
+                      thresholds={"embedding_alpha": np.float32(0.05)})
+    assert report["thresholds"]["embedding_alpha"] == pytest.approx(0.05)
+
+
+def test_cosine_does_not_depend_on_record_order():
+    s = 1e-9
+    quad = [[1.0, s], [s, 1.0], [-1.0, -s], [-s, -1.0]]
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    vecs = {f"answer {i}": quad[i % 4] for i in range(40)}
+    profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[t] for t in texts])
+    rotated = base[2:] + base[:2]
+    by = {x["signal"]: x for x in bl.check(profile, rotated, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
+    assert by["output_embedding"]["state"] == "unavailable"
+
+
+def test_a_window_without_output_text_lists_every_embedding_signal():
+    base = [rec(i, 100, f"answer {i}") for i in range(40)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0, float(i % 3)] for i, _ in enumerate(texts)])
+    by = {s["signal"]: s for s in bl.check(profile, [{}] * 30, embed=lambda t: [[1.0, 0.0]] * len(t))["signals"]}
+    for name in ("output_embedding", "output_embedding.spread", "output_embedding.shift"):
+        assert by[name]["state"] == "unavailable"
+        assert "no output text" in by[name]["reading"]
+
+
+def test_huge_embedding_values_do_not_overflow_the_cosine():
+    base = [rec(i, 100, f"answer {i}") for i in range(30)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0 + i % 2, 1.0] for i, _ in enumerate(texts)])
+    by = {s["signal"]: s for s in bl.check(profile, base, embed=lambda t: [[1e308, 0.0]] * len(t))["signals"]}
+    expected = 1 - 1.5 / math.hypot(1.5, 1.0)
+    assert by["output_embedding"]["value"] == pytest.approx(expected, rel=1e-9)
+
+
+def test_exactly_cancelling_centroids_are_not_compared():
+    base = [rec(i, 100, f"answer {i}") for i in range(30)]
+    vecs = [[1.0], [2.0], [-3.0]]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[i % 3] for i in range(len(texts))])
+    window = [rec(i, 100, f"answer {i}") for i in range(45)]
+    by = {s["signal"]: s for s in bl.check(
+        profile, window, embed=lambda texts: [vecs[i % 3] for i in range(len(texts))])["signals"]}
+    assert by["output_embedding"]["state"] == "unavailable"
+
+
+def test_largest_float_embeddings_do_not_raise():
+    base = [rec(i, 100, f"answer {i}") for i in range(30)]
+    profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0 + i % 2] for i in range(len(texts))])
+    by = {s["signal"]: s for s in bl.check(
+        profile, base, embed=lambda texts: [[sys.float_info.max]] * len(texts))["signals"]}
+    assert by["output_embedding"]["value"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_build_profile_checks_components_without_output_text():
+    with pytest.raises(ValueError, match="embedding_components"):
+        bl.build_profile([{}] * 30, "p", embed=lambda t: [[1.0]] * len(t), embedding_components=1.5)
+
+
+def test_cosine_edge_inputs():
+    from briefcase.drift import _stats
+    assert _stats.cosine([1.0, float("nan")], [1.0, 2.0]) is None
+    assert _stats.cosine([1.0, 14.0], [1.0, 14.0]) == 1.0
+    assert _stats.cosine([2.0, 9.0], [4.0, 18.0]) == 1.0
+    assert _stats.cosine([1.0, 10.0], [-1.0, -10.0]) == -1.0
+    np = pytest.importorskip("numpy")
+    assert _stats.cosine(np.array([1.0, 2.0]), np.array([1.0, 2.0])) == pytest.approx(1.0)
+
+
+def test_check_accepts_an_iterator_of_records():
+    base = baseline_records(200)
+    profile = bl.build_profile(base, "p")
+    assert bl.check(profile, iter(baseline_records(120, seed=9)))["n_window"] == 120
+
+
+def test_cli_save_says_where_patterns_are_stored(tmp_path, capsys):
+    path = write(tmp_path / "base.jsonl", baseline_records(60))
+    assert cli(["drift", "baseline", "save", "w", "--from", path,
+                "--where", "model_parameters.model_name=gpt-a"]) == 0
+    assert "plus the --where patterns as typed" in capsys.readouterr().out
+    assert cli(["drift", "baseline", "save", "x", "--from", path]) == 0
+    assert "--where" not in capsys.readouterr().out.split("content")[1].split("\n")[0]

@@ -39,6 +39,7 @@ use pyo3::prelude::*;
 mod client;
 mod cost;
 mod drift;
+mod embedding_drift;
 mod integrity;
 mod models;
 mod replay;
@@ -142,6 +143,10 @@ fn _native(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(integrity::ed25519_verify_digest, m)?)?;
     m.add_function(wrap_pyfunction!(integrity::ed25519_public_jwk, m)?)?;
     m.add_function(wrap_pyfunction!(integrity::ed25519_key_id, m)?)?;
+
+    // Embedding drift (briefcase.drift.baseline)
+    m.add_function(wrap_pyfunction!(embedding_drift::embedding_profile, m)?)?;
+    m.add_function(wrap_pyfunction!(embedding_drift::embedding_check, m)?)?;
 
     // Token estimation
     m.add_function(wrap_pyfunction!(cost::normalize_model_id, m)?)?;

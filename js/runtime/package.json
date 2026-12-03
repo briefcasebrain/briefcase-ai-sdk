@@ -29,6 +29,10 @@
       "types": "./dist/connectors/index.d.ts",
       "import": "./dist/connectors/index.js"
     },
+    "./drift": {
+      "types": "./dist/drift/index.d.ts",
+      "import": "./dist/drift/index.js"
+    },
     "./trace": {
       "types": "./dist/trace/index.d.ts",
       "import": "./dist/trace/index.js"

@@ -62,6 +62,9 @@ pub mod cost;
 #[cfg(feature = "drift")]
 pub mod drift;
 
+#[cfg(feature = "embedding-drift")]
+pub mod embedding_drift;
+
 /// Core data models and structures
 pub mod models;
 
