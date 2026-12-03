@@ -404,7 +404,7 @@ export function decisionSpan(record: Record<string, unknown>): Record<string, un
   return span;
 }
 
-export const SCOPE_VERSION = "7.2.0";
+export const SCOPE_VERSION = "7.2.1";
 
 export function otlpTracesBody(records: DecisionRecord[], serviceName: string): Record<string, unknown> {
   return {
