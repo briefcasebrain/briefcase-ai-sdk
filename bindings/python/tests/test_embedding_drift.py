@@ -128,6 +128,16 @@ def test_identical_baseline_embeddings_are_unavailable_not_an_error():
     assert "all identical" in result["output_embedding.shift"]["reading"]
 
 
+def test_a_baseline_the_kernel_refuses_keeps_its_centroid():
+    c, base, window, _ = sc.new_request_type()
+    huge = lambda texts: [[1e31, float(i % 2)] for i in range(len(texts))]  # noqa: E731
+    profile = bl.build_profile(base, "vendor", embed=huge)
+    assert profile["embedding"]["kernel"] is None
+    assert "outside 1e-30..1e30" in profile["embedding"]["kernel_error"]
+    shift = by_signal(bl.check(profile, window, embed=huge))["output_embedding.shift"]
+    assert shift["state"] == "unavailable" and "outside 1e-30..1e30" in shift["reading"]
+
+
 def test_a_window_the_kernel_refuses_is_unavailable_not_an_error():
     c, base, window, _ = sc.new_request_type()
     profile = bl.build_profile(base, "vendor", embed=c.embed)

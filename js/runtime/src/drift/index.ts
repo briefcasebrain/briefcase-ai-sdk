@@ -233,13 +233,40 @@ function mean(vectors: readonly (readonly number[])[], dim: number): number[] {
   return sum.map((s, i) => (s + carry[i]!) / vectors.length);
 }
 
+/** Squared distances scaled by n / (n - 1), so their mean is the total variance whatever the sample size. */
+function unbiased(distances: readonly number[]): number[] {
+  const n = distances.length;
+  const scale = n > 1 ? n / (n - 1) : 1;
+  return distances.map((d) => d * scale);
+}
+
+/** sqrt(a^2 + b^2) without under- or overflow, written out to match the Rust kernel bit for bit. */
+function hypot(a: number, b: number): number {
+  const x = Math.abs(a);
+  const y = Math.abs(b);
+  const big = x >= y ? x : y;
+  const small = x >= y ? y : x;
+  if (big === 0 || big === Infinity) return big;
+  const r = small / big;
+  return big * Math.sqrt(1 + r * r);
+}
+
+/** Sum by compensated (Neumaier) summation. */
+function sumCompensated(values: Iterable<number>): number {
+  let sum = 0;
+  let carry = 0;
+  for (const x of values) {
+    const t = sum + x;
+    carry += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum;
+    sum = t;
+  }
+  return sum + carry;
+}
+
 function moments(values: readonly number[]): SpreadMoments {
   const n = values.length;
-  let m = 0;
-  for (const v of values) m += v;
-  m /= n;
-  let s = 0;
-  for (const v of values) s += (v - m) * (v - m);
+  const m = sumCompensated(values) / n;
+  const s = sumCompensated(values.map((v) => (v - m) * (v - m)));
   return { mean: m, variance: n > 1 ? s / (n - 1) : 0 };
 }
 
@@ -280,7 +307,7 @@ function tridiagonalEigen(diag: readonly number[], off: readonly number[]): [num
       for (;;) {
         let g = d[l]!;
         let p = (d[l + 1]! - g) / (2 * e[l]!);
-        let r = Math.hypot(p, 1);
+        let r = hypot(p, 1);
         if (p < 0) r = -r;
         d[l] = e[l]! / (p + r);
         d[l + 1] = e[l]! * (p + r);
@@ -301,7 +328,7 @@ function tridiagonalEigen(diag: readonly number[], off: readonly number[]): [num
           s2 = s;
           g = c * e[i]!;
           h = c * p;
-          r = Math.hypot(p, e[i]!);
+          r = hypot(p, e[i]!);
           e[i + 1] = s * r;
           s = e[i]! / r;
           c = p / r;
@@ -362,10 +389,10 @@ function principal(rows: readonly number[][], dim: number, k: number, trace: num
   let largest = 0;
   for (const r of rows) for (const x of r) largest = Math.max(largest, Math.abs(x));
   const s = pow2Scale(largest);
-  const back = 1 / (s * s);
+  const inv = 1 / s;
   return principalScaled(rows.map((r) => r.map((x) => x * s)), dim, k, trace * s * s).map((c) => ({
-    value: c.value * back,
-    residual: c.residual * back,
+    value: c.value * inv * inv,
+    residual: c.residual * inv * inv,
     direction: c.direction,
   }));
 }
@@ -674,7 +701,7 @@ export function buildProfile(
   const centroid = mean(vectors, dim);
   const rows = center(vectors, centroid);
   const distances = rows.map((r) => dot(r, r));
-  const spread = moments(distances);
+  const spread = moments(unbiased(distances));
   let trace = 0;
   for (const d of distances) trace += d;
   trace /= vectors.length - 1;
@@ -721,7 +748,7 @@ export function check(
   const centroid = mean(vectors, dim);
   const rows = center(vectors, centroid);
   const distances = rows.map((r) => dot(r, r));
-  const spread = moments(distances);
+  const spread = moments(unbiased(distances));
   let windowTrace = 0;
   if (nw > 1) {
     for (const d of distances) windowTrace += d;

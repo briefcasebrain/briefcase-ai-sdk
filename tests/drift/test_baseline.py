@@ -255,6 +255,10 @@ def test_cli_validity_reports_the_first_window_needing_attention(tmp_path, capsy
     assert [w["start"] for w in result["windows"]] == [300, 400, 500, 600, 700]
     assert [w["state"] for w in result["windows"]][:3] == ["ok", "ok", "ok"]
     assert result["first_attention"] == 3 and result["valid_records"] == 300
+    undated = write(tmp_path / "undated.jsonl", [
+        {k: v for k, v in r.items() if k not in ("started_at", "ended_at")} for r in baseline_records(60)])
+    assert cli(["drift", "validity", "--from", undated, "--baseline-n", "30", "--window-n", "30"]) == 0
+    assert "records 30-59" in capsys.readouterr().out
     assert cli(["drift", "validity", "--from", path, "--baseline-n", "300", "--window-n", "100"]) == 0
     out = capsys.readouterr().out
     assert "Valid for 300 records; window 3 is the first" in out

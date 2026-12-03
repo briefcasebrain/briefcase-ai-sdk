@@ -202,7 +202,8 @@ How it is computed. Both signals run in the native extension (`briefcase._native
 deterministic). The TypeScript package `@briefcase-ai/runtime/drift` holds the same kernel and reads
 a Python profile's `embedding.kernel` object.
 
-- Spread: a large-sample Welch z test on each record's squared distance from its centroid.
+- Spread: a large-sample Welch z test on each record's squared distance from its centroid, scaled
+  by n / (n - 1) so that windows of different sizes compare fairly.
 - Shift: the centroid move weighted by an approximate inverse of the baseline covariance: the top principal
   directions (`embedding_components`, 16 by default) by their own variance and every other direction by
   the mean remaining variance, floored at 1e-8 of the mean variance per dimension. The p-value is a
@@ -252,7 +253,8 @@ per run with `--threshold KEY=VALUE` (repeatable, e.g. `--threshold psi=0.1 --th
 min_n=50`), or in Python with `check(profile, records, thresholds={...})`. `--fail-on` decides
 the exit code: `never` (default, report only), `attention` (exit 1 when any signal crosses its
 threshold) or `insufficient` (also exit 1 when nothing could be scored). `--require SIGNAL` (repeatable, globs
-allowed) also exits 1 unless that signal was scored, for example `--require 'output_embedding*'`. An embedding hook is
+allowed) also exits 1 unless that signal was scored, for example `--require 'output_embedding*'`. A glob checks the signals
+the report contains; name a signal exactly to fail when it is missing. An embedding hook is
 `--embed mypkg.emb:embed` on both `save` and `check` (`embed(list_of_texts) -> list of vectors`);
 Embedding thresholds must be finite numbers. To turn one embedding alert off, set
 `embedding_distance`, `embedding_spread_change` or `embedding_shift_ratio` to a large value. The

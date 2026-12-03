@@ -322,7 +322,10 @@ def _embed_all(embed: Embed, texts: List[str]) -> List[List[float]]:
 def _embedding_summary(vectors: List[List[float]], components: int) -> Dict[str, Any]:
     summary: Dict[str, Any] = {"n": len(vectors), "centroid": _centroid(vectors), "kernel": None}
     if len(vectors) >= 3:
-        summary["kernel"] = _native_json("embedding_profile", vectors, int(components))
+        try:
+            summary["kernel"] = _native_json("embedding_profile", vectors, int(components))
+        except ValueError as exc:  # the kernel refused the vectors; keep the centroid
+            summary["kernel_error"] = str(exc)
     return summary
 
 
@@ -704,6 +707,9 @@ def _embedding_kernel_signals(emb: Dict[str, Any], vectors: List[List[float]],
                "to add spread and shift")
         return [_signal(n, k, "unavailable", why) for n, k in names]
     kernel = emb["kernel"]
+    if kernel is None and emb.get("kernel_error"):
+        why = f"the embedding kernel refused the baseline: {emb['kernel_error']}"
+        return [_signal(n, k, "unavailable", why) for n, k in names]
     if kernel is None:
         why = ("the baseline was built without the native extension, or from fewer than 3 "
                "embeddings")

@@ -6,8 +6,8 @@
 //! directions. [`check`] compares a window against a profile with two signals:
 //!
 //! * **spread**: total variance of the window over the baseline's, with a Welch
-//!   z test on the per-record squared distances.
-//! * **shift**: the centroid shift weighted by the inverse baseline covariance
+//!   z test on the per-record squared distances (scaled by n / (n - 1)).
+//! * **shift**: the centroid shift weighted by an approximate inverse baseline covariance
 //!   (principal directions exactly, the rest by their mean variance), divided by
 //!   the value expected with no change. The expectation and its spread come
 //!   from the window's own covariance, which is independent of the weights; the
@@ -65,7 +65,8 @@ pub enum EmbeddingDriftError {
     OutOfRange(f64),
 }
 
-/// Mean and sample variance of the per-record squared distance from the centroid.
+/// Mean and sample variance of the per-record squared distance from the centroid,
+/// scaled by n / (n - 1) so that the mean is the total variance.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SpreadMoments {
     pub mean: f64,
@@ -342,17 +343,49 @@ fn mean(vectors: &[&Vec<f64>], dim: usize) -> Vec<f64> {
     sum.iter().zip(&carry).map(|(s, c)| (s + c) / n).collect()
 }
 
+/// Squared distances scaled by n / (n - 1), so their mean is the total variance
+/// whatever the sample size.
+fn unbiased(distances: &[f64]) -> Vec<f64> {
+    let n = distances.len();
+    let scale = if n > 1 {
+        n as f64 / (n - 1) as f64
+    } else {
+        1.0
+    };
+    distances.iter().map(|d| d * scale).collect()
+}
+
+/// sqrt(a^2 + b^2) without under- or overflow, written out so the TypeScript port
+/// computes the same bits.
+fn hypot(a: f64, b: f64) -> f64 {
+    let (x, y) = (a.abs(), b.abs());
+    let (big, small) = if x >= y { (x, y) } else { (y, x) };
+    if big == 0.0 || big.is_infinite() {
+        return big;
+    }
+    let r = small / big;
+    big * (1.0 + r * r).sqrt()
+}
+
+/// Sum by compensated (Neumaier) summation.
+fn sum_compensated(values: impl Iterator<Item = f64>) -> f64 {
+    let (mut sum, mut carry) = (0.0_f64, 0.0_f64);
+    for x in values {
+        let t = sum + x;
+        carry += if sum.abs() >= x.abs() {
+            (sum - t) + x
+        } else {
+            (x - t) + sum
+        };
+        sum = t;
+    }
+    sum + carry
+}
+
 fn moments(values: &[f64]) -> SpreadMoments {
     let n = values.len() as f64;
-    let mut m = 0.0;
-    for v in values {
-        m += v;
-    }
-    m /= n;
-    let mut s = 0.0;
-    for v in values {
-        s += (v - m) * (v - m);
-    }
+    let m = sum_compensated(values.iter().copied()) / n;
+    let s = sum_compensated(values.iter().map(|v| (v - m) * (v - m)));
     SpreadMoments {
         mean: m,
         variance: if values.len() > 1 { s / (n - 1.0) } else { 0.0 },
@@ -420,7 +453,7 @@ fn tridiagonal_eigen(diag: &[f64], off: &[f64]) -> (Vec<f64>, Vec<Vec<f64>>) {
             loop {
                 let g = d[l];
                 let mut p = (d[l + 1] - g) / (2.0 * e[l]);
-                let mut r = p.hypot(1.0);
+                let mut r = hypot(p, 1.0);
                 if p < 0.0 {
                     r = -r;
                 }
@@ -447,7 +480,7 @@ fn tridiagonal_eigen(diag: &[f64], off: &[f64]) -> (Vec<f64>, Vec<Vec<f64>>) {
                     s2 = s;
                     let g = c * e[i];
                     let h = c * p;
-                    r = p.hypot(e[i]);
+                    r = hypot(p, e[i]);
                     e[i + 1] = s * r;
                     s = e[i] / r;
                     c = p / r;
@@ -527,12 +560,12 @@ fn principal(data: &Centered, k: usize, trace: f64) -> Vec<Component> {
             .collect(),
         dim: data.dim,
     };
-    let back = 1.0 / (s * s);
+    let inv = 1.0 / s;
     principal_scaled(&scaled, k, trace * s * s)
         .into_iter()
         .map(|c| Component {
-            value: c.value * back,
-            residual: c.residual * back,
+            value: c.value * inv * inv,
+            residual: c.residual * inv * inv,
             direction: c.direction,
         })
         .collect()
@@ -745,7 +778,7 @@ pub fn build_profile(
     let centroid = mean(&all, dim);
     let data = Centered::new(&all, &centroid);
     let distances: Vec<f64> = data.rows.iter().map(|r| dot(r, r)).collect();
-    let spread = moments(&distances);
+    let spread = moments(&unbiased(&distances));
     let mut trace = 0.0;
     for d in &distances {
         trace += d;
@@ -984,7 +1017,7 @@ pub fn check(
     let centroid = mean(&all, dim);
     let data = Centered::new(&all, &centroid);
     let distances: Vec<f64> = data.rows.iter().map(|r| dot(r, r)).collect();
-    let spread = moments(&distances);
+    let spread = moments(&unbiased(&distances));
     let window_trace = if nw > 1 {
         let mut t = 0.0;
         for d in &distances {
@@ -1588,6 +1621,62 @@ mod tests {
                 Err(EmbeddingDriftError::InvalidThreshold(_))
             ));
         }
+    }
+
+    #[test]
+    fn equal_variances_with_different_sample_sizes_read_as_no_spread_change() {
+        let unit = |i: usize| -> Vec<f64> {
+            let mut v = vec![0.0; 64];
+            v[i] = 1.0;
+            v
+        };
+        let base: Vec<Vec<f64>> = (0..32).map(unit).collect();
+        let window: Vec<Vec<f64>> = (0..64).map(unit).collect();
+        let p = build_profile(&base, 2).unwrap();
+        let r = check(&p, &window, &EmbeddingThresholds::default()).unwrap();
+        assert!((r.spread.ratio - 1.0).abs() < 1e-12, "{}", r.spread.ratio);
+        assert!(r.spread.z.abs() < 1e-6, "z {}", r.spread.z);
+    }
+
+    #[test]
+    fn tiny_variance_is_kept_through_the_power_of_two_scaling() {
+        let p = build_profile(&[vec![1.0, 0.0], vec![1.0, 1e-155], vec![1.0, -1e-155]], 2).unwrap();
+        assert!(p.trace > 0.0);
+        assert!(
+            p.components[0].value > 0.5 * p.trace,
+            "{} vs trace {}",
+            p.components[0].value,
+            p.trace
+        );
+    }
+
+    #[test]
+    fn a_large_window_with_equal_variance_reads_as_no_spread_change() {
+        let base: Vec<Vec<f64>> = (0..64)
+            .map(|i| {
+                if i % 2 == 0 {
+                    vec![1.0, 0.0, 0.0]
+                } else {
+                    vec![-1.0, 0.0, 0.0]
+                }
+            })
+            .collect();
+        let v = [1.0, 0.125, 1.0 / 64.0];
+        let window: Vec<Vec<f64>> = (0..262_144)
+            .map(|i| {
+                let s = if i % 2 == 0 { 1.0 } else { -1.0 };
+                v.iter().map(|x| s * x).collect()
+            })
+            .collect();
+        // 1 + 1/64 + 1/4096 = (64/63) (262143/262144): equal unbiased variances.
+        let p = build_profile(&base, 1).unwrap();
+        let r = check(&p, &window, &EmbeddingThresholds::default()).unwrap();
+        assert!(
+            r.spread.p_value > 0.01,
+            "z {} p {}",
+            r.spread.z,
+            r.spread.p_value
+        );
     }
 
     #[test]

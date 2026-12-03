@@ -97,6 +97,20 @@ def cases() -> List[Dict[str, Any]]:
     out.append({"name": "large-window-exact-moments", "components": 1,
                 "baseline": _draw(rng, 200, 2),
                 "window": [[xs[i % 4], round(0.01 * (i % 7), 6)] for i in range(1001)]})
+    # Exactly tied leading variances: both runtimes must keep the same direction.
+    ties = []
+    for _ in range(5):
+        for axis, x in ((0, 1.0), (1, 1.0), (2, 0.125), (3, 0.125)):
+            for sign in (-1.0, 1.0):
+                v = [0.0] * 4
+                v[axis] = sign * x
+                ties.append(v)
+    out.append({"name": "tied-pair", "components": 1, "baseline": ties,
+                "window": [[a + (0.35 if i == 0 else 0.0) for i, a in enumerate(v)] for v in ties]})
+    # Equal variances, different sample sizes: spread's z must not read a difference.
+    units = [[1.0 if j == i else 0.0 for j in range(64)] for i in range(64)]
+    out.append({"name": "equal-variance-different-n", "components": 2, "baseline": units[:32],
+                "window": units})
     # Sampled second moment (m > 500 and m * d > 500 * 500): the window cycles
     # through a few rows, stored once as "window_cycle" and expanded to "window_n".
     cycle_rng = random.Random(99)

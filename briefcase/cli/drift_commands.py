@@ -355,7 +355,7 @@ def cmd_validity(args, store=None, engine=None, stack=None) -> int:
         return 0
     print(f"Baseline of {args.baseline_n} records, checked in windows of {args.window_n}:")
     for w in result["windows"]:
-        span = " .. ".join(w["time_range"]) if w["time_range"] else f"records {w['start']}-{w['end']}"
+        span = " .. ".join(w["time_range"]) if w["time_range"] else f"records {w['start']}-{w['end'] - 1}"
         flagged = f"  ({', '.join(w['attention'])})" if w["attention"] else ""
         print(f"  {_MARK.get(w['state'], w['state']):<10} window {w['index']:<3} {span}{flagged}")
     if result["ordered_by"] == "given_order":

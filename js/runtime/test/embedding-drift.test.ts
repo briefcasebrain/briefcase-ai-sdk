@@ -205,6 +205,14 @@ describe("embedding drift input checks", () => {
     expect(Math.abs(a.p_value - b.p_value)).toBeLessThanOrEqual(1e-6);
   });
 
+  it("reads a large window with equal variance as no spread change", () => {
+    const base = Array.from({ length: 64 }, (_, i) => [i % 2 === 0 ? 1 : -1, 0, 0]);
+    // 1 + 1/64 + 1/4096 = (64/63) (262143/262144): equal unbiased variances.
+    const v = [1, 0.125, 1 / 64];
+    const window = Array.from({ length: 262_144 }, (_, i) => v.map((x) => (i % 2 === 0 ? x : -x)));
+    expect(check(buildProfile(base, 1), window).spread.p_value).toBeGreaterThan(0.01);
+  });
+
   it("does not score windows below min_n", () => {
     const c = data.checks[0]!;
     const result = check(c.profile, windowOf(c).slice(0, 10));
