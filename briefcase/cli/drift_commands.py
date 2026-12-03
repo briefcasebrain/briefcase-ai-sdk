@@ -3,9 +3,11 @@
     briefcase-ai drift baseline save prod --from runs.jsonl --last 500
     briefcase-ai drift check prod --from today.jsonl --fail-on attention   # CI gate
     briefcase-ai drift baselines
+    briefcase-ai drift validity --from runs.jsonl --baseline-n 500 --window-n 100
 
 Profiles live in ``~/.briefcase/baselines/<name>.json`` (``$BRIEFCASE_HOME``
-overrides the root) and hold aggregates and hashes only, never content.
+overrides the root) and hold aggregates and hashes, never prompts or outputs; with
+``--embed`` they also hold an embedding summary, sensitive like the embeddings.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ GROUP = "review"
 _SAVE_EXAMPLE = "Example:\n  briefcase-ai drift baseline save prod --from runs.jsonl --last 500"
 _CHECK_EXAMPLE = "Example:\n  briefcase-ai drift check prod --from today.jsonl --fail-on attention"
 _LIST_EXAMPLE = "Example:\n  briefcase-ai drift baselines"
+_VALIDITY_EXAMPLE = ("Example:\n  briefcase-ai drift validity --from runs.jsonl --baseline-n 500 "
+                     "--window-n 100 --embed mymod:embed")
 
 
 def _home() -> Path:
@@ -67,7 +71,9 @@ def register(sub) -> None:
         "save", help="Build a baseline profile from records and save it.",
         description="Build a baseline profile from records and save it to "
                     "~/.briefcase/baselines/NAME.json. The profile holds aggregates and hashes "
-                    "only (no prompts or outputs), so it is safe to commit or share.",
+                    "(no prompts or outputs) and the --where patterns you pass. With --embed it "
+                    "also holds an embedding centroid and principal directions: treat it like "
+                    "the embeddings.",
         epilog=_SAVE_EXAMPLE, formatter_class=fmt,
     )
     save.add_argument("name", help="Baseline name (letters, digits, '.', '_', '-').")
@@ -88,14 +94,34 @@ def register(sub) -> None:
     )
     chk.add_argument("name", help="Baseline name (see `briefcase-ai drift baselines`).")
     _selection(chk)
-    chk.add_argument("--threshold", action="append", default=[], metavar="KEY=VALUE",
-                     help="Override a threshold (repeatable), e.g. psi=0.1 min_n=50.")
+    _thresholds(chk)
     chk.add_argument("--fail-on", choices=("never", "attention", "insufficient"), default="never",
                      help="Exit 1 on: attention (drift over a threshold), or insufficient (also "
                           "when too few records to score). Default never.")
+    chk.add_argument("--require", action="append", default=[], metavar="SIGNAL",
+                     help="Exit 1 unless this signal was scored (ok or attention); a glob such as "
+                          "'output_embedding*' matches several. Repeatable. Use it so a missing "
+                          "--embed or native extension fails the job instead of passing.")
     chk.add_argument("--all", action="store_true", help="Also list signals that were not scored.")
     chk.add_argument("--json", action="store_true", help="Machine-readable output.")
     chk.set_defaults(func=cmd_check)
+
+    val = dsub.add_parser(
+        "validity", help="Replay records to see how long a baseline stays valid.",
+        description="Profile the first --baseline-n records (by start time when every record "
+                    "has a timestamp, else in the order selected), then check each "
+                    "following window of --window-n records against it. Reports the first window "
+                    "that needs attention: how many records the baseline stayed valid for.",
+        epilog=_VALIDITY_EXAMPLE, formatter_class=fmt,
+    )
+    _selection(val)
+    val.add_argument("--baseline-n", type=int, required=True, metavar="N",
+                     help="Records in the baseline.")
+    val.add_argument("--window-n", type=int, required=True, metavar="N",
+                     help="Records in each window checked against it.")
+    _thresholds(val)
+    val.add_argument("--json", action="store_true", help="Machine-readable output.")
+    val.set_defaults(func=cmd_validity)
 
     lst = dsub.add_parser(
         "baselines", help="List saved baselines.", description="List saved baselines.",
@@ -105,6 +131,23 @@ def register(sub) -> None:
     lst.set_defaults(func=cmd_baselines)
 
     p.set_defaults(func=lambda args, *rest: _usage(p))
+
+
+def _thresholds(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--threshold", action="append", default=[], metavar="KEY=VALUE",
+                   help="Override a threshold (repeatable), e.g. psi=0.1 min_n=50.")
+
+
+def _threshold_overrides(values: List[str]) -> Dict[str, float]:
+    from briefcase.drift import baseline as bl
+
+    thresholds = {k: float(v) for k, v in _pairs(values, "--threshold").items()}
+    unknown = sorted(set(thresholds) - set(bl.DEFAULT_THRESHOLDS))
+    if unknown:
+        raise ValueError(f"unknown threshold(s) {', '.join(unknown)}; known: "
+                         + ", ".join(sorted(bl.DEFAULT_THRESHOLDS)))
+    bl._merge_thresholds(thresholds)  # out-of-range values fail here, as usage errors
+    return thresholds
 
 
 def _usage(parser: argparse.ArgumentParser) -> int:
@@ -197,7 +240,12 @@ def cmd_baseline_save(args, store=None, engine=None, stack=None) -> int:
              if profile["time_range"] else ""))
     print(f"  file      {path}")
     print(f"  signals   {', '.join(info['signals_available']) or 'rates only'}")
-    print("  content   none stored (aggregates and hashes only)")
+    stored = "no prompts or outputs; aggregates and hashes"
+    if args.where:
+        stored += ", plus the --where patterns as typed"
+    if profile.get("embedding"):
+        stored += ", plus an embedding summary: treat the file like the embeddings"
+    print(f"  content   {stored}")
     if profile["n"] < min_n:
         print(f"  warning   fewer than {min_n} records: checks against this baseline will "
               "refuse to score until it has more")
@@ -235,11 +283,7 @@ def cmd_check(args, store=None, engine=None, stack=None) -> int:
     if not Path(args.source).is_file():
         return _err(f"{args.source} not found", "briefcase-ai drift check --help")
     try:
-        thresholds = {k: float(v) for k, v in _pairs(args.threshold, "--threshold").items()}
-        unknown = sorted(set(thresholds) - set(bl.DEFAULT_THRESHOLDS))
-        if unknown:
-            raise ValueError(f"unknown threshold(s) {', '.join(unknown)}; known: "
-                             + ", ".join(sorted(bl.DEFAULT_THRESHOLDS)))
+        thresholds = _threshold_overrides(args.threshold)
         records = _select(args)
         embed = _embed(args.embed)
     except (ValueError, ImportError, AttributeError) as exc:
@@ -248,6 +292,10 @@ def cmd_check(args, store=None, engine=None, stack=None) -> int:
     _save_state(result)
     failed = (args.fail_on == "attention" and result["state"] == "attention") or (
         args.fail_on == "insufficient" and result["state"] in ("attention", "insufficient_data"))
+    unscored = _unscored_requirements(args.require, result["signals"])
+    if unscored:
+        failed = True
+        print("required signal(s) not scored: " + "; ".join(unscored), file=sys.stderr)
     if args.json:
         print(json.dumps(result, indent=2, sort_keys=True, default=str))
         return 1 if failed else 0
@@ -272,6 +320,63 @@ def cmd_check(args, store=None, engine=None, stack=None) -> int:
         print(f"Next: briefcase-ai drift check {args.name} --from FILE --fail-on attention   "
               "(add to CI)")
     return 1 if failed else 0
+
+
+def _unscored_requirements(patterns: List[str], signals: List[Dict[str, Any]]) -> List[str]:
+    """For each --require pattern, the signals it names that were not scored (with the
+    reason), or the pattern itself when it names no signal."""
+    import fnmatch
+
+    out = []
+    for pattern in patterns:
+        matched = [s for s in signals if fnmatch.fnmatchcase(s["signal"], pattern)]
+        if not matched:
+            out.append(f"{pattern} (no such signal in this check)")
+        out.extend(f"{s['signal']} ({s['state']}: {s['reading']})" for s in matched
+                   if s["state"] not in ("ok", "attention"))
+    return out
+
+
+def cmd_validity(args, store=None, engine=None, stack=None) -> int:
+    from briefcase.drift import baseline as bl
+
+    if not Path(args.source).is_file():
+        return _err(f"{args.source} not found", "briefcase-ai drift validity --help")
+    try:
+        thresholds = _threshold_overrides(args.threshold)
+        records = _select(args)
+        embed = _embed(args.embed)
+        result = bl.validity_window(records, baseline_n=args.baseline_n, window_n=args.window_n,
+                                    embed=embed, thresholds=thresholds)
+    except (ValueError, ImportError, AttributeError) as exc:
+        return _err(str(exc), "briefcase-ai drift validity --help")
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+        return 0
+    print(f"Baseline of {args.baseline_n} records, checked in windows of {args.window_n}:")
+    for w in result["windows"]:
+        span = " .. ".join(w["time_range"]) if w["time_range"] else f"records {w['start']}-{w['end'] - 1}"
+        flagged = f"  ({', '.join(w['attention'])})" if w["attention"] else ""
+        print(f"  {_MARK.get(w['state'], w['state']):<10} window {w['index']:<3} {span}{flagged}")
+    if result["ordered_by"] == "given_order":
+        print("  note: some records have no timestamp, so windows follow the order selected")
+    scored = len(result["windows"]) - sum(w["state"] == "insufficient_data" for w in result["windows"])
+    if not scored:
+        min_n = int(thresholds.get("min_n", bl.DEFAULT_THRESHOLDS["min_n"]))
+        sizes = (("baseline", args.baseline_n), ("window", args.window_n))
+        flags = [f"--{name}-n" for name, n in sizes if n < min_n]
+        print(f"No window could be scored: use {' and '.join(flags) or '--window-n'} of at least "
+              f"{min_n} records.")
+    elif result["first_attention"] is None:
+        print(f"Valid for all {result['valid_records']} scored records replayed"
+              + (f" ({result['unscored_windows']} window(s) not scored)."
+                 if result["unscored_windows"] else "."))
+    else:
+        print(f"Valid for {result['valid_records']} records; window {result['first_attention']} "
+              "is the first that needs attention.")
+        print("Next: read that window with briefcase-ai drift check; if the change is expected, "
+              "save a new baseline from records after it (with the same --embed)")
+    return 0
 
 
 def cmd_baselines(args, store=None, engine=None, stack=None) -> int:

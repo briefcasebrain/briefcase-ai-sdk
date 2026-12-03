@@ -7,6 +7,7 @@ export; import only the capability you use:
 import { HashChainAppender } from "@briefcase-ai/runtime/integrity";
 import { createLakefsClient } from "@briefcase-ai/runtime/lakefs";
 import { runConnectorSync } from "@briefcase-ai/runtime/connectors";
+import { buildProfile, check } from "@briefcase-ai/runtime/drift";
 import { createTraceRecorder } from "@briefcase-ai/runtime/trace";
 ```
 
@@ -19,6 +20,9 @@ databases, and domain-specific resource mapping.
 - `integrity`: canonical JSON, SHA-256 hash chains, CAS stores, and verification.
 - `lakefs`: typed lakeFS REST client with bounded read retries and request deadlines.
 - `connectors`: refresh-safe sync orchestration, PKCE state, and AES-GCM envelopes.
+- `drift`: embedding drift between a baseline and a window of output embeddings
+  (spread, whitened shift, the records most aligned with a shift, and baseline
+  validity windows).
 - `trace`: ordered invocation and step recording behind a `TraceStore` port.
 
 ## Cross-language hashes
@@ -82,6 +86,30 @@ The trace recorder converts such values to plain JSON before hashing (a
 `verifyChainSegment` checks prior-hash linkage and entry hashes, and payload
 hashes when you pass the row payloads. Entry signatures are written only by
 the Python appender and are not verified here.
+
+## Embedding drift
+
+`buildProfile(vectors, components = 16)` summarizes baseline embeddings: the
+centroid, total variance, the top principal directions (Lanczos with full
+reorthogonalization from a fixed start vector) and the mean variance in the
+rest. `check(profile, vectors, thresholds)` returns two signals:
+
+- `spread`: window total variance over the baseline's, with a Welch z test.
+  `attention` needs `p_value < alpha` and a change beyond `spread_change`
+  (default 25%).
+- `shift`: the centroid shift weighted by an approximate inverse of the baseline covariance,
+  over its expected value with no change (`ratio` is about 1 with no change).
+  `attention` needs `p_value < alpha` and `ratio > shift_ratio` (default 1.5).
+  `rare_share` is the part of it outside the principal directions, and
+  `aligned` lists up to `top` window records most aligned with the shift.
+
+Profiles and results use the same JSON field names as the Rust kernel behind
+the Python SDK's `briefcase.drift.baseline`. A Python profile keeps the kernel
+profile at `profile["embedding"]["kernel"]` (`None` without the native
+extension or with fewer than 3 embeddings); pass that object to `check` here.
+`tests/vectors/embedding_drift.json` pins both kernels to the same numbers
+(relative tolerance 1e-9). `validity(vectors, baselineN, windowN)`
+profiles the first `baselineN` vectors and checks each following window.
 
 ## Behavior notes
 

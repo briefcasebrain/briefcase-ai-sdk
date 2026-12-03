@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import bisect
 import math
+import sys
 import zlib
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -269,11 +270,33 @@ def ngram_buckets(texts: Iterable[str], n: int = 3, buckets: int = 4096) -> Dict
 
 
 def cosine(u: Sequence[float], v: Sequence[float]) -> Optional[float]:
-    nu = math.sqrt(sum(x * x for x in u))
-    nv = math.sqrt(sum(x * x for x in v))
-    if nu == 0 or nv == 0 or len(u) != len(v):
+    """Cosine similarity; ``None`` for a zero, non-finite or mismatched vector.
+    Each vector is divided by its largest magnitude first, so squares do not overflow."""
+    u = [float(x) for x in u]
+    v = [float(x) for x in v]
+    if len(u) != len(v) or len(u) == 0 or not all(math.isfinite(x) for x in u + v):
         return None
-    return sum(x * y for x, y in zip(u, v)) / (nu * nv)
+    if u == v:
+        return 1.0 if any(u) else None
+    cos = _cosine_scaled(u, v)
+    if cos is None:
+        return None
+    # Within rounding of +-1 (parallel vectors) reads as exactly +-1.
+    if abs(cos) > 1 - 4 * sys.float_info.epsilon:
+        return math.copysign(1.0, cos)
+    return cos
+
+
+def _cosine_scaled(u: List[float], v: List[float]) -> Optional[float]:
+    su = max(abs(x) for x in u)
+    sv = max(abs(x) for x in v)
+    if su == 0 or sv == 0:
+        return None
+    u = [x / su for x in u]
+    v = [x / sv for x in v]
+    nu = math.sqrt(math.fsum(x * x for x in u))
+    nv = math.sqrt(math.fsum(x * x for x in v))
+    return math.fsum(x * y for x, y in zip(u, v)) / (nu * nv)
 
 
 __all__ = [

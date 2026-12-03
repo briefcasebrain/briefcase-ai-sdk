@@ -7,5 +7,5 @@
   "docs_slug": "review/drift-baseline",
   "status": "experimental",
   "requires_extra": null,
-  "verified_against": "Pure Python, stdlib only. Statistics unit-tested against hand-computed fixtures and textbook chi-square critical values; CLI run end to end on synthetic records only (no production data). Refusal finish reasons read from installed openai 3.57.0, anthropic 2.12.0, google-genai 3.6.1, botocore 1.44.9."
+  "verified_against": "Python on the standard library, except embedding spread and shift, which run in the native extension (Rust) and are pinned to the TypeScript port by shared vectors and calibrated on synthetic null data. Statistics unit-tested against hand-computed fixtures and textbook chi-square critical values; CLI run end to end on synthetic records only (no production data). Refusal finish reasons read from installed openai 3.57.0, anthropic 2.12.0, google-genai 3.6.1, botocore 1.44.9."
 }

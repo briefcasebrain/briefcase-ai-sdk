@@ -12,8 +12,12 @@ the last N), save it, and later compare a window of records against it::
 
 A profile holds only aggregates and hashes (quantile tables, bin
 proportions, counts, hashed labels, hashed character n-gram bins, and an
-optional embedding centroid), never prompt or output text, so it is safe to
-commit or share. Everything is pure Python and stdlib only.
+optional embedding summary: centroid, spread and principal directions), never
+prompt or output text, besides the ``where`` patterns that selected the records.
+With ``embed=``, treat it like the embeddings: an average of few or identical
+outputs equals or lies close to them. The embedding spread and
+shift signals run in the native extension (``briefcase._native``); everything
+else is pure Python and stdlib only.
 
 Each signal reports ``value``, ``threshold``, sample sizes and a
 plain-language ``reading``; ``state`` is ``ok``, ``attention``,
@@ -31,9 +35,12 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import math
+import numbers
 import os
 import re
 import statistics
+import sys
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -59,6 +66,11 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
     "category_jsd": 0.1,
     "lexical_jsd": 0.1,       # flagged only above max(this, 1.5 x baseline noise floor)
     "embedding_distance": 0.05,  # 1 - cosine(centroid_baseline, centroid_window)
+    "embedding_alpha": 0.01,     # level for the embedding spread and shift tests
+    "embedding_spread_change": 0.25,  # and at least +-25% change in total variance
+    "embedding_shift_ratio": 1.5,     # and a shift 1.5 x what sampling noise explains
+    "embedding_components": 16,       # principal directions kept in the profile
+    "embedding_top": 5,               # window records listed as most aligned with a shift
 }
 
 #: Finish reasons that mean the provider refused or filtered the answer, as
@@ -267,14 +279,71 @@ def _lexical(texts: List[str]) -> Dict[str, Any]:
 
 
 def _centroid(vectors: Sequence[Sequence[float]]) -> List[float]:
-    dims = len(vectors[0])
-    return [sum(v[i] for v in vectors) / len(vectors) for i in range(dims)]
+    """Column means from exactly rounded sums, so they do not depend on order; a
+    column whose sum overflows is summed as (x / 2) / n, doubled, and kept within
+    the column's largest magnitude (which a mean cannot exceed)."""
+    n = len(vectors)
+    out = []
+    for i in range(len(vectors[0])):
+        try:
+            out.append(math.fsum(v[i] for v in vectors) / n)
+        except OverflowError:
+            big = max(abs(v[i]) for v in vectors)
+            out.append(max(-big, min(big, 2 * math.fsum(v[i] / 2 / n for v in vectors))))
+    return out
+
+
+def _native_json(name: str, *args: Any) -> Optional[Any]:
+    """Call a JSON-returning function of the native extension; ``None`` when the
+    extension or the function is not available."""
+    try:
+        from briefcase import _native
+        fn = getattr(_native, name)
+    except (ImportError, AttributeError):
+        return None
+    out = fn(*args)
+    return json.loads(out) if isinstance(out, str) else None
+
+
+def _embed_all(embed: Embed, texts: List[str]) -> List[List[float]]:
+    vectors = [list(map(float, v)) for v in embed(texts)]
+    if len(vectors) != len(texts):
+        raise ValueError(f"embed= returned {len(vectors)} vectors for {len(texts)} texts; "
+                         "it must return one vector per text, in order")
+    lengths = sorted({len(v) for v in vectors})
+    if len(lengths) > 1:
+        raise ValueError(f"embed= returned vectors of different lengths {lengths}; "
+                         "it must return vectors of one length")
+    if not all(math.isfinite(x) for v in vectors for x in v):
+        raise ValueError("embed= returned a non-finite value (NaN or infinity)")
+    return vectors
+
+
+def _embedding_summary(vectors: List[List[float]], components: int) -> Dict[str, Any]:
+    summary: Dict[str, Any] = {"n": len(vectors), "centroid": _centroid(vectors), "kernel": None}
+    if len(vectors) >= 3:
+        try:
+            summary["kernel"] = _native_json("embedding_profile", vectors, int(components))
+        except ValueError as exc:  # the kernel refused the vectors; keep the centroid
+            summary["kernel_error"] = str(exc)
+    return summary
+
+
+def _record_id(record: Dict[str, Any], index: int) -> str:
+    for key in ("decision_id", "record_id", "id"):
+        value = record.get(key)
+        if isinstance(value, (str, int)) and not isinstance(value, bool):
+            return str(value)
+    return f"#{index}"
 
 
 def build_profile(records: Iterable[Dict[str, Any]], name: str = "baseline", *,
                   embed: Optional[Embed] = None, categories: bool = True,
-                  source: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                  source: Optional[Dict[str, Any]] = None,
+                  embedding_components: int = 16) -> Dict[str, Any]:
     """Aggregate ``records`` into a content-free profile."""
+    if embed is not None:
+        _merge_thresholds({"embedding_components": embedding_components})
     records = list(records)
     feats = [_features(r) for r in records]
     times = [t for t in (_started(r) for r in records) if t]
@@ -319,9 +388,9 @@ def build_profile(records: Iterable[Dict[str, Any]], name: str = "baseline", *,
             profile["categories"] = _categorical(texts)
         profile["lexical"] = _lexical(texts)
         if embed is not None:
-            vectors = list(embed(texts))
+            vectors = _embed_all(embed, texts)
             if vectors:
-                profile["embedding"] = {"n": len(vectors), "centroid": _centroid(vectors)}
+                profile["embedding"] = _embedding_summary(vectors, embedding_components)
     return profile
 
 
@@ -432,12 +501,37 @@ def _rate_signal(name: str, label: str, x1: int, n1: int, x2: int, n2: int,
         z=round(z, 6), p_value=p, alpha=alpha)
 
 
+def _merge_thresholds(thresholds: Optional[Dict[str, float]]) -> Dict[str, float]:
+    """Defaults updated with ``thresholds``; embedding thresholds out of range raise."""
+    t = dict(DEFAULT_THRESHOLDS)
+    t.update(thresholds or {})
+    for key in [k for k in t if k.startswith("embedding_")]:
+        value = t[key]
+        if not isinstance(value, numbers.Real) or isinstance(value, bool) or type(value).__name__ == "bool_":
+            raise ValueError(f"{key} must be a number, got {value!r}")
+        if not isinstance(value, int):  # numpy scalars become plain floats
+            t[key] = float(value)
+        if not math.isfinite(float(value)):
+            raise ValueError(f"{key} must be finite, got {value!r}")
+    for key in ("embedding_top", "embedding_components"):
+        value = t[key]
+        low = 0 if key == "embedding_top" else 1
+        if isinstance(value, bool) or not float(value).is_integer() or value < low:
+            raise ValueError(f"{key} must be an integer of at least {low}, got {value!r}")
+    if not 0 < t["embedding_alpha"] < 1:
+        raise ValueError(f"embedding_alpha must be between 0 and 1, got {t['embedding_alpha']!r}")
+    for key in ("embedding_distance", "embedding_spread_change", "embedding_shift_ratio"):
+        if not t[key] >= 0:
+            raise ValueError(f"{key} must be at least 0, got {t[key]!r}")
+    return t
+
+
 def check(profile: Dict[str, Any], records: Iterable[Dict[str, Any]], *,
           thresholds: Optional[Dict[str, float]] = None,
           embed: Optional[Embed] = None) -> Dict[str, Any]:
     """Compare a window of records against a profile."""
-    t = dict(DEFAULT_THRESHOLDS)
-    t.update(thresholds or {})
+    t = _merge_thresholds(thresholds)
+    records = list(records)
     feats = [_features(r) for r in records]
     nw = len(feats)
     signals: List[Dict[str, Any]] = []
@@ -504,7 +598,8 @@ def check(profile: Dict[str, Any], records: Iterable[Dict[str, Any]], *,
                 n_baseline=nb_m, n_window=nw_m, new_models=sorted(new), missing_models=gone))
 
     texts = [f["text"] for f in feats if f["text"]]
-    signals.extend(_content_signals(profile, texts, t, embed))
+    ids = [_record_id(r, i) for i, (r, f) in enumerate(zip(records, feats)) if f["text"]]
+    signals.extend(_content_signals(profile, texts, t, embed, ids))
 
     computed = [s for s in signals if s["state"] in ("ok", "attention")]
     attention = [s for s in signals if s["state"] == "attention"]
@@ -514,14 +609,16 @@ def check(profile: Dict[str, Any], records: Iterable[Dict[str, Any]], *,
         "state": state,
         "n_baseline": profile.get("n"),
         "n_window": nw,
-        "thresholds": t,
+        # embedding_components applies when a profile is built, not here.
+        "thresholds": {k: v for k, v in t.items() if k != "embedding_components"},
         "signals": signals,
         "attention": [s["signal"] for s in attention],
     }
 
 
 def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, float],
-                     embed: Optional[Embed]) -> List[Dict[str, Any]]:
+                     embed: Optional[Embed], ids: Optional[List[str]] = None
+                     ) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     min_n = int(t["min_n"])
     cats = profile.get("categories")
@@ -564,24 +661,143 @@ def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, flo
                 n_window=nw, noise_floor=floor))
     emb = profile.get("embedding")
     if emb and embed is not None and texts:
-        vectors = list(embed(texts))
-        if emb["n"] < min_n or len(vectors) < min_n:
+        vectors = _embed_all(embed, texts)
+        dim, base_dim = len(vectors[0]), len(emb["centroid"])
+        if dim != base_dim:
+            why = (f"window embeddings have {dim} dimensions, the baseline has {base_dim}; "
+                   "embed both with the same model")
+            out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
+        elif emb["n"] < min_n or len(vectors) < min_n:
             out.append(_too_few("output_embedding", "cosine", emb["n"], len(vectors), min_n))
         else:
             cos = _stats.cosine(emb["centroid"], _centroid(vectors))
-            distance = 1 - cos if cos is not None else None
+            distance = 1 - cos if cos is not None and math.isfinite(cos) else None
             out.append(_signal(
                 "output_embedding", "cosine",
-                "attention" if distance is not None and distance > t["embedding_distance"]
-                else "ok",
+                "unavailable" if distance is None
+                else "attention" if distance > t["embedding_distance"] else "ok",
                 f"embedding centroid moved by cosine distance {distance:.4f}"
                 if distance is not None else "embedding centroids could not be compared",
                 value=distance, threshold=t["embedding_distance"], n_baseline=emb["n"],
                 n_window=len(vectors)))
+        if dim == base_dim:
+            out.extend(_embedding_kernel_signals(emb, vectors, t, ids or []))
+    elif emb and embed is not None:
+        why = "the window has no output text to embed"
+        out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
     elif emb and embed is None:
-        out.append(_signal("output_embedding", "cosine", "unavailable",
-                           "the baseline has an embedding centroid; pass embed= to compare it"))
+        why = "the baseline has embeddings; pass embed= to compare them"
+        out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
     return out
+
+
+_EMBEDDING_SIGNALS = (("output_embedding", "cosine"),
+                      ("output_embedding.spread", "variance_ratio"),
+                      ("output_embedding.shift", "whitened_shift"))
+
+
+def _embedding_kernel_signals(emb: Dict[str, Any], vectors: List[List[float]],
+                              t: Dict[str, float], ids: List[str]) -> List[Dict[str, Any]]:
+    names = _EMBEDDING_SIGNALS[1:]
+    min_n = int(t["min_n"])
+    if emb["n"] < min_n or len(vectors) < min_n:
+        return [_too_few(n, k, emb["n"], len(vectors), min_n) for n, k in names]
+    if "kernel" not in emb:
+        why = ("the baseline holds only an embedding centroid; build it again with this release "
+               "to add spread and shift")
+        return [_signal(n, k, "unavailable", why) for n, k in names]
+    kernel = emb["kernel"]
+    if kernel is None and emb.get("kernel_error"):
+        why = f"the embedding kernel refused the baseline: {emb['kernel_error']}"
+        return [_signal(n, k, "unavailable", why) for n, k in names]
+    if kernel is None:
+        why = ("the baseline was built without the native extension, or from fewer than 3 "
+               "embeddings")
+        return [_signal(n, k, "unavailable", why) for n, k in names]
+    noise = (4 * sys.float_info.epsilon) ** 2
+    if kernel["trace"] <= noise * sum(c * c for c in kernel["centroid"]):
+        why = "the baseline embeddings are all identical, so spread and shift have no scale"
+        return [_signal(n, k, "unavailable", why) for n, k in names]
+    thresholds = json.dumps({
+        "min_n": min_n, "alpha": t["embedding_alpha"],
+        "spread_change": t["embedding_spread_change"],
+        "shift_ratio": t["embedding_shift_ratio"],
+        "top": int(t["embedding_top"]),
+    })
+    try:
+        result = _native_json("embedding_check", json.dumps(kernel), vectors, thresholds)
+    except ValueError as exc:  # e.g. window vectors of another dimension or scale
+        return [_signal(n, k, "unavailable", f"embedding check refused the window: {exc}")
+                for n, k in names]
+    if result is None:
+        why = "the native extension that computes embedding spread and shift is not loaded"
+        return [_signal(n, k, "unavailable", why) for n, k in names]
+    nb, nw = result["n_baseline"], result["n_window"]
+    sp, sh = result["spread"], result["shift"]
+    spread = _signal(
+        "output_embedding.spread", "variance_ratio", sp["state"],
+        f"spread of output embeddings (total variance) {_direction(1.0, sp['ratio'])} to "
+        f"{sp['ratio']:.2f}x the baseline's (Welch z {sp['z']:.2f}, p = {sp['p_value']:.3g})",
+        value=round(sp["ratio"], 6), threshold=t["embedding_spread_change"],
+        n_baseline=nb, n_window=nw, z=sp["z"], p_value=sp["p_value"],
+        baseline_trace=sp["baseline_trace"], window_trace=sp["window_trace"])
+    k = len(kernel.get("components") or [])
+    aligned = [{"record": ids[a["index"]] if a["index"] < len(ids) else f"#{a['index']}",
+                "score": round(a["score"], 4)} for a in sh["aligned"]]
+    reading = (f"embedding centroid shift is {sh['ratio']:.2f}x what sampling noise explains "
+               f"(scaled chi-square, df {sh['df']:.1f}, p = {sh['p_value']:.3g}); "
+               f"{sh['rare_share']:.0%} of it lies outside the baseline's {k} main directions")
+    if sh["state"] == "attention" and aligned:
+        reading += "; most aligned records: " + ", ".join(a["record"] for a in aligned)
+    shift = _signal(
+        "output_embedding.shift", "whitened_shift", sh["state"], reading,
+        value=round(sh["ratio"], 6), threshold=sh["threshold"], n_baseline=nb, n_window=nw,
+        p_value=sh["p_value"], df=sh["df"], rare_share=sh["rare_share"], aligned=aligned)
+    return [spread, shift]
+
+
+def validity_window(records: Iterable[Dict[str, Any]], *, baseline_n: int, window_n: int,
+                    embed: Optional[Embed] = None,
+                    thresholds: Optional[Dict[str, float]] = None,
+                    categories: bool = True) -> Dict[str, Any]:
+    """How long a baseline stays valid: profile the first ``baseline_n`` records
+    (in time order when every record has a timestamp, else in the given order), then
+    check consecutive windows of ``window_n`` after it until the records run out.
+    ``valid_windows`` counts only scored windows before the first attention."""
+    records = list(records)
+    if baseline_n < 1 or window_n < 1:
+        raise ValueError("baseline_n and window_n must be positive")
+    if len(records) < baseline_n + window_n:
+        raise ValueError(f"needs at least {baseline_n + window_n} records, has {len(records)}")
+    times = [_started(r) for r in records]
+    ordered_by = "time" if all(times) else "given_order"
+    if ordered_by == "time":
+        order = sorted(range(len(records)), key=lambda i: times[i])  # type: ignore[arg-type,return-value]
+        records = [records[i] for i in order]
+    t = _merge_thresholds(thresholds)
+    profile = build_profile(records[:baseline_n], "validity", embed=embed, categories=categories,
+                            embedding_components=int(t["embedding_components"]))
+    windows: List[Dict[str, Any]] = []
+    first = None
+    start = baseline_n
+    while start + window_n <= len(records):
+        chunk = records[start:start + window_n]
+        result = check(profile, chunk, thresholds=t, embed=embed)
+        span = [s for s in (_started(r) for r in chunk) if s]
+        windows.append({
+            "index": len(windows), "start": start, "end": start + window_n,
+            "time_range": [min(span).isoformat(), max(span).isoformat()] if span else None,
+            "state": result["state"], "attention": result["attention"],
+        })
+        if first is None and result["attention"]:
+            first = len(windows) - 1
+        start += window_n
+    before = windows if first is None else windows[:first]
+    valid = sum(1 for w in before if w["state"] == "ok")
+    return {"baseline_n": baseline_n, "window_n": window_n, "ordered_by": ordered_by,
+            "windows": windows, "first_attention": first, "valid_windows": valid,
+            "unscored_windows": sum(1 for w in before if w["state"] == "insufficient_data"),
+            "valid_records": valid * window_n}
 
 
 # -- storage --------------------------------------------------------------------
@@ -654,4 +870,5 @@ __all__ = [
     "profile_path",
     "save_profile",
     "select_records",
+    "validity_window",
 ]
