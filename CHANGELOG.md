@@ -6,6 +6,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.2.1] - 2026-12-02
+
+### Fixed
+- `briefcase-ai drift baseline save --help` says when a profile holds
+  embeddings: a centroid needs records with output text, and principal
+  directions need 3 or more embeddings and the native extension.
+
 ## [7.2.0] - 2026-12-02
 
 ### Added
