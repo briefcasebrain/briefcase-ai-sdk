@@ -50,10 +50,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An `embed=` function that returns a different number of vectors than texts,
   vectors of different lengths, or a NaN or infinite value now raises
   `ValueError` from `build_profile` and `check`.
-- Embedding thresholds must be finite `int` or `float` values (numpy scalars
-  are accepted; `Decimal` and `bool` are not); `embedding_distance` below 0,
-  for example, raises `ValueError` (in the CLI, a usage error from
-  `--threshold`).
+- Embedding thresholds must be finite real numbers (`int`, `float`, `Fraction`
+  and numpy scalars; not `Decimal` or `bool`); `embedding_distance` below 0, for
+  example, raises `ValueError` (in the CLI, `--threshold` prints the error and
+  exits 1).
 
 ## [7.1.1] - 2026-12-02
 
