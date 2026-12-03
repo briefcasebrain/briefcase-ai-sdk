@@ -328,7 +328,8 @@ def test_invalid_embedding_thresholds_raise():
     profile = bl.build_profile(base, "p", embed=lambda texts: [[1.0, float(i % 3)] for i, _ in enumerate(texts)])
     for bad in ({"embedding_top": -1}, {"embedding_top": 1.5}, {"embedding_alpha": 0},
                 {"embedding_shift_ratio": -1}, {"embedding_components": 0},
-                {"embedding_distance": -0.1}, {"embedding_spread_change": False},
+                {"embedding_distance": -0.1}, {"embedding_distance": -(10 ** 400)},
+                {"embedding_spread_change": False},
                 {"embedding_shift_ratio": float("inf")}):
         with pytest.raises(ValueError, match=next(iter(bad))):
             bl.check(profile, base, embed=lambda texts: [[1.0, 0.0] for _ in texts], thresholds=bad)

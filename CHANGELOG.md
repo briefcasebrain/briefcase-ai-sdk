@@ -6,6 +6,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-02
+
+### Added
+- `briefcase.drift.baseline`: two embedding signals when `embed=` is given.
+  `output_embedding.spread` reports the window's total variance over the
+  baseline's (a narrowing or widening of answers), and `output_embedding.shift`
+  weights the centroid move by how rare its direction is for the baseline and
+  names the window records most aligned with it. Both need the native
+  extension. A baseline saved by 7.1 holds only a centroid: save it again with
+  `--embed` to score them. New thresholds: `embedding_alpha`,
+  `embedding_spread_change`, `embedding_shift_ratio`, `embedding_top`, and
+  `embedding_components` (used when a profile is built). When the kernel can
+  build it (the native extension and at least 3 embeddings), a profile saved
+  with `--embed` also holds principal directions of the embeddings; treat the
+  file like the embeddings. `drift baseline save` now says when the file holds
+  an embedding summary or the `--where` patterns as typed.
+- `briefcase-ai drift check --require SIGNAL` (repeatable, globs allowed): exit
+  1 unless the named signals were scored, so a CI job missing `--embed` or the
+  native extension fails instead of passing. Cosine (`output_embedding`) is
+  scored in Python, so require `'output_embedding*'` or the spread and shift
+  signals to require the native extension.
+- `briefcase-ai drift validity` and `briefcase.drift.baseline.validity_window`:
+  replay records to see how many a baseline stays valid for before a window
+  needs attention. Windows that could not be scored add no records.
+- `@briefcase-ai/runtime/drift`: the same embedding drift kernel for TypeScript
+  (`buildProfile`, `check`, `validity`), pinned to the Rust kernel by shared
+  vectors in `tests/vectors/embedding_drift.json`.
+- `briefcase_core::embedding_drift` (`build_profile`, `check`, `validity`)
+  behind the new `embedding-drift` Cargo feature.
+
+### Changed
+- `output_embedding` (cosine distance) reads `unavailable` instead of `ok` when
+  the centroids cannot be compared: a zero or non-finite centroid, or window
+  embeddings of another dimension than the baseline's (then all three embedding
+  signals are `unavailable`, even below `min_n`, where 7.1 reported
+  `insufficient_data`). Cosine is computed after scaling each centroid, so very
+  small or very large centroids that 7.1 compared wrongly or not at all now get
+  the right distance, and values can differ from 7.1 in the last digits.
+- With an embedded baseline, a window without output text (`embed=` given), or
+  a check without `embed=`, lists all three embedding signals as `unavailable`;
+  7.1 listed cosine only, or left it out.
+- An `embed=` function that returns a different number of vectors than texts,
+  vectors of different lengths, or a NaN or infinite value now raises
+  `ValueError` from `build_profile` and `check`.
+- Embedding thresholds must be finite `int` or `float` values (numpy scalars
+  are accepted; `Decimal` and `bool` are not); `embedding_distance` below 0,
+  for example, raises `ValueError` (in the CLI, a usage error from
+  `--threshold`).
+
 ## [7.1.1] - 2026-12-02
 
 ### Fixed

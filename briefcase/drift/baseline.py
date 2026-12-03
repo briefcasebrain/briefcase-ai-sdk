@@ -509,10 +509,14 @@ def _merge_thresholds(thresholds: Optional[Dict[str, float]]) -> Dict[str, float
         value = t[key]
         if not isinstance(value, numbers.Real) or isinstance(value, bool) or type(value).__name__ == "bool_":
             raise ValueError(f"{key} must be a number, got {value!r}")
-        if not isinstance(value, int):  # numpy scalars become plain floats
-            t[key] = float(value)
-        if not math.isfinite(float(value)):
+        try:
+            as_float = float(value)
+        except OverflowError:  # an int beyond the float range
+            as_float = math.inf
+        if not math.isfinite(as_float):
             raise ValueError(f"{key} must be finite, got {value!r}")
+        if not isinstance(value, int):  # numpy scalars become plain floats
+            t[key] = as_float
     for key in ("embedding_top", "embedding_components"):
         value = t[key]
         low = 0 if key == "embedding_top" else 1

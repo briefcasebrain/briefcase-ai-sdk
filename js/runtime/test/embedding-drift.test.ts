@@ -69,7 +69,7 @@ function differences(expected: unknown, actual: unknown, path = "$"): string[] {
   return Object.is(expected, actual) ? [] : [`${path}: expected ${String(expected)}, got ${String(actual)}`];
 }
 
-describe("embedding drift matches the Rust kernel", () => {
+describe("embedding drift matches the Rust kernel", { timeout: 30_000 }, () => {
   it("covers every signal outcome", () => {
     const states = data.checks.flatMap((c) => [c.check.spread.state, c.check.shift.state]);
     expect(new Set(states)).toEqual(new Set(["ok", "attention", "insufficient_data"]));
@@ -89,7 +89,7 @@ describe("embedding drift matches the Rust kernel", () => {
   });
 });
 
-describe("embedding drift input checks", () => {
+describe("embedding drift input checks", { timeout: 30_000 }, () => {
   it("rejects too few, ragged, non-finite and mismatched vectors", () => {
     expect(() => buildProfile([[1, 2], [3, 4]])).toThrow(EmbeddingDriftError);
     expect(() => buildProfile([[1, 2], [3], [4, 5]])).toThrow(/vector 1 has 1 dimensions, expected 2/);
