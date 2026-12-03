@@ -72,8 +72,8 @@ def register(sub) -> None:
         description="Build a baseline profile from records and save it to "
                     "~/.briefcase/baselines/NAME.json. The profile holds aggregates and hashes "
                     "(no prompts or outputs) and the --where patterns you pass. With --embed it "
-                    "also holds an embedding centroid and principal directions: treat it like "
-                    "the embeddings.",
+                    "also holds an embedding centroid and, from 3 or more embeddings with the "
+                    "native extension, principal directions: treat it like the embeddings.",
         epilog=_SAVE_EXAMPLE, formatter_class=fmt,
     )
     save.add_argument("name", help="Baseline name (letters, digits, '.', '_', '-').")
