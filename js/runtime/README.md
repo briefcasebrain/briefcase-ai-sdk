@@ -7,6 +7,7 @@ export; import only the capability you use:
 import { HashChainAppender } from "@briefcase-ai/runtime/integrity";
 import { createLakefsClient } from "@briefcase-ai/runtime/lakefs";
 import { runConnectorSync } from "@briefcase-ai/runtime/connectors";
+import { createConnections } from "@briefcase-ai/runtime/connections";
 import { buildProfile, check } from "@briefcase-ai/runtime/drift";
 import { createTraceRecorder } from "@briefcase-ai/runtime/trace";
 ```
@@ -20,6 +21,11 @@ databases, and domain-specific resource mapping.
 - `integrity`: canonical JSON, SHA-256 hash chains, CAS stores, and verification.
 - `lakefs`: typed lakeFS REST client with bounded read retries and request deadlines.
 - `connectors`: refresh-safe sync orchestration, PKCE state, and AES-GCM envelopes.
+- `connections`: per-tenant account connections: signed single-use OAuth
+  state with PKCE, sealed credentials, a refresh with one owner, proof that a
+  token belongs to the connection's account, local disconnect and a health
+  value. `connections/testing` has an in-memory store, fake providers and
+  conformance cases for store adapters and provider strategies.
 - `drift`: embedding drift between a baseline and a window of output embeddings
   (spread, whitened shift, the records most aligned with a shift, and baseline
   validity windows).
@@ -118,6 +124,12 @@ profiles the first `baselineN` vectors and checks each following window.
   requests throw `LakefsError` with `status` and `body`.
 - `connectors`: `fetchResources` may return an async iterable of pages; each
   page reaches the sink before the next is fetched.
+- `connections`: the application supplies the store, the sealer's keys, the
+  session and the authorization of every call. The module does not revoke a
+  grant at the provider on disconnect, run syncs or take webhooks. A rotated
+  refresh token whose response is lost can cost the customer a reconnect.
+  Design and limits: `docs/proposals/account-connections.md` in the SDK
+  repository.
 - `trace`: at most `maxPendingWrites` (default 10 000) writes queue behind the
   store; beyond that, new starts are dropped and reported, never thrown.
 
