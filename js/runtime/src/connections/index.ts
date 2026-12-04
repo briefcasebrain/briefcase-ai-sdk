@@ -70,7 +70,7 @@ export interface Revocation {
   accountId: string;
   clientId: string;
   startedAt: number;
-  /** When retries stop and the kept credential is deleted. Set once, by the instance that disconnected. */
+  /** Deadline set at disconnect. A later cleanup can drop the credential after the clock skew allowance. */
   deadlineAt: number;
   attempts: number;
   /** Why it was abandoned: `deadline` or `rejected`. */
@@ -739,7 +739,7 @@ export interface ConnectionHandle {
   verify(): Promise<"proved" | "inactive" | "mismatch" | "unavailable" | "stale">;
   /**
    * Bars further use and deletes every stored credential but the one needed to revoke the grant
-   * at the provider, then tries that revocation once if this process has a sealer. Idempotent.
+   * at the provider, then retries inline and on a process-local timer if this process has a sealer. Idempotent.
    */
   disconnect(): Promise<DisconnectResult>;
   /** Tries the pending provider revocation again. The application calls this on a schedule until it is not `pending`. */

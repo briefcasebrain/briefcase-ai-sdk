@@ -2381,8 +2381,10 @@ describe("third review findings", () => {
     await h.handle("tenant-a").accessToken(a.expect).catch(() => undefined);
     // The earlier prover gets a positive answer and pauses; its lease runs out; a later prover finds the token inactive.
     const release = h.provider.holdIdentify();
+    const priorGeneration = h.doc("tenant-a")!.refresh!.generation;
     const early = h.handle("tenant-a").accessToken(a.expect);
     await tick();
+    expect(h.doc("tenant-a")!.refresh!.generation).toBeGreaterThan(priorGeneration);
     h.clock.t += LEASE + 1;
     h.provider.identifyScript.push("inactive");
     expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("needs_reconnect");
@@ -2402,10 +2404,14 @@ describe("third review findings", () => {
   it("a token's expiry is counted from when the provider answered, however long sealing takes", async () => {
     const real = aesGcmSealer({ keyProvider: () => SEAL_KEY });
     const clock: { ref?: { t: number } } = {};
-    let slow = false;
+    let failNextSeal = false;
     const sealer: Sealer = {
       async seal(plaintext, binding) {
-        if (slow && binding.field === "access_token") clock.ref!.t += 30_000;
+        if (failNextSeal && binding.field === "access_token") {
+          failNextSeal = false;
+          clock.ref!.t += 30_000;
+          throw new Error("retry seal");
+        }
         return real.seal(plaintext, binding);
       },
       open: (sealed, binding) => real.open(sealed, binding),
@@ -2415,7 +2421,7 @@ describe("third review findings", () => {
     const a = await h.connect("tenant-a", "acct-1");
     h.clock.t += HOUR;
     const before = h.clock.t;
-    slow = true;
+    failNextSeal = true;
     const token = await h.handle("tenant-a").accessToken(a.expect);
     expect(token.expiresAt).toBe(before + HOUR);
   });
@@ -2461,6 +2467,42 @@ describe("third review findings", () => {
     expect(result).toEqual({ status: "failed", error: "deadline" });
     expect(recorded.calls).toHaveLength(0);
     expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+
+  it.each(["completion", "failure"] as const)("checks the store deadline on run %s", async (phase) => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    if (phase === "failure") h.provider.fetchScript.push("terminal");
+    const delayed = h.make((inner) => ({
+      read: (key) => inner.read(key),
+      write(key, doc, version, options) {
+        if (doc.lastRun?.ok === (phase === "completion")) {
+          h.clock.t += phase === "completion" ? 60_001 : RUN_LEASE + 1;
+        }
+        return inner.write(key, doc, version, options);
+      },
+    }));
+    const result = await delayed.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1")
+      .runSync({ sink: recordingSink().sink, budget: { deadlineMs: 60_000 } });
+    if (phase === "completion") expect(result).toEqual({ status: "failed", error: "deadline" });
+    else {
+      expect(result).toEqual({ status: "displaced" });
+      expect(h.doc("tenant-a")!.lastRun).toBeNull();
+    }
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+
+  it("accounts for the submitted page if the provider reuses its array", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const page = five(h);
+    h.provider.strategy.fetchResources = async function* () { yield { resources: page }; };
+    const handle = h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    const result = await handle.runSync({ sink: { async write() {
+      page.length = 1;
+      return { written: 1 };
+    } } });
+    expect(result).toMatchObject({ status: "completed", fetched: 5, complete: false, cursor: null });
   });
 
   it("the revocation deadline is the one fixed at disconnect, allowing for another instance's clock", async () => {

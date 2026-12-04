@@ -7,6 +7,11 @@
   cursors and retries; `intake` for webhooks; `disconnect` with revocation at
   the provider; `purge`; and `connectionHealth`.
   `@briefcase-ai/runtime/connections/testing` has an in-memory store, fake
-  providers, and `storeConformance` and `providerConformance` for an
+  providers, and `storeConformance`, `sinkConformance` and `providerConformance` for an
   application's own adapters. `docs/proposals/account-connections.md` states
-  the design and its limits.
+  the design and its limits. Rotating providers back off after unanswered
+  refresh submissions. An explicit `maxUnanswered` enables a reconnect limit.
+  Saved-token proof uses a lease, sync commits enforce their deadlines, and
+  webhook hint revisions preserve work arriving during a run. Fenced sinks
+  reject older generations after purge. Revocation retries in-process and
+  stores the cleanup deadline at disconnect.

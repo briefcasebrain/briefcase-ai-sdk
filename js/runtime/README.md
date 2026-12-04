@@ -26,7 +26,7 @@ databases, and domain-specific resource mapping.
   token belongs to the connection's account, sync runs under a lease, webhook
   intake, disconnect with revocation at the provider, purge and a health
   value. `connections/testing` has an in-memory store, fake providers and
-  conformance cases for store adapters and provider strategies.
+  conformance cases for store adapters, sinks and provider strategies.
 - `drift`: embedding drift between a baseline and a window of output embeddings
   (spread, whitened shift, the records most aligned with a shift, and baseline
   validity windows).
@@ -126,10 +126,13 @@ profiles the first `baselineN` vectors and checks each following window.
 - `connectors`: `fetchResources` may return an async iterable of pages; each
   page reaches the sink before the next is fetched.
 - `connections`: the application supplies the store, the sealer's keys, the
-  session, the webhook routing and the authorization of every call, and
-  schedules `revoke()` until a disconnect's revocation is no longer pending.
-  A rotated refresh token whose response is lost can cost the customer a
-  reconnect, and a sink write that outlasts its run lease is not fenced.
+  session, webhook routing and authorization. Rotating providers back off
+  after unanswered refreshes (30 seconds, doubling up to 15 minutes).
+  Set `maxUnanswered` only when those attempts should force reconnect.
+  A lost rotated token may still require new consent. Disconnect retries
+  revocation inline and on a process-local timer. Use a durable job for
+  retries across restarts. A fenced sink atomically rejects writes below
+  its highest observed generation, including the generation set by purge.
   Design and limits: `docs/proposals/account-connections.md` in the SDK
   repository.
 - `trace`: at most `maxPendingWrites` (default 10 000) writes queue behind the
