@@ -11,6 +11,7 @@ import {
   type Identity,
   type ProviderStrategy,
   type Resource,
+  type ResourceSink,
   type TokenResponse,
   type WebhookRequest,
   type WriteResult,
@@ -89,6 +90,8 @@ export interface FakeProvider {
   holdIdentify(): () => void;
   /** Every token the provider has issued, for checking that none leaks into errors. */
   issued: string[];
+  /** The tokens each successful revoke call was given. */
+  revokedWith: { accessToken: string; refreshToken: string | null }[];
 }
 
 /**
@@ -103,6 +106,8 @@ export function createFakeProvider(options: {
   classifyError?: (error: unknown) => ErrorClass;
   /** Whether the strategy has a `revoke`. Default false. */
   revoke?: boolean;
+  /** Sets `oauth.refreshTokenSameGrant`. */
+  refreshTokenSameGrant?: boolean;
   /** Whether fetch returns its own cursor with each page. Default false. */
   ownsCursor?: boolean;
   /** The provider's clock. With it, an access token past its lifetime identifies as inactive. */
@@ -151,6 +156,7 @@ export function createFakeProvider(options: {
     refreshScript: [],
     identifyScript: [],
     issued: [],
+    revokedWith: [],
     code(accountId, codeOptions = {}) {
       const code = `code-${randomUUID()}`;
       codes.set(code, {
@@ -169,7 +175,13 @@ export function createFakeProvider(options: {
     }),
     strategy: {
       provider: options.provider ?? "fake",
-      oauth: { authorizeUrl: "https://provider.test/authorize", tokenUrl: "https://provider.test/token", scopes: ["read"], refreshTokens },
+      oauth: {
+        authorizeUrl: "https://provider.test/authorize",
+        tokenUrl: "https://provider.test/token",
+        scopes: ["read"],
+        refreshTokens,
+        ...(options.refreshTokenSameGrant ? { refreshTokenSameGrant: true } : {}),
+      },
       ...(options.classifyError ? { classifyError: options.classifyError } : {}),
       async exchangeCode({ code }): Promise<TokenResponse> {
         fake.calls.exchange += 1;
@@ -182,7 +194,7 @@ export function createFakeProvider(options: {
         fake.calls.refresh += 1;
         const script = fake.refreshScript.shift() ?? "ok";
         if (script === "drop") throw new TypeError("fetch failed");
-        if (script === "transient") throw new OAuthTokenError(503, null);
+        if (script === "transient") throw new OAuthTokenError(429, null);
         const grant = refresh.get(refreshToken);
         if (script === "terminal" || !grant) throw new OAuthTokenError(400, "invalid_grant");
         if (rotating) refresh.delete(refreshToken);
@@ -212,8 +224,9 @@ export function createFakeProvider(options: {
               fake.calls.revoke += 1;
               const script = fake.revokeScript.shift() ?? "ok";
               if (script === "drop") throw new TypeError("fetch failed");
-              if (script === "transient") throw new OAuthTokenError(503, null);
+              if (script === "transient") throw new OAuthTokenError(429, null);
               if (script === "terminal") throw new OAuthTokenError(400, "invalid_grant");
+              fake.revokedWith.push({ accessToken, refreshToken });
               const accountId = access.get(accessToken);
               for (const [token, owner] of access) if (owner === accountId) revoked.add(token);
               if (refreshToken) refresh.delete(refreshToken);
@@ -223,7 +236,7 @@ export function createFakeProvider(options: {
       async *fetchResources({ accountId, accessToken, cursor }) {
         fake.calls.fetch += 1;
         const script = fake.fetchScript.shift() ?? "ok";
-        if (script === "transient") throw new OAuthTokenError(503, null);
+        if (script === "transient") throw new OAuthTokenError(429, null);
         if (script === "terminal") throw new OAuthTokenError(400, "invalid_grant");
         if (revoked.has(accessToken) || access.get(accessToken) !== accountId) throw new OAuthTokenError(401, "invalid_grant");
         const after = cursor === null ? Number.NEGATIVE_INFINITY : Date.parse(cursor);
@@ -294,7 +307,8 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
       grantedScopes: null,
       proof: { result: "proved", at: 1, credentialId: `credential-${marker}` },
       proofFailedAt: null,
-      proofEpoch: 1,
+      proofAsked: 1,
+      proofAnswered: 1,
       stateSince: 1,
     },
     credentials: {
@@ -319,6 +333,7 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
     cursor: null,
     lastRun: null,
     hints: {},
+    receipts: {},
   };
 }
 
@@ -429,6 +444,44 @@ export function storeConformance(
         check(second === "account_claimed" || second === "not_permitted", `a second connection bound an exclusive account: ${second}`);
         check((await store.read(a)) === null, "a refused bind still wrote the document");
         check((await store.read(b))?.doc.record?.accountId === "account-held", "a refused bind changed the holder");
+      },
+    },
+    {
+      name: `applies the ${options.accountRule} account rule when the binding write updates an existing document`,
+      async run() {
+        // This is how a connect binds: the document exists from the claim, and the bind is an update.
+        const store = await makeStore();
+        const unbound = (key: ConnectionKey): ConnectionDoc => ({ ...sampleDoc(key, "unbound"), record: null, credentials: {} });
+        for (const key of [a, b]) check((await store.write(key, unbound(key), null)) === "written", "an unbound document could not be created");
+        const versionA = (await store.read(a))!.version;
+        const versionB = (await store.read(b))!.version;
+        check((await store.write(b, sampleDoc(b, "held"), versionB, { bind: { accountId: "account-held" } })) === "written", "the first bind by update was refused");
+        const second = await store.write(a, sampleDoc(a, "held"), versionA, { bind: { accountId: "account-held" } });
+        if (options.accountRule === "shared") {
+          check(second === "written", `a shared account was refused on update: ${second}`);
+          return;
+        }
+        check(second === "account_claimed" || second === "not_permitted", `a second connection bound an exclusive account by update: ${second}`);
+        check((await store.read(a))?.doc.record === null, "a refused bind by update changed the document");
+        check((await store.read(b))?.doc.record?.accountId === "account-held", "a refused bind by update changed the holder");
+      },
+    },
+    {
+      name: `two existing connections binding one account at once: ${options.accountRule === "exclusive" ? "exactly one is stored as holder" : "both are stored"}`,
+      async run() {
+        const store = await makeStore();
+        const keys = neighbours.filter((key) => key.provider === a.provider);
+        const unbound = (key: ConnectionKey): ConnectionDoc => ({ ...sampleDoc(key, "unbound"), record: null, credentials: {} });
+        const versions: string[] = [];
+        for (const key of keys) {
+          await store.write(key, unbound(key), null);
+          versions.push((await store.read(key))!.version);
+        }
+        const results = await Promise.all(keys.map((key, i) => store.write(key, sampleDoc(key, "raced"), versions[i]!, { bind: { accountId: "account-raced" } })));
+        const holders = (await Promise.all(keys.map((key) => store.read(key)))).filter((row) => row?.doc.record?.accountId === "account-raced").length;
+        const won = results.filter((result) => result === "written").length;
+        check(holders === won, `${won} binds reported written but ${holders} documents hold the account`);
+        check(options.accountRule === "exclusive" ? holders === 1 : holders === keys.length, `${holders} of ${keys.length} documents hold the account`);
       },
     },
     {
@@ -602,6 +655,109 @@ export function providerConformance(
         if (terminal === null) fail("a rejected grant returned a token");
         if (leaks(terminal, server.issued)) fail("a token appears in a terminal error");
         if ((await connection.state()) !== "needs_reconnect") fail("a rejected grant did not move the connection to needs_reconnect");
+      },
+    },
+  ];
+}
+
+export interface MemorySink {
+  sink: ResourceSink;
+  /** Pass as `purgeResources`. Deletes the key's rows and records the generation as seen. */
+  purgeResources(key: ConnectionKey, fence: { generation: number }): Promise<void>;
+  /** The external ids stored for a key. */
+  ids(key: ConnectionKey): string[];
+}
+
+/** A reference sink: idempotent on external id, and fenced by the highest generation seen per key. */
+export function createMemorySink(): MemorySink {
+  const rows = new Map<string, Map<string, Resource>>();
+  const highest = new Map<string, number>();
+  return {
+    sink: {
+      async write(resources, context) {
+        const id = text(context.key);
+        if (context.fence.generation < (highest.get(id) ?? Number.NEGATIVE_INFINITY)) return { written: 0, fenced: true };
+        highest.set(id, context.fence.generation);
+        const stored = rows.get(id) ?? new Map<string, Resource>();
+        rows.set(id, stored);
+        let written = 0;
+        for (const resource of resources) {
+          if (!stored.has(resource.externalId)) written += 1;
+          stored.set(resource.externalId, resource);
+        }
+        return { written, unchanged: resources.length - written };
+      },
+    },
+    async purgeResources(key, fence) {
+      const id = text(key);
+      rows.delete(id);
+      highest.set(id, Math.max(highest.get(id) ?? Number.NEGATIVE_INFINITY, fence.generation));
+    },
+    ids(key) {
+      return [...(rows.get(text(key))?.keys() ?? [])];
+    },
+  };
+}
+
+/**
+ * Contract tests for a `ResourceSink` and its `purgeResources`. `makeSink` returns a fresh,
+ * empty sink with a way to count what it stores for a key.
+ */
+export function sinkConformance(
+  makeSink: () => Promise<Pick<MemorySink, "sink" | "purgeResources"> & { count(key: ConnectionKey): Promise<number> | number }>,
+): ConformanceCase[] {
+  const fail = (message: string): never => {
+    throw new Error(`sink conformance: ${message}`);
+  };
+  const a: ConnectionKey = { tenantId: "tenant-a", connectionId: "conn-1", provider: "provider-1", subject: { kind: "tenant" } };
+  const b: ConnectionKey = { ...a, tenantId: "tenant-b" };
+  const page = (...ids: string[]): Resource[] => ids.map((externalId) => ({ externalId, occurredAt: new Date(1_700_000_000_000) }));
+  const context = (key: ConnectionKey, generation: number) => ({ key, accountId: "account-1", fence: { runId: `run-${generation}`, generation, grantRevision: "grant-1" }, pageIndex: 0 });
+  return [
+    {
+      name: "writes a page once however often it is delivered",
+      async run() {
+        const s = await makeSink();
+        const first = await s.sink.write(page("r1", "r2"), context(a, 5));
+        const again = await s.sink.write(page("r1", "r2"), context(a, 5));
+        if (first.written !== 2 || first.fenced) fail("the first write of two resources did not report two written");
+        if (again.written !== 0 || again.unchanged !== 2) fail("a repeated page was not reported as two unchanged");
+        if ((await s.count(a)) !== 2) fail("a repeated page changed the stored count");
+      },
+    },
+    {
+      name: "refuses a write from an older run once a newer one has written",
+      async run() {
+        const s = await makeSink();
+        await s.sink.write(page("r1"), context(a, 5));
+        await s.sink.write(page("r2"), context(a, 7));
+        const late = await s.sink.write(page("r3"), context(a, 5));
+        if (late.fenced !== true || late.written !== 0) fail("a write with a lower generation was accepted");
+        if ((await s.count(a)) !== 2) fail("a fenced write changed stored state");
+      },
+    },
+    {
+      name: "refuses a write that arrives after purge",
+      async run() {
+        const s = await makeSink();
+        await s.sink.write(page("r1", "r2"), context(a, 5));
+        await s.purgeResources(a, { generation: 6 });
+        if ((await s.count(a)) !== 0) fail("purge left resources");
+        const late = await s.sink.write(page("r3"), context(a, 5));
+        if (late.fenced !== true) fail("a write from before the purge was accepted after it");
+        if ((await s.count(a)) !== 0) fail("a write after purge was stored");
+        await s.purgeResources(a, { generation: 6 });
+      },
+    },
+    {
+      name: "keeps two tenants' resources and generations apart",
+      async run() {
+        const s = await makeSink();
+        await s.sink.write(page("r1"), context(a, 9));
+        const other = await s.sink.write(page("r1"), context(b, 1));
+        if (other.fenced || other.written !== 1) fail("one tenant's generation fenced another tenant's write");
+        await s.purgeResources(a, { generation: 10 });
+        if ((await s.count(b)) !== 1) fail("purging one tenant deleted another tenant's resources");
       },
     },
   ];

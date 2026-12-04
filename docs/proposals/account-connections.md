@@ -1,6 +1,6 @@
 # Account connections
 
-Status: revision 6. Implemented in `js/runtime/src/connections/`, unreleased.
+Status: revision 7. Implemented in `js/runtime/src/connections/`, unreleased.
 This document describes that code.
 
 ## Scope
@@ -67,9 +67,11 @@ client credentials.
    credential, binding the account, recording its proof and setting state are
    the same write. A credential the record does not point at is never
    returned.
-3. **Plaintext only where the sealer is.** Code exchange, refresh and
-   identity proof need the `Sealer`. A process built without one can load,
-   show health and disconnect, and nothing else. A split deployment gives the
+3. **Plaintext only where the sealer is.** Completing a connect, refresh,
+   identity proof, sync and revocation need the `Sealer`. A process built
+   without one can begin a connect, load, show health, read hints, take
+   webhooks, disconnect, purge and end an overdue revocation: none of those
+   opens a token. A split deployment gives the
    sealer to its token process only. Callers of `accessToken` receive an
    access token; no call returns a refresh token.
 
@@ -176,6 +178,12 @@ interface ProviderStrategy {
   client secret and the code or refresh token to another address.
 - A strategy's token answer is copied once on return. What is sealed and what
   is identified are the same value.
+- A strategy's configuration is copied and frozen when `createConnections`
+  validates it. Changing the strategy object afterwards changes nothing.
+- `oauth.refreshTokenSameGrant: true` states that the provider guarantees a
+  refresh token it returns belongs to the same grant as the access token
+  returned with it. Only the access token is ever proved, so only with this
+  flag is the refresh token kept for, and passed to, `revoke`.
 - `extraAuthorizeParams` may not set `client_id`, `redirect_uri`, `state`,
   `scope`, `response_type`, `code_challenge` or `code_challenge_method`;
   `createConnections` throws if it does.
@@ -192,11 +200,12 @@ interface ProviderStrategy {
   the provider answered with an error and did not use the token.
   `ambiguous`, no usable answer arrived. Without `classifyError`, a token
   endpoint answer of HTTP 400 or 401 with `error: "invalid_grant"` is
-  terminal, any other error answer is transient, and everything else is
-  ambiguous: a timeout, a network error, an abort, or a success answer whose
-  body cannot be read, because the provider may have used the grant.
-  `OAuthTokenError.oauthError` keeps an RFC 6749 error code and drops any
-  other provider text.
+  terminal, any other 4xx is transient, and everything else is ambiguous: a
+  5xx (a gateway can return one after the provider used the grant), a
+  timeout, a network error, an abort, or a success answer whose body cannot
+  be read. `OAuthTokenError.oauthError` keeps one of the known OAuth error
+  codes and drops any other provider text. A classifier that throws counts
+  as ambiguous.
 
 ### Life of a connection
 
@@ -220,9 +229,10 @@ Rules:
    however often it repeats.
 5. A token is returned only when the recorded proof is `proved` for the
    credential the record points at.
-6. `identify` answering "active" without an account is not an answer. An
-   answer about a credential is written only if no later answer about it was
-   recorded first.
+6. `identify` answering "active" without an account is not an answer. Each
+   check takes a numbered ticket before it asks. An answer, including "could
+   not answer", is written only if no check with a later ticket has been
+   answered, so the later check wins whichever arrives first.
 7. Scopes are replaced only by a response that reports them. `null` is
    unknown and never counts as missing.
 
@@ -300,13 +310,17 @@ deletes.
    `transient` answer gives the count back; a `terminal` answer moves to
    `needs_reconnect`. Then the record is read again, and the token it serves
    now is returned only if it is the expected grant's, still proved and
-   unexpired at that moment; else `provider_unavailable`. Nothing remembered
-   from before the provider call is returned.
+   unexpired, checked again after it is opened; else `provider_unavailable`.
+   Nothing remembered from before the provider call is returned.
 9. Seal and save the new credential, one write, only while this attempt is
-   still the open one. A superseded owner's response is dropped here.
+   still the open one. A superseded owner's response is dropped here. A
+   sealer or store error at this step is retried (`saveAttempts`, default 3)
+   with the token still in memory, because the provider may already have
+   retired the old one.
 10. `identify` the exact new token, every time. Unavailable: the attempt
     stays in `saved` and the next request resumes at this step with no second
-    provider refresh.
+    provider refresh. Nothing is recorded on the served credential, which was
+    not asked about.
 11. Publish, one write, only while the attempt is still open and the record
     still points at the source credential: the pointer moves, the old
     credential is deleted, the count is cleared. A token that is inactive or
@@ -315,8 +329,8 @@ deletes.
 
 **What this does not prevent.** If a rotating provider accepted a refresh and
 the new token never reached step 9 (the process died or paused past its
-lease, the response was lost, the seal or the store failed), that token is
-gone. The next submission of the old token is either accepted or terminally
+lease, the response was lost, or the seal or the store failed on every
+retry), that token is gone. The next submission of the old token is either accepted or terminally
 rejected, and a rejection means the customer connects again. The runtime
 cannot ask a provider to repeat an answer. `maxUnanswered` bounds how many
 times the old token is submitted without an answer; the count is written
@@ -358,61 +372,102 @@ idempotent. If the process has a sealer it then tries the revocation once.
 
 `revoke()` tries a pending revocation: success is `done` and deletes the kept
 credential; a terminal answer is `abandoned` (`rejected`) and deletes it; any
-other failure leaves it `pending` with the attempt counted. After
-`revocationDeadlineMs` (default 24 hours) the next call makes it `abandoned`
-(`deadline`) without calling the provider. A strategy with no `revoke`, or a
-connection whose served credential is not proved, is `unsupported` and keeps
-nothing. Revocation never uses a credential that was not proved: a refreshed
-token still awaiting proof is deleted at disconnect.
+other provider failure leaves it `pending` with the attempt counted. A
+strategy with no `revoke`, or a connection whose served credential is not
+proved, is `unsupported` and keeps nothing. Revocation never uses a
+credential that was not proved: a refreshed token still awaiting proof is
+deleted at disconnect, and the kept credential holds the access token only
+unless the strategy sets `refreshTokenSameGrant`.
 
-The application calls `revoke()` on a schedule until the status is no longer
-`pending`. Without that schedule a sealed credential stays in storage; the
-24 hours are when deletion becomes due, not when it happens. Two processes
-may both call the provider, which is why `revoke` must be safe to call twice.
+The application does not have to schedule anything for this to finish:
+
+- `disconnect()` tries the provider `revocationAttempts` times (default 3)
+  with doubling backoff before it returns.
+- If it is still pending, the same process retries on a timer, 1 minute then
+  doubling to at most 1 hour, until it ends. The timer does not keep the
+  process alive.
+- After `revocationDeadlineMs` (default 24 hours) the kept credential is
+  deleted and the status becomes `abandoned` (`deadline`) by whichever comes
+  first: a timer, or any `load`, `health`, `revoke` or `purge` on that
+  connection from any process. That write needs no sealer.
+
+What remains: if every process that knew of the pending revocation has
+exited and nothing touches the connection again, the sealed access token
+stays in storage. Calling `revoke()` from a job is still the way to bound
+that. Two processes may both call the provider, which is why `revoke` must be
+safe to call twice.
 
 `purge({ purgeResources })` is refused until the connection is disconnected
 (`not_disconnected`), its revocation has ended (`revocation_pending`), and
-the lease of any run that was active at disconnect has run out
-(`run_in_flight`). It calls the application's `purgeResources(key)`, which
-must be idempotent, then writes a tombstone with no record, account id,
-credential, cursor or hint. A process that dies between the two repeats both.
+the lease of any run that was active at disconnect, plus the clock skew
+allowance, has run out (`run_in_flight`). It calls the application's
+`purgeResources(key, { generation })`, which must be idempotent, then writes
+a tombstone with no record, account id, credential, cursor or hint. A process
+that dies between the two repeats both. `generation` is higher than any
+run's; a fenced sink records it, so a page that arrives after the purge is
+refused.
 
 ### Sync runs
 
 `runSync({ sink, admit, budget })`:
 
-1. The record must be live. `admit(key)` must return exactly `true`, or the
-   result is `not_admitted` and no lease is taken.
+1. The record must be live. When `admit` is given, only exactly `true` lets
+   the run start; otherwise the result is `not_admitted` and no lease is
+   taken.
 2. Begin, one write: `busy` while another run's lease (default 5 minutes) is
    unexpired; else a lease with a new generation, recording which hints were
-   pending.
+   pending and when each was stamped.
 3. Renew the lease, get a token for the grant the run began with, renew
-   again. A run that lost its lease neither starts a refresh nor uses a token
-   it was handed.
-4. For each page from `fetchResources`: renew, then `sink.write(page,
-   { key, accountId, fence, pageIndex })`. A failed renewal ends the run as
-   `displaced` with no further write.
-5. Complete, one write, only while the run still holds its lease on a live
-   record of the same grant: cursor, `lastRun`, and the hints recorded at
-   begin marked done.
-6. The cursor is the strategy's last cursor if it gave one; else the newest
+   again. The token's own refresh checks the run's lease before it claims and
+   again before it sends, so a displaced run does not submit a refresh token.
+4. For every page from `fetchResources`, empty or not: renew, then
+   `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
+   when the lease has expired, was taken, the connection was disconnected or
+   reconnected, or the record is not live; the run then ends as `displaced`
+   with no further write. Renewal and completion carry `notAfter` at the
+   lease end, so an expired run cannot extend or complete even when nobody
+   took its place.
+5. The sink accounts for every resource of a page as `written`, `unchanged`,
+   `rejected` or `deferred`. A page is done only when `written + unchanged`
+   equals its length.
+6. Complete, one write, only while the run still holds its lease. If every
+   page was done: the cursor moves and exactly the hints the run saw at its
+   start are removed. If not: `complete: false`, and the cursor and hints
+   stay as they were. The result's `cursor` is the stored one.
+7. The cursor is the strategy's last cursor if it gave one; else the newest
    `occurredAt` at or before run start, never below a valid prior cursor;
-   else the prior cursor; else run start. It does not move if any page
-   reported `rejected` or `deferred`.
-7. A failure that is not terminal restarts the whole fetch from the run's
-   starting cursor, with doubling backoff, inside `budget.attempts` (default
-   3) and `budget.deadlineMs` (default 10 minutes). A terminal failure or a
-   spent budget records a failed run and leaves the cursor.
+   else the prior cursor; else run start.
+8. A failure that is not terminal restarts the whole fetch from the run's
+   starting cursor, with doubling backoff, inside `budget.attempts` (1 to
+   100, default 3). `budget.deadlineMs` (default 10 minutes) is checked at
+   every page and before completion; past it the run fails with `deadline`.
+   A terminal failure or a spent budget records a failed run and leaves the
+   cursor. A failure is recorded only by the run that still holds the lease
+   for the grant it began with.
+9. A reconnect ends any run of the old grant: its lease is cleared, so the
+   new grant is not held up and the old run's outcome is not recorded on it.
 
-**What the runtime cannot do for a sink.** The lease is checked before each
-page, not in the same transaction as the sink's write. A run that loses its
-lease, or a disconnect, while one page is being written does not stop that
-page. `SinkContext.fence` carries the run id, generation and grant so that a
-sink sharing a transactional database with the store can check them against
-the stored document in its own write; a sink that cannot must be idempotent
-on `(key, externalId)` and tolerate one late page. Purge waits for the lease
-that was active at disconnect, so a page written within its lease is deleted
-by `purgeResources`; a page whose write outlasts the lease is not covered.
+**Fencing a sink.** The runtime checks the lease before each page, not in the
+sink's own transaction, so by itself it cannot stop a page whose write is
+already under way. The sink closes that gap with a fencing token.
+`SinkContext.fence.generation` only ever rises for a connection, across runs,
+refreshes, disconnect and purge. A sink keeps the highest generation it has
+seen per connection key, in its own storage, and returns `fenced: true`,
+having written nothing, for a write that carries a lower one. Purge passes a
+generation above every run's to `purgeResources`, which records it. A sink
+needs no access to the connection store and no shared transaction, only an
+atomic "compare with my own stored number" in its write.
+`sinkConformance(makeSink)` tests this; `createMemorySink` is the reference.
+
+What a fenced sink does not get: a page from a displaced run that arrives
+before the newer run's first write is accepted. It is the same data the newer
+run fetches from the same cursor, and the displaced run cannot move the
+cursor. A sink that is not fenced gets idempotence only; for it, a write that
+outlasts its lease can land after a purge.
+
+The abort signal given to `fetchResources` stops a fetch only if the strategy
+observes it. A sink write or a provider call that never returns is not
+interrupted; the lease expires around it.
 
 ### Webhook intake
 
@@ -430,18 +485,29 @@ the provider called.
    runtime checks each answer before stamping: the connection must not be
    retired, must hold exactly the event's account, and must have been issued
    to the endpoint's client. A wrong routing answer stamps nothing.
-4. The hint is stamped in the connection's document under the delivery id,
-   one write per connection. The id is remembered for the provider's
-   `retryHorizonMs`, so a retry of the same delivery, whenever it is signed,
-   is not stamped twice, including after a run consumed the hint.
+4. The hint is stamped in the connection's document, one write per
+   connection, under endpoint id, delivery id and event index. A receipt for
+   that id is kept for the provider's `retryHorizonMs` plus the clock skew
+   allowance, so a retry of the same delivery, whenever it is signed, is not
+   stamped twice, including after a run consumed the hint. Pending hints do
+   not expire; only receipts do.
 5. The result is counts only.
+
+The endpoint id, the registration and the verified delivery are each read or
+copied once, before routing, so authentication and routing cannot be made to
+disagree.
+
+What the record check can and cannot catch: a connection of another account
+or another client is never stamped. Two tenants that hold the same account
+through the same client look alike to it, so which of them an endpoint serves
+is decided by the application's `route` alone.
 
 A process that dies partway leaves some connections stamped; the provider's
 retry stamps the rest and skips the ones already done. A hint is about the
 account, and a connection never changes account, so a hint stamped before a
-reconnect is still valid after it. Pending hints are capped at 100 per
-connection; past that a hint is stored as `resync`. A provider whose retries
-carry a new delivery id cannot be deduplicated.
+reconnect is still valid after it. At most 100 hints are pending per
+connection; anything past that is recorded as one `resync` hint. A provider
+whose retries carry a new delivery id cannot be deduplicated.
 
 ## Threats and where each is stopped
 
@@ -462,7 +528,8 @@ carry a new delivery id cannot be deduplicated.
 | Account bound to a tenant that may not hold it | `bind` in the committing write | Application's store |
 | Record describes one credential and serves another | One pointer, moved with its proof in one write; seal binding includes credential and grant | Core, sealer |
 | Unproved credential returned | Proof must be `proved` for the pointed-at credential; re-read after any unfinished refresh | Core |
-| An older identity answer overwrites a newer one | Proof epoch | Core |
+| An older identity answer overwrites a newer one, or a newer one is dropped | Tickets: the later check's answer wins | Core |
+| Configuration changed after it was validated | Strategies copied and frozen at construction | Core |
 | Two workers submit one refresh token | One open attempt; lease checked in the mark-sent write | Core, one write |
 | A superseded worker saves or publishes late | Attempt generation checked in every write | Core |
 | A saved, unproved rotated token deleted | Deleted only by publish, a definite proof failure, reconnect or disconnect | Core |
@@ -473,8 +540,11 @@ carry a new delivery id cannot be deduplicated.
 | Callback completes after disconnect | Claim, save and commit each refuse a retired document | Core |
 | Sealed credential left after disconnect | All deleted in the retiring write but the one kept for revocation, which is deleted on success, rejection or deadline | Core, application's schedule |
 | Grant left active at the provider | `revoke`, retried until done, rejected or the deadline | Strategy, application's schedule |
-| Revocation with a token of another account | Only a proved credential is kept for revocation | Core |
-| Two runs write the same connection | One run lease; generation checked before each page and at completion | Core |
+| Revocation with a token of another account | Only a proved access token is kept; a refresh token only under `refreshTokenSameGrant` | Core |
+| A pending revocation is never finished | Retries in `disconnect`, then timers; deadline cleanup on any touch | Core |
+| Two runs write the same connection | One run lease; generation and expiry checked before each page and at completion | Core, store |
+| A page lands after its run was displaced or the connection purged | Fencing token checked by the sink in its own write | Sink, sink conformance |
+| The cursor moves past resources that were not stored | Every resource accounted for, or the run is not complete | Core |
 | A displaced run moves the cursor | Completion needs the lease and the same grant | Core |
 | Forged, altered, misdirected or stale webhook | Registered endpoint; signature over method, URL and body; tolerance | Application, strategy, core |
 | Webhook delivered twice | Delivery id remembered per connection for the retry horizon | Core |
@@ -487,22 +557,26 @@ Out of scope: a compromised application or token process, the application's
 authorization of its own calls and of its webhook routing, key management,
 provider-side account takeover, a store adapter that has not passed
 conformance, readers of the same storage that do not go through this module,
-one grant held under two connections, and a sink write that outlasts its run
-lease.
+one grant held under two connections, a sink that does not implement the
+fencing token, and a sink write or provider call that never returns.
 
 ## Evidence
 
-`js/runtime/test/connections.test.ts`: 148 tests with the in-memory store, a
-fake provider that counts calls and can rotate, lose, drop and hold
-responses, and a fake RFC 6749 server behind `fetch`. 96 guards in
-`src/connections/index.ts` were removed one at a time; each removal turned at
-least one test red, and the suite was green again once restored. One of them,
-the lease check before a refresh is sent, is enforced twice (by the caller's
-clock and by the store's `notAfter`) and goes red only when both are removed.
+`js/runtime/test/connections.test.ts`: 185 tests with the in-memory store and
+sink, a fake provider that counts calls and can rotate, lose, drop and hold
+responses, and a fake RFC 6749 server behind `fetch`.
 
-These tests are evidence about the module with the in-memory store. They are
-not evidence about any application's store adapter, any real provider, a
-deployment with a separate token process, or a real sink.
+Guards were removed one at a time and the suite run each time. On the
+previous revision, 96 of 96 turned a test red (one, the lease check before a
+refresh is sent, only with its second layer removed too). For the changes in
+this revision, 37 of 38 did; the one that did not is the run-lease check when
+a refresh claims its attempt, which is checked again before the send, and
+that second check does go red. The 96 were not run again after this
+revision's changes.
+
+These tests are evidence about the module with in-memory adapters. They are
+not evidence about any application's store adapter or sink, any real
+provider, or a deployment with a separate token process.
 
 ## Adoption in an application
 
