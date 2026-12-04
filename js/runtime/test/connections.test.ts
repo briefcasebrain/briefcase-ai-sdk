@@ -7,6 +7,7 @@ import {
   connectionHealth,
   ConnectionError,
   createConnections,
+  sameKey,
   OAuthTokenError,
   type ConnectionKey,
   type ConnectionStore,
@@ -193,6 +194,47 @@ describe("tenant isolation", () => {
     expect(await code(viaBlind.disconnect())).toBe("tenant_boundary");
     expect(await code(viaBlind.beginConnect({ actorId: "x", redirectUri: "https://app.test/callback" }))).toBe("tenant_boundary");
     expect(JSON.stringify(h.store.dump())).toBe(before);
+  });
+
+  it("conformance accepts a store using date-valued deadlines", async () => {
+    const now = () => Date.UTC(2030, 0, 1);
+    const make = (): ConnectionStore => {
+      const inner = createMemoryStore({ now });
+      return {
+        read: inner.read.bind(inner),
+        write(key, doc, version, options) {
+          if (options?.notAfter !== undefined) {
+            expect(Math.abs(options.notAfter - now())).toBeLessThanOrEqual(DAY);
+            new Date(options.notAfter).toISOString();
+          }
+          return inner.write(key, doc, version, options);
+        },
+      };
+    };
+    for (const check of storeConformance(make, { accountRule: "exclusive", now })) await check.run();
+  });
+
+  it.each(["same holder", "retired holder", "other provider"] as const)("conformance detects rejection of a valid binding: %s", async (fault) => {
+    const make = (): ConnectionStore => {
+      const inner = createMemoryStore();
+      return {
+        read: inner.read.bind(inner),
+        async write(key, doc, version, options) {
+          if (options?.bind) {
+            for (const holder of Object.values(inner.dump())) {
+              if (holder.record?.accountId !== options.bind.accountId) continue;
+              if ((fault === "same holder" && sameKey(holder.key, key)) ||
+                  (fault === "retired holder" && holder.retiredAt !== null) ||
+                  (fault === "other provider" && holder.key.provider !== key.provider)) return "account_claimed";
+            }
+          }
+          return inner.write(key, doc, version, options);
+        },
+      };
+    };
+    const failures = await Promise.all(storeConformance(make, { accountRule: "exclusive" })
+      .map((check) => check.run().then(() => false, () => true)));
+    expect(failures).toContain(true);
   });
 
   it("the reference store passes store conformance", async () => {
@@ -1202,6 +1244,23 @@ describe("sync runs", () => {
     await h.connect("tenant-a", "acct-1");
     h.provider.addResources("acct-1", five(h));
     expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink })).toMatchObject({ status: "completed", cursor: "provider-cursor-5" });
+    expect(h.doc("tenant-a")!.cursor).toBe("provider-cursor-5");
+    const handle = h.handle("tenant-a");
+    expect(await handle.runSync({ sink: recordingSink().sink })).toMatchObject({ fetched: 0, cursor: "provider-cursor-5" });
+    h.provider.addResources("acct-1", [{ externalId: "next", occurredAt: at(h, 0) }]);
+    expect(await handle.runSync({ sink: recordingSink().sink })).toMatchObject({ fetched: 1, cursor: "provider-cursor-6" });
+  });
+
+  it("keeps an opaque cursor verbatim on an empty run", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.strategy.fetchResources = async function* ({ cursor }) {
+      if (cursor === null) yield { resources: five(h), cursor: "provider-cursor-5" };
+    };
+    const handle = h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    const { sink } = recordingSink();
+    await handle.runSync({ sink });
+    expect(await handle.runSync({ sink })).toMatchObject({ fetched: 0, cursor: "provider-cursor-5" });
     expect(h.doc("tenant-a")!.cursor).toBe("provider-cursor-5");
   });
 
@@ -2891,4 +2950,122 @@ describe("iterator cleanup on early exit", () => {
       expect(doc.cursor).toBeNull();
     },
   );
+});
+
+describe("account connection contract regressions", () => {
+  it.each(["sync", "disconnect"])("propagates a store boundary error during %s", async (action) => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    let rejectNextRead = false;
+    const runtime = h.make((inner) => ({
+      async read(key) {
+        if (rejectNextRead) {
+          rejectNextRead = false;
+          throw new ConnectionError("tenant_boundary", key.connectionId);
+        }
+        return inner.read(key);
+      },
+      async write(key, doc, version, options) {
+        const result = await inner.write(key, doc, version, options);
+        if (result === "written" && (doc.run || doc.retiredAt !== null)) rejectNextRead = true;
+        return result;
+      },
+    }));
+    const handle = runtime.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    expect(await code(action === "sync" ? handle.runSync({ sink: recordingSink().sink }) : handle.disconnect())).toBe("tenant_boundary");
+    expect(h.doc("tenant-a")!.lastRun).toBeNull();
+    expect(h.scheduled).toHaveLength(0);
+  });
+
+  it("an answered transient refresh restores the previous unanswered timestamp", async () => {
+    const h = await harness({ provider: { refreshTokens: { rotating: {} } } });
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    h.provider.refreshScript.push("drop", "transient");
+    const handle = h.handle("tenant-a");
+    await code(handle.accessToken(a.expect));
+    const first = h.doc("tenant-a")!.unanswered;
+    h.clock.t += 30_000;
+    await code(handle.accessToken(a.expect));
+    expect(h.doc("tenant-a")!.unanswered).toEqual(first);
+    expect(await code(handle.accessToken(a.expect))).toBe("resolved");
+    expect(h.provider.calls.refresh).toBe(3);
+  });
+
+  it("preserves the purge quiet period across reconnect and disconnect", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const handle = h.handle("tenant-a");
+    const run = handle.runSync({ sink: { async write(resources) {
+      entered.resolve();
+      await release.promise;
+      return { written: resources.length };
+    } } });
+    try {
+      await entered.promise;
+      expect(h.doc("tenant-a")!.run).not.toBeNull();
+      await h.connect("tenant-a", "acct-1");
+      await handle.disconnect();
+      expect(await handle.purge({ purgeResources: async () => {} })).toEqual({ status: "refused", reason: "run_in_flight" });
+    } finally {
+      release.resolve();
+      await run;
+    }
+  });
+
+  it("uses configured clock skew for state issued by a faster instance", async () => {
+    const h = await harness();
+    const started = await h.begin("tenant-a");
+    const runtime = createConnections({ store: h.store, strategies: [h.provider.strategy], hosts: { client: () => ({ clientId: "client-1", clientSecret: "client-secret" }) }, stateKey: () => STATE_KEY, sealer: aesGcmSealer({ keyProvider: () => SEAL_KEY }), now: () => h.clock.t - 90_000, clockSkewMs: 120_000 });
+    expect(await runtime.completeConnect({ ...started, code: h.provider.code("acct-1"), session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" }, authorize: () => true })).toMatchObject({ status: "connected" });
+  });
+
+  it("starts the saved-token proof lease when the refreshed token is saved", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    const refresh = h.provider.strategy.refresh!.bind(h.provider.strategy);
+    h.provider.strategy.refresh = async (ctx) => {
+      h.clock.t += LEASE - 1;
+      return refresh(ctx);
+    };
+    let savedUntil: number | undefined;
+    const runtime = h.make((inner) => ({
+      read: inner.read.bind(inner),
+      write(key, doc, version, options) {
+        if (doc.refresh?.phase === "saved") savedUntil = doc.refresh.expiresAt;
+        return inner.write(key, doc, version, options);
+      },
+    }));
+    h.clock.t += HOUR;
+    await runtime.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").accessToken(a.expect);
+    expect(savedUntil).toBe(h.clock.t + LEASE);
+  });
+
+  it("releases the saved proof lease on an unsuccessful chained refresh", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push("unavailable");
+    await code(h.handle("tenant-a").accessToken(a.expect));
+    h.clock.t += HOUR;
+    h.provider.refreshScript.push("transient");
+    await code(h.handle("tenant-a").accessToken(a.expect));
+    expect(h.doc("tenant-a")!.refresh).toMatchObject({ phase: "saved", expiresAt: h.clock.t });
+  });
+
+  it("reports reconnect after a slow terminal refresh commits", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.provider.strategy.refresh = async () => {
+      h.clock.t += 5 * LEASE;
+      throw new OAuthTokenError(400, "invalid_grant");
+    };
+    h.clock.t += HOUR;
+    const handle = h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    expect(await code(handle.accessToken(a.expect))).toBe("needs_reconnect");
+    expect((await handle.load())?.state).toBe("needs_reconnect");
+  });
 });

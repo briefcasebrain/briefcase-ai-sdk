@@ -247,8 +247,11 @@ export function createFakeProvider(options: {
         if (script === "transient") throw new OAuthTokenError(429, null);
         if (script === "terminal") throw new OAuthTokenError(400, "invalid_grant");
         if (revoked.has(accessToken) || access.get(accessToken) !== accountId) throw new OAuthTokenError(401, "invalid_grant");
+        const all = held.get(accountId) ?? [];
+        const match = options.ownsCursor && cursor !== null ? /^provider-cursor-(\d+)$/.exec(cursor) : null;
+        const offset = match ? Number(match[1]) : 0;
         const after = cursor === null ? Number.NEGATIVE_INFINITY : Date.parse(cursor);
-        const due = (held.get(accountId) ?? []).filter((resource) => resource.occurredAt.getTime() > after);
+        const due = options.ownsCursor ? all.slice(offset) : all.filter((resource) => resource.occurredAt.getTime() > after);
         for (let index = 0; index < due.length; index += 2) {
           if (index === 2) {
             const waiting = pageHold;
@@ -256,7 +259,7 @@ export function createFakeProvider(options: {
             if (waiting) await waiting;
           }
           const page = due.slice(index, index + 2);
-          yield options.ownsCursor ? { resources: page, cursor: `provider-cursor-${index + page.length}` } : { resources: page };
+          yield options.ownsCursor ? { resources: page, cursor: `provider-cursor-${offset + index + page.length}` } : { resources: page };
         }
       },
       webhook: {
@@ -354,7 +357,7 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
  */
 export function storeConformance(
   makeStore: () => Promise<ConnectionStore> | ConnectionStore,
-  options: { accountRule: "exclusive" | "shared" },
+  options: { accountRule: "exclusive" | "shared"; now?: () => number },
 ): ConformanceCase[] {
   const a: ConnectionKey = { tenantId: "tenant-a", connectionId: "conn-1", provider: "provider-1", subject: { kind: "user", userId: "user-1" } };
   const neighbours: ConnectionKey[] = [
@@ -435,11 +438,15 @@ export function storeConformance(
       name: "refuses a write whose deadline has passed and writes nothing",
       async run() {
         const store = await makeStore();
-        check((await store.write(a, sampleDoc(a, "late"), null, { notAfter: 0 })) === "expired", "a write past its deadline was accepted");
+        // Adapters using a simulated clock can pass the same clock here.
+        const at = (options.now ?? Date.now)();
+        const pastDeadline = at - 60_000;
+        const futureDeadline = at + 3_600_000;
+        check((await store.write(a, sampleDoc(a, "late"), null, { notAfter: pastDeadline })) === "expired", "a write past its deadline was accepted");
         check((await store.read(a)) === null, "a write past its deadline was stored");
-        check((await store.write(a, sampleDoc(a, "ok"), null, { notAfter: Number.MAX_SAFE_INTEGER })) === "written", "a write before its deadline was refused");
+        check((await store.write(a, sampleDoc(a, "ok"), null, { notAfter: futureDeadline })) === "written", "a write before its deadline was refused");
         const stored = (await store.read(a))!;
-        check((await store.write(a, sampleDoc(a, "late-update"), stored.version, { notAfter: 0 })) === "expired", "an update past its deadline was accepted");
+        check((await store.write(a, sampleDoc(a, "late-update"), stored.version, { notAfter: pastDeadline })) === "expired", "an update past its deadline was accepted");
         check((await store.read(a))?.doc.record?.accountId === "account-ok", "an update past its deadline changed the document");
       },
     },
@@ -505,6 +512,59 @@ export function storeConformance(
         const results = await Promise.all(keys.map((key) => store.write(key, sampleDoc(key, "raced"), null, { bind: { accountId: "account-raced" } })));
         const won = results.filter((result) => result === "written").length;
         check(options.accountRule === "exclusive" ? won === 1 : won === keys.length, `${won} of ${keys.length} racing binds were written`);
+      },
+    },
+    {
+      name: "allows the same connection to rebind its own account on reconnect",
+      async run() {
+        const store = await makeStore();
+        check((await store.write(a, sampleDoc(a, "held"), null, { bind: { accountId: "account-held" } })) === "written", "the initial bind was refused");
+        const first = (await store.read(a))!;
+        const reconnected = sampleDoc(a, "reconnected");
+        reconnected.record!.accountId = "account-held";
+        check((await store.write(a, reconnected, first.version, { bind: { accountId: "account-held" } })) === "written", "rebinding the same connection to its own account was refused");
+        const updated = await store.read(a);
+        check(updated?.doc.record?.accountId === "account-held" && updated.doc.record.grantRevision === "grant-reconnected", "the reconnected document was not stored");
+      },
+    },
+    {
+      name: `releases an account when its holder is retired and applies the ${options.accountRule} rule to the new holder`,
+      async run() {
+        const store = await makeStore();
+        const c = neighbours[1]!;
+        check((await store.write(b, sampleDoc(b, "held"), null, { bind: { accountId: "account-held" } })) === "written", "the first bind was refused");
+        const held = (await store.read(b))!;
+        const retired: ConnectionDoc = { ...held.doc, retiredAt: 2, credentials: {}, record: { ...held.doc.record!, credentialId: null } };
+        check((await store.write(b, retired, held.version)) === "written", "retiring the holder was refused");
+        check((await store.write(a, sampleDoc(a, "held"), null, { bind: { accountId: "account-held" } })) === "written", "binding an account whose prior holder retired was refused");
+        check((await store.read(a))?.doc.record?.accountId === "account-held", "the new holder was not stored after retirement");
+        const third = await store.write(c, sampleDoc(c, "held"), null, { bind: { accountId: "account-held" } });
+        if (options.accountRule === "shared") {
+          check(third === "written", `a shared account was refused after retirement: ${third}`);
+          return;
+        }
+        check(third === "account_claimed" || third === "not_permitted", `a second active connection bound an exclusive account after retirement: ${third}`);
+        check((await store.read(c)) === null, "a refused bind after retirement still wrote the document");
+        check((await store.read(a))?.doc.record?.accountId === "account-held", "a refused bind after retirement changed the active holder");
+      },
+    },
+    {
+      name: `scopes the ${options.accountRule} account rule per provider`,
+      async run() {
+        const store = await makeStore();
+        const otherProvider = neighbours[2]!;
+        const otherProviderSecond: ConnectionKey = { ...otherProvider, tenantId: "tenant-b" };
+        check((await store.write(a, sampleDoc(a, "held"), null, { bind: { accountId: "account-held" } })) === "written", "the first provider bind was refused");
+        check((await store.write(otherProvider, sampleDoc(otherProvider, "held"), null, { bind: { accountId: "account-held" } })) === "written", "binding the same account id on another provider was refused");
+        check((await store.read(otherProvider))?.doc.record?.accountId === "account-held", "the other provider's holder was not stored");
+        const second = await store.write(otherProviderSecond, sampleDoc(otherProviderSecond, "held"), null, { bind: { accountId: "account-held" } });
+        if (options.accountRule === "shared") {
+          check(second === "written", `a shared account on another provider was refused: ${second}`);
+          return;
+        }
+        check(second === "account_claimed" || second === "not_permitted", `a second connection on another provider bound an exclusive account: ${second}`);
+        check((await store.read(otherProviderSecond)) === null, "a refused bind on another provider still wrote the document");
+        check((await store.read(otherProvider))?.doc.record?.accountId === "account-held", "a refused bind on another provider changed the holder");
       },
     },
   ];

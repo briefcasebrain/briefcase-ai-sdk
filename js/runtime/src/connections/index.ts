@@ -1053,13 +1053,19 @@ export function createConnections(options: ConnectionsOptions): Connections {
     }
   }
 
+  function clearRunForGrantChange(doc: ConnectionDoc, at: number): void {
+    const until = Math.max(doc.quietUntil ?? 0, doc.run ? doc.run.expiresAt + clockSkewMs : 0);
+    doc.quietUntil = until > at ? until : null;
+    doc.run = null;
+  }
+
   async function completeConnect(input: Parameters<Connections["completeConnect"]>[0]): Promise<CompleteConnectResult> {
     const reject = (reason: ConnectRejection): CompleteConnectResult => ({ status: "rejected", reason });
     // Before anything is consumed: a process that cannot seal must not take the code or the nonce.
     sealer();
     const payload = await readState(input.state);
     if (!payload) return reject("bad_state");
-    if (payload.iat > now() + FUTURE_SKEW_MS || now() > payload.exp) return reject("expired");
+    if (payload.iat > now() + clockSkewMs || now() > payload.exp) return reject("expired");
     const [cookieNonce = "", verifier = ""] = (input.cookieValue ?? "").split(".");
     const a = Buffer.from(cookieNonce);
     const b = Buffer.from(payload.nonce);
@@ -1168,8 +1174,8 @@ export function createConnections(options: ConnectionsOptions): Connections {
         if (doc.refresh?.credentialId) delete doc.credentials[doc.refresh.credentialId];
         doc.refresh = null;
         doc.unanswered = null;
-        // A run begun under the previous grant ends here; its lease does not hold up the new grant.
-        doc.run = null;
+        // The previous grant releases its run, but purge still observes its quiet period.
+        clearRunForGrantChange(doc, at);
         doc.generation += 1;
         const ticket = (doc.record?.proofAsked ?? 0) + 1;
         doc.record = {
@@ -1373,7 +1379,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
         const chained = begin.basis !== null;
         const refreshToken = await open(basis.refreshToken!, binding(key, basis, "refresh_token"));
         // The submission is counted, durably, before it is made. A worker that lost its lease does not send.
-        const sent = await mutate<boolean>(key, (doc, t) => {
+        const sent = await mutate<{ previous: ConnectionDoc["unanswered"] } | false>(key, (doc, t) => {
           // Checked again at the last write before the provider is called: a run displaced since the claim gives it up.
           if (runGeneration !== undefined && owns(doc, "claimed") && !(doc.run?.generation === runGeneration && t < doc.run.expiresAt)) {
             // A saved successor stays reachable under its attempt.
@@ -1383,12 +1389,12 @@ export function createConnections(options: ConnectionsOptions): Connections {
           if (!owns(doc, "claimed") || t >= doc.refresh!.expiresAt) return { result: false };
           const leaseEnds = doc.refresh!.expiresAt;
           doc.refresh!.phase = "sent";
-          const prior = doc.unanswered?.credentialId === basis.credentialId ? doc.unanswered.count : 0;
-          doc.unanswered = { credentialId: basis.credentialId, count: prior + 1, lastAt: t };
+          const previous = doc.unanswered?.credentialId === basis.credentialId ? doc.unanswered : null;
+          doc.unanswered = { credentialId: basis.credentialId, count: (previous?.count ?? 0) + 1, lastAt: t };
           // The send is permitted only while both the refresh lease and, for a sync run, the run lease hold at commit.
-          return { result: true, write: doc, notAfter: Math.min(leaseEnds, runGeneration !== undefined ? doc.run!.expiresAt : Number.POSITIVE_INFINITY) - 1 };
+          return { result: { previous }, write: doc, notAfter: Math.min(leaseEnds, runGeneration !== undefined ? doc.run!.expiresAt : Number.POSITIVE_INFINITY) - 1 };
         });
-        if (sent !== true) continue;
+        if (!sent || sent instanceof WriteRefusal) continue;
 
         let tokens: TokenResponse;
         try {
@@ -1406,16 +1412,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
           // One conditional write settles the attempt: its end, the count, and any state change.
           const settled = await mutate<boolean>(key, (doc, t) => {
             if (!owns(doc, "sent")) return { result: false };
-            if (errorClass === "transient" && doc.unanswered) {
-              doc.unanswered = doc.unanswered.count > 1 ? { ...doc.unanswered, count: doc.unanswered.count - 1 } : null;
-            }
+            if (errorClass === "transient") doc.unanswered = sent.previous;
             if (errorClass === "terminal") {
               if (chained) delete doc.credentials[basis.credentialId];
               doc.refresh = null;
               needsReconnect(doc, "refresh_rejected", t);
             } else {
               // A saved successor is kept under its attempt, to be tried again.
-              doc.refresh = chained ? { ...doc.refresh!, phase: "saved" } : null;
+              doc.refresh = chained ? { ...doc.refresh!, phase: "saved", expiresAt: t } : null;
             }
             return { result: true, write: doc };
           });
@@ -1432,11 +1436,11 @@ export function createConnections(options: ConnectionsOptions): Connections {
           try {
             const sealedCandidate = await sealTokens(key, ids, tokens, refreshToken, receivedAt);
             candidate = sealedCandidate;
-            saved = await mutate<boolean>(key, (doc) => {
+            saved = await mutate<boolean>(key, (doc, t) => {
               if (!owns(doc, "sent")) return { result: false };
               if (chained) delete doc.credentials[basis.credentialId];
               doc.credentials[sealedCandidate.credentialId] = sealedCandidate;
-              doc.refresh = { ...doc.refresh!, phase: "saved", credentialId: sealedCandidate.credentialId };
+              doc.refresh = { ...doc.refresh!, phase: "saved", credentialId: sealedCandidate.credentialId, expiresAt: t + leaseMs };
               doc.unanswered = null;
               return { result: true, write: doc };
             });
@@ -1497,6 +1501,8 @@ export function createConnections(options: ConnectionsOptions): Connections {
       if (candidate.expiresAt !== null && candidate.expiresAt <= now()) continue;
       return { accessToken: candidateToken, expiresAt: candidate.expiresAt, credentialId: candidate.credentialId };
     }
+    // A slow final attempt may already have changed the grant or required reconnect.
+    admitted(key, (await read(key))?.doc ?? null, expect);
     throw new ConnectionError("contention", key.connectionId);
   }
 
@@ -1544,11 +1550,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
       // Higher than any run's generation: purge hands it to the sink to bar writes still in flight.
       doc.generation += 1;
       // The run's lease was set by another instance's clock, so the quiet period allows for the skew.
-      doc.quietUntil = doc.run && doc.run.expiresAt + clockSkewMs > at ? doc.run.expiresAt + clockSkewMs : null;
+      clearRunForGrantChange(doc, at);
       doc.credentials = {};
       doc.refresh = null;
       doc.unanswered = null;
-      doc.run = null;
       doc.hints = {};
       doc.receipts = {};
       if (record) record.credentialId = null;
@@ -1560,7 +1565,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
     let after: Revocation["status"] | "none" = "pending";
     for (let attempt = 1; attempt <= revocationAttempts && after === "pending"; attempt += 1) {
       if (attempt > 1) await sleep(revocationBackoffMs * 2 ** (attempt - 2));
-      after = await revoke(key).catch(() => "pending" as const);
+      after = await revoke(key).catch((error: unknown) => {
+        if (error instanceof ConnectionError && error.code === "tenant_boundary") throw error;
+        return "pending" as const;
+      });
     }
     if (after === "pending") retryRevocationLater(key, 60_000);
     return { status: result.status, revocation: after === "none" ? null : after };
@@ -1761,7 +1769,9 @@ export function createConnections(options: ConnectionsOptions): Connections {
         let pageIndex = 0;
         let strategyCursor: string | undefined;
         const prior = startCursor === null ? Number.NaN : Date.parse(startCursor);
-        let newest = Number.isFinite(prior) && prior <= startedAt ? prior : 0;
+        // Only the runtime's canonical timestamp format participates in timestamp fallback.
+        const priorTimestamp = Number.isFinite(prior) && new Date(prior).toISOString() === startCursor;
+        let newest = priorTimestamp && prior <= startedAt ? prior : 0;
         const pages = fetchResources({ key: copyKey(key), accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - dispatchTime())) });
         const iterator = pages[Symbol.asyncIterator]();
         let finished = false;
@@ -1835,6 +1845,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           break;
         }
         if (error instanceof ConnectionError) {
+          if (error.code === "tenant_boundary") throw error;
           if (error.code === "run_displaced") return { status: "displaced" };
           lastError = error.code;
           if (error.code !== "provider_unavailable") break;

@@ -257,8 +257,8 @@ cookie holds the nonce and the PKCE verifier.
 order, stopping at the first failure:
 
 1. Signature, constant time (`bad_state`).
-2. `iat` at most 60 seconds ahead and now at most the signed `exp`
-   (`expired`).
+2. `iat` at most `clockSkewMs` ahead (default 60 seconds) and now at most
+   the signed `exp` (`expired`).
 3. Nonce against the cookie (`bad_nonce`).
 4. `session` (tenant, subject and actor from the application's own session)
    equals the signed values (`session_mismatch`). Required argument.
@@ -315,8 +315,9 @@ deletes.
    one here, before anything is sent.
 7. Call the provider, aborting at 80% of the lease.
 8. An error settles the attempt in one write: the attempt ends; a
-   `transient` answer gives the count back; a `terminal` answer moves to
-   `needs_reconnect`. Then the record is read again, and the token it serves
+   `transient` answer restores the previous unanswered count and its last
+   submission timestamp. A `terminal` answer moves to `needs_reconnect`.
+   Then the record is read again, and the token it serves
    now is returned only if it is the expected grant's, still proved and
    unexpired, checked again after it is opened; else `provider_unavailable`.
    Nothing remembered from before the provider call is returned.
@@ -325,7 +326,8 @@ deletes.
    sealer or store error at this step is retried (`saveAttempts`, default 3)
    with the token still in memory, because the provider may already have
    retired the old one. Expiry is calculated from receipt of the provider's
-   answer and stays fixed across save retries.
+   answer and stays fixed across save retries. Saving the candidate starts a
+   fresh proof lease.
 10. `identify` the exact new token, every time. Unavailable: the attempt
     releases its proof lease and stays in `saved`. Each new prover claims a
     lease and generation. A superseded prover cannot publish. The next
@@ -418,8 +420,9 @@ a timer or later touch, the sealed credential can remain past the deadline.
 
 `purge({ purgeResources })` is refused until the connection is disconnected
 (`not_disconnected`), its revocation has ended (`revocation_pending`), and
-the lease of any run that was active at disconnect, plus the clock skew
-allowance, has run out (`run_in_flight`). It calls the application's
+the cleanup quiet period has elapsed (`run_in_flight`). This period extends
+through the lease expiry plus the clock skew allowance for runs displaced by
+reconnect or disconnect. It calls the application's
 `purgeResources(key, { generation })`, which must be idempotent, then writes
 a tombstone with no record, account id, credential, cursor or hint. A process
 that dies between the two repeats both. `generation` is higher than any
@@ -464,11 +467,13 @@ refused.
    page was done: the cursor moves and exactly the hints the run saw at its
    start are removed. If not: `complete: false`, and the cursor and hints
    stay as they were. The result's `cursor` is the stored one.
-7. The cursor is the strategy's last cursor if it gave one; else the newest
-   `occurredAt` after Unix epoch and at or before run start, including the
-   previous timestamp if it qualifies. A prior timestamp ahead of this worker’s
-   clock can be replaced by an earlier resource timestamp;
-   else the prior cursor; else run start.
+7. Use the strategy's last cursor if it supplied one. Otherwise the runtime
+   considers the newest `occurredAt` after Unix epoch and at or before run
+   start, and includes the prior cursor in that comparison only if it is a
+   canonical ISO timestamp. A prior timestamp ahead of run start can be
+   replaced by an earlier resource timestamp. If no timestamp qualifies,
+   keep the prior cursor, including an opaque cursor on an empty run, or use
+   run start if there is no prior cursor.
 8. A failure that is not terminal restarts the whole fetch from the run's
    starting cursor, with doubling backoff capped at 60 seconds, inside `budget.attempts` (1 to
    100, default 3). `budget.deadlineMs` (default 10 minutes) is checked at
@@ -478,7 +483,8 @@ refused.
    cursor. A failure is recorded only by the run that still holds the lease
    for the grant it began with.
 9. A reconnect ends any run of the old grant: its lease is cleared, so the
-   new grant is not held up and the old run's outcome is not recorded on it.
+   new grant is free to start its own run. Reconnect preserves the displaced
+   run's lease expiry plus the clock skew allowance for any later purge.
 
 **Fencing a sink.** The runtime checks the lease before each page, not in the
 sink's own transaction, so by itself it cannot stop a page whose write is
