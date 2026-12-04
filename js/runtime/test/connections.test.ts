@@ -2769,3 +2769,74 @@ it("skips the sink when the page renewal acknowledgment arrives after the deadli
   expect(h.doc("tenant-a")!.cursor).toBeNull();
   expect(h.doc("tenant-a")!.run).toBeNull();
 });
+
+describe("sixth review findings", () => {
+  it("starts no sink write when renewal acknowledgment arrives at lease expiry", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    let yielded = false;
+    h.provider.strategy.fetchResources = async function* () {
+      yielded = true;
+      yield { resources: five(h) };
+    };
+    const connections = h.make((inner) => ({
+      read: inner.read.bind(inner),
+      async write(key, doc, version, options) {
+        const result = await inner.write(key, doc, version, options);
+        if (yielded && result === "written" && doc.run) h.clock.t = doc.run.expiresAt;
+        return result;
+      },
+    }));
+    const recorded = recordingSink();
+    const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1")
+      .runSync({ sink: recorded.sink, budget: { deadlineMs: 2 * RUN_LEASE } });
+    expect(recorded.calls).toHaveLength(0);
+    expect(result).toEqual({ status: "displaced" });
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+
+  it.each(["before fetch", "empty page", "sink write"])("starts no provider work past budget after %s", async (phase) => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const start = h.clock.t;
+    const late: string[] = [];
+    let yielded = false;
+    let closed = false;
+    h.provider.strategy.fetchResources = () => {
+      if (h.clock.t > start + 1000) late.push("fetch");
+      return (async function* () {
+        try {
+          if (h.clock.t > start + 1000) late.push("first next");
+          yielded = true;
+          yield { resources: phase === "empty page" ? [] : five(h) };
+          if (h.clock.t > start + 1000) late.push("second next");
+        } finally {
+          closed = true;
+        }
+      })();
+    };
+    let renewals = 0;
+    const connections = h.make((inner) => ({
+      read: inner.read.bind(inner),
+      async write(key, doc, version, options) {
+        const result = await inner.write(key, doc, version, options);
+        if (result === "written" && doc.run && options?.notAfter !== undefined) {
+          renewals++;
+          if ((phase === "before fetch" && renewals === 2) || (phase === "empty page" && yielded)) h.clock.t = start + 1001;
+        }
+        return result;
+      },
+    }));
+    const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({
+      budget: { deadlineMs: 1000 },
+      sink: { async write(resources) {
+        if (phase === "sink write") h.clock.t = start + 1001;
+        return { written: resources.length };
+      } },
+    });
+    expect(late).toEqual([]);
+    expect(closed).toBe(phase !== "before fetch");
+    expect(result).toEqual({ status: "failed", error: "deadline" });
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+});

@@ -1710,19 +1710,25 @@ export function createConnections(options: ConnectionsOptions): Connections {
     const holds = (doc: ConnectionDoc | null, at: number): doc is ConnectionDoc =>
       Boolean(doc && doc.retiredAt === null && doc.run?.generation === generation && at < doc.run.expiresAt && doc.record?.grantRevision === expect.grantRevision);
     const holdsLive = (doc: ConnectionDoc | null, at: number): doc is ConnectionDoc => holds(doc, at) && doc.record?.state === "live";
-    /** Extends the lease. False when the run was displaced; throws when the budget is spent. */
-    const renew = async (): Promise<boolean> => {
-      if (now() > deadline) throw new BudgetSpent();
-      const renewed = await mutate<boolean>(key, (doc, at) => {
-        if (!holdsLive(doc, at)) return { result: false };
+    let leaseExpiresAt = startedAt + runLeaseMs;
+    const dispatchTime = (): number => {
+      const at = now();
+      if (at >= leaseExpiresAt) throw new ConnectionError("run_displaced", key.connectionId);
+      if (at > deadline) throw new BudgetSpent();
+      return at;
+    };
+    const renew = async (): Promise<void> => {
+      dispatchTime();
+      const renewed = await mutate<number | null>(key, (doc, at) => {
+        if (!holdsLive(doc, at)) return { result: null };
         if (at > deadline) throw new BudgetSpent();
         const leaseEnds = doc.run!.expiresAt;
         doc.run!.expiresAt = at + runLeaseMs;
-        return { result: true, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
+        return { result: doc.run!.expiresAt, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
       });
-      // The store refused the write as too late: past the budget, or past the lease.
       if (renewed instanceof WriteRefusal && renewed.reason === "expired" && renewed.notAfter === deadline) throw new BudgetSpent();
-      return renewed === true;
+      if (typeof renewed !== "number") throw new ConnectionError("run_displaced", key.connectionId);
+      leaseExpiresAt = renewed;
     };
     const fail = async (error: string): Promise<RunResult> => {
       const recorded = await mutate<boolean>(key, (doc, at) => {
@@ -1746,44 +1752,58 @@ export function createConnections(options: ConnectionsOptions): Connections {
       }
       try {
         // A displaced run neither starts a refresh nor uses a token it was handed.
-        if (!(await renew())) return { status: "displaced" };
+        await renew();
+        dispatchTime();
         const token = await accessToken(key, expect, generation);
-        if (!(await renew())) return { status: "displaced" };
+        await renew();
         const totals = { fetched: 0, written: 0, unchanged: 0, rejected: 0, deferred: 0 };
         let complete = true;
         let pageIndex = 0;
         let strategyCursor: string | undefined;
         const prior = startCursor === null ? Number.NaN : Date.parse(startCursor);
         let newest = Number.isFinite(prior) && prior <= startedAt ? prior : 0;
-        const pages = fetchResources({ key: copyKey(key), accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - now())) });
-        for await (const page of pages) {
-          const resources: readonly Resource[] = Object.freeze(deserialize(serialize(page.resources)) as Resource[]);
-          const cursor = page.cursor;
-          if (cursor !== undefined) strategyCursor = cursor;
-          for (const resource of resources) {
-            const value = resource.occurredAt.getTime();
-            if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
+        const pages = fetchResources({ key: copyKey(key), accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - dispatchTime())) });
+        const iterator = pages[Symbol.asyncIterator]();
+        let finished = false;
+        try {
+          while (true) {
+            dispatchTime();
+            const step = await iterator.next();
+            if (step.done) {
+              finished = true;
+              break;
+            }
+            const page = step.value;
+            const resources: readonly Resource[] = Object.freeze(deserialize(serialize(page.resources)) as Resource[]);
+            const cursor = page.cursor;
+            if (cursor !== undefined) strategyCursor = cursor;
+            for (const resource of resources) {
+              const value = resource.occurredAt.getTime();
+              if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
+            }
+            await renew();
+            if (resources.length === 0) continue;
+            dispatchTime();
+            const outcome = await sink.write(resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
+            // The sink has seen a later generation for this connection: this run was displaced.
+            if (outcome.fenced === true) return { status: "displaced" };
+            pageIndex += 1;
+            const given = [outcome.written, outcome.unchanged ?? 0, outcome.rejected ?? 0, outcome.deferred ?? 0];
+            const valid = given.every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0);
+            const count = (value: number | undefined): number => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0);
+            const counted = { written: count(outcome.written), unchanged: count(outcome.unchanged), rejected: count(outcome.rejected), deferred: count(outcome.deferred) };
+            totals.fetched += resources.length;
+            totals.written += counted.written;
+            totals.unchanged += counted.unchanged;
+            totals.rejected += counted.rejected;
+            totals.deferred += counted.deferred;
+            // Every resource must be accounted for as stored, now or before, or the page is not done.
+            // Each resource is counted exactly once, and all of them as stored, or the page is not done.
+            const sum = counted.written + counted.unchanged + counted.rejected + counted.deferred;
+            if (!valid || sum !== resources.length || counted.written + counted.unchanged !== resources.length) complete = false;
           }
-          if (!(await renew())) return { status: "displaced" };
-          if (resources.length === 0) continue;
-          if (now() > deadline) throw new BudgetSpent();
-          const outcome = await sink.write(resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
-          // The sink has seen a later generation for this connection: this run was displaced.
-          if (outcome.fenced === true) return { status: "displaced" };
-          pageIndex += 1;
-          const given = [outcome.written, outcome.unchanged ?? 0, outcome.rejected ?? 0, outcome.deferred ?? 0];
-          const valid = given.every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0);
-          const count = (value: number | undefined): number => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0);
-          const counted = { written: count(outcome.written), unchanged: count(outcome.unchanged), rejected: count(outcome.rejected), deferred: count(outcome.deferred) };
-          totals.fetched += resources.length;
-          totals.written += counted.written;
-          totals.unchanged += counted.unchanged;
-          totals.rejected += counted.rejected;
-          totals.deferred += counted.deferred;
-          // Every resource must be accounted for as stored, now or before, or the page is not done.
-          // Each resource is counted exactly once, and all of them as stored, or the page is not done.
-          const sum = counted.written + counted.unchanged + counted.rejected + counted.deferred;
-          if (!valid || sum !== resources.length || counted.written + counted.unchanged !== resources.length) complete = false;
+        } finally {
+          if (!finished) await iterator.return?.();
         }
         if (now() > deadline) throw new BudgetSpent();
         const next = strategyCursor ?? (newest > 0 ? new Date(newest).toISOString() : startCursor ?? new Date(startedAt).toISOString());

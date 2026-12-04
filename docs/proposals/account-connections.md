@@ -1,6 +1,6 @@
 # Account connections
 
-Status: revision 10. Implemented in `js/runtime/src/connections/`, unreleased.
+Status: revision 11. Implemented in `js/runtime/src/connections/`, unreleased.
 This document describes that code.
 
 ## Scope
@@ -443,7 +443,11 @@ refused.
    Providers return data records with serializable fields, including dates and
    nested payloads. The sink receives these copied values. The runtime captures
    the cursor and computes its timestamp fallback from the same snapshot.
-   Renew the lease, skip empty pages, and check the worker deadline again before calling `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
+   Renewal returns the lease expiry that the store committed. Before starting
+   the provider fetch, requesting each page, or writing a nonempty page to the
+   sink, the worker checks that its clock is before that expiry and at or
+   before its budget deadline. An in-flight operation can finish later.
+   On early exit the worker closes the iterator if it supports `return()`. A renewal fails
    when the lease has expired, was taken, the connection was disconnected or
    reconnected, or the record is not live; the run then ends as `displaced`
    with no further write. Renewal and completion carry `notAfter` bounded by both the
