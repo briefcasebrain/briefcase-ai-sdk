@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { deserialize, serialize } from "node:v8";
 
 import { createAesGcmEnvelope } from "../connectors/index.js";
 import { canonicalJsonV2 } from "../integrity/index.js";
@@ -183,6 +184,7 @@ export interface Identity {
 
 export type ErrorClass = "terminal" | "transient" | "ambiguous";
 
+/** Provider rows are serializable data. The sink receives a by-value snapshot taken at yield. */
 export interface Resource {
   externalId: string;
   occurredAt: Date;
@@ -1755,7 +1757,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
         let newest = Number.isFinite(prior) && prior <= startedAt ? prior : 0;
         const pages = fetchResources({ key: copyKey(key), accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - now())) });
         for await (const page of pages) {
-          const resources = Object.freeze([...page.resources]);
+          const resources: readonly Resource[] = Object.freeze(deserialize(serialize(page.resources)) as Resource[]);
           const cursor = page.cursor;
           if (cursor !== undefined) strategyCursor = cursor;
           for (const resource of resources) {
@@ -1764,6 +1766,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           }
           if (!(await renew())) return { status: "displaced" };
           if (resources.length === 0) continue;
+          if (now() > deadline) throw new BudgetSpent();
           const outcome = await sink.write(resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
           // The sink has seen a later generation for this connection: this run was displaced.
           if (outcome.fenced === true) return { status: "displaced" };
@@ -1823,9 +1826,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
     // Read once: authentication and routing use the same endpoint id.
     const endpointId = text(input.endpointId, "endpointId");
     const request = input.request;
-    const { endpoint: findEndpoint, route } = options.hosts;
+    const hosts = options.hosts;
+    const { endpoint: findEndpoint, route } = hosts;
     if (!findEndpoint || !route) throw new ConnectionError("not_configured", "intake needs hosts.endpoint and hosts.route");
-    const found = await findEndpoint(endpointId);
+    const found = await findEndpoint.call(hosts, endpointId);
     if (!found) return { status: "rejected", reason: "unknown_endpoint" };
     const endpoint = { provider: text(found.provider, "endpoint.provider"), clientId: text(found.clientId, "endpoint.clientId"), secret: text(found.secret, "endpoint.secret") };
     const webhook = strategies.get(endpoint.provider)?.webhook;
@@ -1852,7 +1856,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
     for (const [index, event] of delivery.events.entries()) {
       // A delivery id is unique per endpoint, not across endpoints.
       const id = JSON.stringify([endpointId, delivery.deliveryId, index]);
-      const keys = await route({ endpointId, provider: endpoint.provider, clientId: endpoint.clientId, accountId: event.accountId });
+      const keys = await route.call(hosts, { endpointId, provider: endpoint.provider, clientId: endpoint.clientId, accountId: event.accountId });
       const seen = new Set<string>();
       // Every routed key is copied before the first store call, so none can be changed while another is stamped.
       const routedKeys = Array.from(keys).flatMap((routed) => {

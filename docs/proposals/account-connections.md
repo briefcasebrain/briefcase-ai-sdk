@@ -1,6 +1,6 @@
 # Account connections
 
-Status: revision 9. Implemented in `js/runtime/src/connections/`, unreleased.
+Status: revision 10. Implemented in `js/runtime/src/connections/`, unreleased.
 This document describes that code.
 
 ## Scope
@@ -45,8 +45,8 @@ Read from the source, not run:
 ## Design
 
 `@briefcase-ai/runtime/connections` and `@briefcase-ai/runtime/connections/testing`.
-`connectors` is unchanged. No new dependency: `node:crypto` and the global
-`fetch` only.
+`connectors` is unchanged. The module uses Node built-ins, including `node:crypto` and
+`node:v8`, and the global `fetch`.
 
 The runtime owns the ordering of checks, the state machine and the contract
 tests. The application owns storage, keys, sessions, authorization of every
@@ -439,8 +439,11 @@ refused.
 3. Renew the lease, get a token for the grant the run began with, renew
    again. The token's own refresh checks the run's lease before it claims and
    at the commit authorizing submission. Later displacement cannot retract that permission.
-4. At yield, capture the resource array membership, cursor and timestamps used for
-   accounting. Renew the lease, then skip empty pages before calling `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
+4. At yield, copy each page by value using Node’s V8 serialization format.
+   Providers return data records with serializable fields, including dates and
+   nested payloads. The sink receives these copied values. The runtime captures
+   the cursor and computes its timestamp fallback from the same snapshot.
+   Renew the lease, skip empty pages, and check the worker deadline again before calling `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
    when the lease has expired, was taken, the connection was disconnected or
    reconnected, or the record is not live; the run then ends as `displaced`
    with no further write. Renewal and completion carry `notAfter` bounded by both the

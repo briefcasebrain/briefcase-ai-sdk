@@ -1366,6 +1366,24 @@ describe("webhook intake", () => {
     expect(await h.handle("tenant-a").hints()).toEqual([]);
   });
 
+  it.each(["endpoint", "route"])("retains the host receiver for %s lookup", async (method) => {
+    const registry = webhookHarness();
+    const hosts = {
+      registry: registry.hosts,
+      endpoint: method === "endpoint" ? function (this: { registry: Partial<Hosts> }, id: string) {
+        return this.registry.endpoint!(id);
+      } : registry.hosts.endpoint!,
+      route: method === "route" ? function (this: { registry: Partial<Hosts> }, input: Parameters<NonNullable<Hosts["route"]>>[0]) {
+        return this.registry.route!(input);
+      } : registry.hosts.route!,
+    };
+    const h = await harness({ hosts });
+    await h.connect("tenant-a", "acct-1");
+    registry.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toMatchObject({ status: "accepted", stamped: 1 });
+    expect(await h.handle("tenant-a").hints()).toHaveLength(1);
+  });
+
   it("rejects an unknown endpoint, a wrong secret, an altered body, another URL and a stale timestamp", async () => {
     const w = webhookHarness();
     const h = await harness({ hosts: w.hosts });
@@ -2639,7 +2657,9 @@ describe("fourth review findings", () => {
     await h.connect("tenant-a", "acct-1");
     const time = at(h, -1000);
     const expectedCursor = ownsCursor ? "first" : time.toISOString();
-    const page = { resources: [{ externalId: "first", occurredAt: time }], cursor: ownsCursor ? "first" : undefined };
+    const timestamp = time.getTime();
+    const fields = { label: "at yield" };
+    const page = { resources: [{ externalId: "first", occurredAt: time, fields }], cursor: ownsCursor ? "first" : undefined };
     let yielded = false;
     h.provider.strategy.fetchResources = async function* () {
       yielded = true;
@@ -2651,6 +2671,7 @@ describe("fourth review findings", () => {
           yielded = false;
           page.resources.length = 0;
           time.setTime(1);
+          fields.label = "reused";
           if (ownsCursor) page.cursor = "reused";
         }
         return inner.read(key);
@@ -2660,6 +2681,7 @@ describe("fourth review findings", () => {
     const recorded = recordingSink();
     const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recorded.sink });
     expect(recorded.calls.map((call) => call.ids)).toEqual([["first"]]);
+    expect(recorded.rows.get("first")).toEqual({ externalId: "first", occurredAt: new Date(timestamp), fields: { label: "at yield" } });
     expect(result).toMatchObject({ complete: true, fetched: 1, cursor: expectedCursor });
   });
 
@@ -2718,4 +2740,32 @@ describe("fourth review findings", () => {
     expect(h.doc("tenant-a")!.run).toBeNull();
     expect(h.doc("tenant-a")!.cursor).toBeNull();
   });
+});
+
+it("skips the sink when the page renewal acknowledgment arrives after the deadline", async () => {
+  const h = await harness();
+  await h.connect("tenant-a", "acct-1");
+  let pageYielded = false;
+  h.provider.strategy.fetchResources = async function* () {
+    pageYielded = true;
+    yield { resources: five(h) };
+  };
+  const connections = h.make((inner) => ({
+    read: inner.read.bind(inner),
+    async write(key, doc, version, options) {
+      const result = await inner.write(key, doc, version, options);
+      if (pageYielded && result === "written" && doc.run) {
+        pageYielded = false;
+        h.clock.t += 1001;
+      }
+      return result;
+    },
+  }));
+  const recorded = recordingSink();
+  const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1")
+    .runSync({ sink: recorded.sink, budget: { deadlineMs: 1000 } });
+  expect(recorded.calls).toHaveLength(0);
+  expect(result).toEqual({ status: "failed", error: "deadline" });
+  expect(h.doc("tenant-a")!.cursor).toBeNull();
+  expect(h.doc("tenant-a")!.run).toBeNull();
 });
