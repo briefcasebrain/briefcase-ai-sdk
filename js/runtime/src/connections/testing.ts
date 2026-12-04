@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { canonicalJsonV2 } from "../integrity/index.js";
 import {
@@ -10,7 +10,9 @@ import {
   type ErrorClass,
   type Identity,
   type ProviderStrategy,
+  type Resource,
   type TokenResponse,
+  type WebhookRequest,
   type WriteResult,
 } from "./index.js";
 
@@ -27,21 +29,23 @@ export interface MemoryStore extends ConnectionStore {
  * An in-memory reference store. Its binding rule: one provider account belongs to at most one
  * connection that is not retired, across all tenants.
  */
-export function createMemoryStore(): MemoryStore {
+export function createMemoryStore(options: { now?: () => number; accountRule?: "exclusive" | "shared" } = {}): MemoryStore {
+  const clock = options.now ?? (() => Date.now());
   const rows = new Map<string, { doc: ConnectionDoc; version: number }>();
   return {
     async read(key) {
       const row = rows.get(text(key));
       return row ? { doc: structuredClone(row.doc), version: String(row.version) } : null;
     },
-    async write(key, doc, expectedVersion, options): Promise<WriteResult> {
+    async write(key, doc, expectedVersion, writeOptions): Promise<WriteResult> {
       const id = text(key);
       const row = rows.get(id);
       if ((row ? String(row.version) : null) !== expectedVersion) return "conflict";
-      if (options?.bind) {
+      if (writeOptions?.notAfter !== undefined && clock() > writeOptions.notAfter) return "expired";
+      if (writeOptions?.bind && options.accountRule !== "shared") {
         for (const [otherId, other] of rows) {
           if (otherId === id || other.doc.retiredAt !== null || other.doc.key.provider !== key.provider) continue;
-          if (other.doc.record?.accountId === options.bind.accountId) return "account_claimed";
+          if (other.doc.record?.accountId === writeOptions.bind.accountId) return "account_claimed";
         }
       }
       rows.set(id, { doc: structuredClone(doc), version: (row?.version ?? 0) + 1 });
@@ -64,7 +68,17 @@ export interface FakeProvider {
   strategy: ProviderStrategy;
   /** Registers an authorization code that will exchange into tokens for `accountId`. */
   code(accountId: string, options?: { expiresInSeconds?: number | null; scopes?: string[]; refreshToken?: boolean }): string;
-  calls: { exchange: number; refresh: number; identify: number };
+  calls: { exchange: number; refresh: number; identify: number; revoke: number; fetch: number };
+  /** Outcomes for the next revoke calls, in order; `ok` once the list is empty. */
+  revokeScript: ("ok" | "transient" | "terminal" | "drop")[];
+  /** Outcomes for the next fetch calls, in order; `ok` once the list is empty. */
+  fetchScript: ("ok" | "transient" | "terminal")[];
+  /** Adds resources the account holds. Fetch returns those after the cursor, two per page. */
+  addResources(accountId: string, resources: readonly (Resource & Record<string, unknown>)[]): void;
+  /** Makes the next fetch wait before yielding its second page until the returned function is called. */
+  holdSecondPage(): () => void;
+  /** Builds a signed webhook request for this provider's `webhook.verify`. */
+  signWebhook(input: { secret: string; url: string; deliveryId: string; signedAt: number; events: { accountId: string; hint: string }[] }): WebhookRequest;
   /** Outcomes for the next refresh calls, in order; `ok` once the list is empty. */
   refreshScript: RefreshScript[];
   /** Outcomes for the next identify calls, in order; `ok` once the list is empty. */
@@ -87,14 +101,26 @@ export function createFakeProvider(options: {
   refreshTokens?: ProviderStrategy["oauth"]["refreshTokens"];
   expiresInSeconds?: number | null;
   classifyError?: (error: unknown) => ErrorClass;
+  /** Whether the strategy has a `revoke`. Default false. */
+  revoke?: boolean;
+  /** Whether fetch returns its own cursor with each page. Default false. */
+  ownsCursor?: boolean;
+  /** The provider's clock. With it, an access token past its lifetime identifies as inactive. */
+  now?: () => number;
 } = {}): FakeProvider {
   const refreshTokens = options.refreshTokens ?? { rotating: { maxUnanswered: 2 } };
   const rotating = typeof refreshTokens === "object";
   const codes = new Map<string, { accountId: string; expiresInSeconds: number | null; scopes: string[] | undefined; refreshToken: boolean }>();
   const access = new Map<string, string>();
+  const accessExpiry = new Map<string, number>();
   const refresh = new Map<string, { accountId: string; scopes: string[] | undefined }>();
   let hold: Promise<void> | null = null;
   let identifyHold: Promise<void> | null = null;
+  let pageHold: Promise<void> | null = null;
+  const held = new Map<string, (Resource & Record<string, unknown>)[]>();
+  const revoked = new Set<string>();
+  const webhookMac = (secret: string, request: { method: string; url: string }, timestamp: string, deliveryId: string, raw: Uint8Array) =>
+    createHmac("sha256", secret).update(`${request.method}\n${request.url}\n${timestamp}\n${deliveryId}\n`).update(raw).digest("hex");
   const holder = (set: (promise: Promise<void> | null) => void) => (): (() => void) => {
     let release!: () => void;
     set(new Promise<void>((resolve) => {
@@ -103,7 +129,25 @@ export function createFakeProvider(options: {
     return release;
   };
   const fake: FakeProvider = {
-    calls: { exchange: 0, refresh: 0, identify: 0 },
+    calls: { exchange: 0, refresh: 0, identify: 0, revoke: 0, fetch: 0 },
+    revokeScript: [],
+    fetchScript: [],
+    addResources(accountId, resources) {
+      held.set(accountId, [...(held.get(accountId) ?? []), ...resources]);
+    },
+    holdSecondPage: holder((promise) => {
+      pageHold = promise;
+    }),
+    signWebhook({ secret, url, deliveryId, signedAt, events }) {
+      const raw = new TextEncoder().encode(JSON.stringify({ events }));
+      const timestamp = String(signedAt);
+      return {
+        method: "POST",
+        url,
+        headers: new Headers({ "x-delivery": deliveryId, "x-timestamp": timestamp, "x-signature": webhookMac(secret, { method: "POST", url }, timestamp, deliveryId, raw) }),
+        raw,
+      };
+    },
     refreshScript: [],
     identifyScript: [],
     issued: [],
@@ -158,14 +202,61 @@ export function createFakeProvider(options: {
         if (script === "unavailable") throw new TypeError("fetch failed");
         if (script === "inactive") return { active: false, accountId: null };
         if (typeof script === "object") return { active: script.active ?? true, accountId: script.accountId };
-        const accountId = access.get(accessToken);
+        const lapsed = options.now !== undefined && (accessExpiry.get(accessToken) ?? Number.POSITIVE_INFINITY) <= options.now();
+        const accountId = revoked.has(accessToken) || lapsed ? undefined : access.get(accessToken);
         return accountId ? { active: true, accountId } : { active: false, accountId: null };
+      },
+      ...(options.revoke
+        ? {
+            async revoke({ accessToken, refreshToken }: { accessToken: string; refreshToken: string | null }): Promise<void> {
+              fake.calls.revoke += 1;
+              const script = fake.revokeScript.shift() ?? "ok";
+              if (script === "drop") throw new TypeError("fetch failed");
+              if (script === "transient") throw new OAuthTokenError(503, null);
+              if (script === "terminal") throw new OAuthTokenError(400, "invalid_grant");
+              const accountId = access.get(accessToken);
+              for (const [token, owner] of access) if (owner === accountId) revoked.add(token);
+              if (refreshToken) refresh.delete(refreshToken);
+            },
+          }
+        : {}),
+      async *fetchResources({ accountId, accessToken, cursor }) {
+        fake.calls.fetch += 1;
+        const script = fake.fetchScript.shift() ?? "ok";
+        if (script === "transient") throw new OAuthTokenError(503, null);
+        if (script === "terminal") throw new OAuthTokenError(400, "invalid_grant");
+        if (revoked.has(accessToken) || access.get(accessToken) !== accountId) throw new OAuthTokenError(401, "invalid_grant");
+        const after = cursor === null ? Number.NEGATIVE_INFINITY : Date.parse(cursor);
+        const due = (held.get(accountId) ?? []).filter((resource) => resource.occurredAt.getTime() > after);
+        for (let index = 0; index < due.length; index += 2) {
+          if (index === 2) {
+            const waiting = pageHold;
+            pageHold = null;
+            if (waiting) await waiting;
+          }
+          const page = due.slice(index, index + 2);
+          yield options.ownsCursor ? { resources: page, cursor: `provider-cursor-${index + page.length}` } : { resources: page };
+        }
+      },
+      webhook: {
+        toleranceMs: 5 * 60_000,
+        retryHorizonMs: 24 * 60 * 60_000,
+        verify(request, secret) {
+          const timestamp = request.headers.get("x-timestamp") ?? "";
+          const deliveryId = request.headers.get("x-delivery") ?? "";
+          const given = Buffer.from(request.headers.get("x-signature") ?? "", "hex");
+          const expected = Buffer.from(webhookMac(secret, request, timestamp, deliveryId, request.raw), "hex");
+          if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+          const body = JSON.parse(Buffer.from(request.raw).toString("utf8")) as { events: { accountId: string; hint: string }[] };
+          return { deliveryId, signedAt: Number(timestamp), events: body.events };
+        },
       },
     },
   };
   function issue(accountId: string, expiresInSeconds: number | null, scopes: string[] | undefined, withRefresh: boolean): TokenResponse {
     const accessToken = `at-${randomUUID()}`;
     access.set(accessToken, accountId);
+    if (options.now && expiresInSeconds !== null) accessExpiry.set(accessToken, options.now() + expiresInSeconds * 1000);
     fake.issued.push(accessToken);
     const response: TokenResponse = { accessToken, expiresInSeconds, ...(scopes ? { grantedScopes: scopes } : {}) };
     if (withRefresh) {
@@ -203,6 +294,7 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
       grantedScopes: null,
       proof: { result: "proved", at: 1, credentialId: `credential-${marker}` },
       proofFailedAt: null,
+      proofEpoch: 1,
       stateSince: 1,
     },
     credentials: {
@@ -220,20 +312,35 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
     refresh: null,
     unanswered: null,
     generation: 0,
+    revocation: null,
+    purgedAt: null,
+    quietUntil: null,
+    run: null,
+    cursor: null,
+    lastRun: null,
+    hints: {},
   };
 }
 
 /**
- * Contract tests for a `ConnectionStore`. `makeStore` returns a fresh, empty store. The keys
- * used collide across tenants on connection id and provider, and across subjects within a
- * tenant, so a store that drops any part of the key from its predicate fails.
+ * Contract tests for a `ConnectionStore`. `makeStore` returns a fresh, empty store. `accountRule`
+ * is the application's binding rule: `exclusive` when one provider account may belong to one
+ * connection only, `shared` when several may hold it. Each neighbour key differs from the main
+ * one in exactly one part, so a store that drops any part of the key from its predicate fails.
  */
-export function storeConformance(makeStore: () => Promise<ConnectionStore> | ConnectionStore): ConformanceCase[] {
-  const a: ConnectionKey = { tenantId: "tenant-a", connectionId: "shared-id", provider: "shared", subject: { kind: "tenant" } };
-  const b: ConnectionKey = { ...a, tenantId: "tenant-b" };
-  const aUser: ConnectionKey = { ...a, subject: { kind: "user", userId: "user-1" } };
-  const aOtherProvider: ConnectionKey = { ...a, provider: "other" };
-  const neighbours = [b, aUser, aOtherProvider];
+export function storeConformance(
+  makeStore: () => Promise<ConnectionStore> | ConnectionStore,
+  options: { accountRule: "exclusive" | "shared" },
+): ConformanceCase[] {
+  const a: ConnectionKey = { tenantId: "tenant-a", connectionId: "conn-1", provider: "provider-1", subject: { kind: "user", userId: "user-1" } };
+  const neighbours: ConnectionKey[] = [
+    { ...a, tenantId: "tenant-b" },
+    { ...a, connectionId: "conn-2" },
+    { ...a, provider: "provider-2" },
+    { ...a, subject: { kind: "user", userId: "user-2" } },
+    { ...a, subject: { kind: "tenant" } },
+  ];
+  const b = neighbours[0]!;
 
   return [
     {
@@ -257,23 +364,30 @@ export function storeConformance(makeStore: () => Promise<ConnectionStore> | Con
       },
     },
     {
-      name: "accepts exactly one of 50 concurrent writers at one version",
+      name: "accepts exactly one of 50 concurrent writers at one version, and stores that writer's document",
       async run() {
         const store = await makeStore();
         await store.write(a, sampleDoc(a, "0"), null);
         const base = (await store.read(a))!.version;
         const results = await Promise.all(Array.from({ length: 50 }, (_, i) => store.write(a, sampleDoc(a, `w${i}`), base)));
-        check(results.filter((result) => result === "written").length === 1, `${results.filter((result) => result === "written").length} writers won`);
+        const winners = results.flatMap((result, i) => (result === "written" ? [i] : []));
+        check(winners.length === 1, `${winners.length} writers won`);
+        check((await store.read(a))?.doc.record?.accountId === `account-w${winners[0]}`, "the stored document is not the winner's");
       },
     },
     {
-      name: "keeps tenants, subjects and providers apart when ids collide",
+      name: "keeps keys apart when they differ in tenant, connection, provider, user or subject kind only",
       async run() {
         const store = await makeStore();
-        for (const key of neighbours) await store.write(key, sampleDoc(key, `n-${key.tenantId}-${key.provider}-${key.subject.kind}`), null);
+        for (const [i, key] of neighbours.entries()) {
+          check((await store.write(key, sampleDoc(key, `n${i}`), null)) === "written", `neighbour ${i} could not be created`);
+        }
         const before = await Promise.all(neighbours.map((key) => store.read(key)));
+        for (const [i, row] of before.entries()) {
+          check(row !== null && sameKey(row.doc.key, neighbours[i]!) && row.doc.record?.accountId === `account-n${i}`, `neighbour ${i} did not read back as written`);
+        }
         check((await store.read(a)) === null, "a read returned a neighbour's document");
-        await store.write(a, sampleDoc(a, "mine"), null);
+        check((await store.write(a, sampleDoc(a, "mine"), null)) === "written", "a create beside neighbours was refused");
         const mine = await store.read(a);
         check(mine !== null && sameKey(mine.doc.key, a), "a read returned a document for another key");
         check(mine.doc.record?.accountId === "account-mine", "a read returned another key's data");
@@ -294,14 +408,38 @@ export function storeConformance(makeStore: () => Promise<ConnectionStore> | Con
       },
     },
     {
-      name: "a refused bind writes nothing",
+      name: "refuses a write whose deadline has passed and writes nothing",
       async run() {
         const store = await makeStore();
-        await store.write(b, sampleDoc(b, "held"), null, { bind: { accountId: "account-held" } });
-        const refused = await store.write(a, sampleDoc(a, "held"), null, { bind: { accountId: "account-held" } });
-        if (refused === "written") return; // This store's binding rule allows two tenants one account.
-        check(refused === "account_claimed" || refused === "not_permitted", `unexpected bind result ${refused}`);
+        check((await store.write(a, sampleDoc(a, "late"), null, { notAfter: 0 })) === "expired", "a write past its deadline was accepted");
+        check((await store.read(a)) === null, "a write past its deadline was stored");
+        check((await store.write(a, sampleDoc(a, "ok"), null, { notAfter: Number.MAX_SAFE_INTEGER })) === "written", "a write before its deadline was refused");
+      },
+    },
+    {
+      name: `applies the ${options.accountRule} account rule in the binding write`,
+      async run() {
+        const store = await makeStore();
+        check((await store.write(b, sampleDoc(b, "held"), null, { bind: { accountId: "account-held" } })) === "written", "the first bind was refused");
+        const second = await store.write(a, sampleDoc(a, "held"), null, { bind: { accountId: "account-held" } });
+        if (options.accountRule === "shared") {
+          check(second === "written", `a shared account was refused: ${second}`);
+          return;
+        }
+        check(second === "account_claimed" || second === "not_permitted", `a second connection bound an exclusive account: ${second}`);
         check((await store.read(a)) === null, "a refused bind still wrote the document");
+        check((await store.read(b))?.doc.record?.accountId === "account-held", "a refused bind changed the holder");
+      },
+    },
+    {
+      name: `two connections binding one account at once: ${options.accountRule === "exclusive" ? "exactly one wins" : "both succeed"}`,
+      async run() {
+        const store = await makeStore();
+        // Same provider, different tenant, connection, user or subject kind.
+        const keys = neighbours.filter((key) => key.provider === a.provider);
+        const results = await Promise.all(keys.map((key) => store.write(key, sampleDoc(key, "raced"), null, { bind: { accountId: "account-raced" } })));
+        const won = results.filter((result) => result === "written").length;
+        check(options.accountRule === "exclusive" ? won === 1 : won === keys.length, `${won} of ${keys.length} racing binds were written`);
       },
     },
   ];
@@ -315,6 +453,12 @@ export interface FakeOAuthServer {
   calls: { token: number; userinfo: number };
   /** Status codes for the next token calls, in order; 200 once the list is empty. */
   tokenStatus: number[];
+  /** Makes the next successful token answer unreadable (`truncated`) or carry `refresh_token: null`. */
+  nextSuccess: ("truncated" | "null_refresh")[];
+  /** The `redirect` mode of every token request received. */
+  redirectModes: (string | undefined)[];
+  /** The redirect URIs received with code exchanges. */
+  redirectUris: (string | null)[];
   issued: string[];
 }
 
@@ -330,6 +474,9 @@ export function createFakeOAuthServer(options: { origin?: string; rotate?: boole
     origin,
     calls: { token: 0, userinfo: 0 },
     tokenStatus: [],
+    nextSuccess: [],
+    redirectModes: [],
+    redirectUris: [],
     issued: [],
     code(accountId) {
       const code = `code-${randomUUID()}`;
@@ -347,6 +494,7 @@ export function createFakeOAuthServer(options: { origin?: string; rotate?: boole
       }
       if (url.pathname !== "/token" || init?.method !== "POST") return json(404, {});
       server.calls.token += 1;
+      server.redirectModes.push(init.redirect);
       const status = server.tokenStatus.shift() ?? 200;
       if (status !== 200) return json(status, { error: status === 400 ? "invalid_grant" : "temporarily_unavailable" });
       const form = new URLSearchParams(String(init.body));
@@ -357,6 +505,7 @@ export function createFakeOAuthServer(options: { origin?: string; rotate?: boole
         const code = form.get("code") ?? "";
         accountId = codes.get(code);
         codes.delete(code);
+        server.redirectUris.push(form.get("redirect_uri"));
         if (!form.get("code_verifier")) return json(400, { error: "invalid_request" });
       } else if (form.get("grant_type") === "refresh_token") {
         const token = form.get("refresh_token") ?? "";
@@ -369,6 +518,9 @@ export function createFakeOAuthServer(options: { origin?: string; rotate?: boole
       access.set(accessToken, accountId);
       server.issued.push(accessToken);
       const body: Record<string, unknown> = { access_token: accessToken, token_type: "Bearer", expires_in: 3600, scope: form.get("scope") ?? "read" };
+      const variant = server.nextSuccess.shift();
+      if (variant === "truncated") return new Response('{"access_token":"at-', { status: 200, headers: { "content-type": "application/json" } });
+      if (variant === "null_refresh") return json(200, { ...body, refresh_token: null });
       if (!keptRefresh) {
         const refreshToken = `rt-${randomUUID()}`;
         refresh.set(refreshToken, accountId);
@@ -383,32 +535,40 @@ export function createFakeOAuthServer(options: { origin?: string; rotate?: boole
 
 /**
  * Contract tests for a `ProviderStrategy`, run against a server the caller controls through
- * `server.fetch`. `connect` must complete a connect for `accountId` and return what a token
- * request needs; the cases then drive refresh and failure paths through it.
+ * `server.fetch`. `connect` completes a connect for the account the server will issue tokens
+ * for and reports the account the connection was bound to.
  */
 export function providerConformance(
   strategy: ProviderStrategy,
   setup: () => Promise<{
     server: Pick<FakeOAuthServer, "calls" | "tokenStatus" | "issued">;
-    /** Connects `accountId` and returns a function that asks for an access token. */
-    connect(accountId: string): Promise<{ accessToken(): Promise<{ accessToken: string }>; advancePastExpiry(): void; state(): Promise<string | undefined> }>;
+    connect(accountId: string): Promise<{
+      /** The account the connection was bound to, as the module recorded it. */
+      accountId: string;
+      accessToken(): Promise<{ accessToken: string }>;
+      advancePastExpiry(): void;
+      state(): Promise<string | undefined>;
+    }>;
   }>,
 ): ConformanceCase[] {
   const fail = (message: string): never => {
     throw new Error(`provider conformance (${strategy.provider}): ${message}`);
   };
   const leaks = (error: unknown, issued: readonly string[]): boolean => {
-    const text = `${String(error)} ${JSON.stringify(error)} ${String((error as Error | undefined)?.cause ?? "")}`;
-    return issued.some((token) => text.includes(token));
+    const shown = `${String(error)} ${JSON.stringify(error)} ${String((error as Error | undefined)?.cause ?? "")}`;
+    return issued.some((token) => shown.includes(token));
   };
   return [
     {
-      name: "connects, proves the account and serves a token",
+      name: "binds each connection to the account its own token belongs to",
       async run() {
         const { connect } = await setup();
-        const connection = await connect("account-1");
-        if (!(await connection.accessToken()).accessToken) fail("no access token after connect");
-        if ((await connection.state()) !== "live") fail("connection is not live after connect");
+        const one = await connect("account-1");
+        const two = await connect("account-2");
+        if (one.accountId !== "account-1") fail(`a token for account-1 was bound to ${one.accountId}`);
+        if (two.accountId !== "account-2") fail(`a token for account-2 was bound to ${two.accountId}`);
+        if (!(await one.accessToken()).accessToken) fail("no access token after connect");
+        if ((await one.state()) !== "live") fail("connection is not live after connect");
       },
     },
     {

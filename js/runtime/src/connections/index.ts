@@ -40,6 +40,8 @@ export interface ConnectionRecord {
   grantedScopes: string[] | null;
   proof: { result: ProofResult; at: number; credentialId: string };
   proofFailedAt: number | null;
+  /** Goes up with every recorded proof, so an answer that was asked before a later one is not written after it. */
+  proofEpoch: number;
   stateSince: number;
 }
 
@@ -58,6 +60,47 @@ export interface ConnectAttempt {
   credentialId: string | null;
 }
 
+/** The grant being revoked at the provider after a disconnect. */
+export interface Revocation {
+  status: "pending" | "done" | "unsupported" | "abandoned";
+  /** The proved credential the connection served when it was disconnected; kept only while pending. */
+  credential: SealedCredential | null;
+  accountId: string;
+  clientId: string;
+  startedAt: number;
+  attempts: number;
+  /** Why it was abandoned: `deadline` or `rejected`. */
+  reason: string | null;
+}
+
+export interface RunLease {
+  runId: string;
+  generation: number;
+  grantRevision: string;
+  startedAt: number;
+  expiresAt: number;
+  /** Hints that were pending when the run began; marked done when it completes. */
+  hintIds: string[];
+}
+
+export interface LastRun {
+  at: number;
+  ok: boolean;
+  fetched: number;
+  written: number;
+  error: string | null;
+  /** Consecutive failed runs. */
+  failures: number;
+}
+
+export interface Hint {
+  hint: string;
+  at: number;
+  /** The delivery id is remembered until then, so a provider retry is not stamped twice. */
+  keepUntil: number;
+  done: boolean;
+}
+
 /** Everything stored for one connection. Plain JSON; tokens appear only sealed. */
 export interface ConnectionDoc {
   v: 1;
@@ -71,9 +114,18 @@ export interface ConnectionDoc {
   /** Refresh submissions of one credential's refresh token that got no response. */
   unanswered: { credentialId: string; count: number } | null;
   generation: number;
+  revocation: Revocation | null;
+  purgedAt: number | null;
+  /** After a disconnect, the time until which a sync page already in flight may still be written. */
+  quietUntil: number | null;
+  run: RunLease | null;
+  cursor: string | null;
+  lastRun: LastRun | null;
+  /** Webhook hints by delivery id and event index. */
+  hints: Record<string, Hint>;
 }
 
-export type WriteResult = "written" | "conflict" | "account_claimed" | "not_permitted";
+export type WriteResult = "written" | "conflict" | "expired" | "account_claimed" | "not_permitted";
 
 export interface ConnectionStore {
   read(key: ConnectionKey): Promise<{ doc: ConnectionDoc; version: string } | null>;
@@ -81,12 +133,14 @@ export interface ConnectionStore {
    * Stores `doc` only if the stored version equals `expectedVersion` (null: nothing stored).
    * With `bind`, the same atomic step applies the application's rule for which tenant and
    * subject may hold `accountId`, and refuses with `account_claimed` or `not_permitted`.
+   * With `notAfter`, the store refuses with `expired` if its own clock is past that time when
+   * the write commits.
    */
   write(
     key: ConnectionKey,
     doc: ConnectionDoc,
     expectedVersion: string | null,
-    options?: { bind?: { accountId: string } },
+    options?: { bind?: { accountId: string }; notAfter?: number },
   ): Promise<WriteResult>;
 }
 
@@ -123,6 +177,39 @@ export interface Identity {
 
 export type ErrorClass = "terminal" | "transient" | "ambiguous";
 
+export interface Resource {
+  externalId: string;
+  occurredAt: Date;
+}
+
+export interface WebhookRequest {
+  method: string;
+  /** The external URL the provider called, as the application knows it. */
+  url: string;
+  headers: Headers;
+  raw: Uint8Array;
+}
+
+export interface VerifiedDelivery {
+  /** Covered by the signature and the same on every provider retry of this delivery. */
+  deliveryId: string;
+  signedAt: number;
+  events: readonly { accountId: string; hint: string }[];
+}
+
+export interface SinkContext {
+  key: ConnectionKey;
+  accountId: string;
+  /** A sink that shares a transaction with the store checks these against the stored document in its write. */
+  fence: { runId: string; generation: number; grantRevision: string };
+  pageIndex: number;
+}
+
+export interface ResourceSink<R extends Resource = Resource> {
+  /** Idempotent on `(key, externalId)`. */
+  write(resources: readonly R[], context: SinkContext): Promise<{ written: number; rejected?: number; deferred?: number }>;
+}
+
 export interface ProviderStrategy {
   provider: string;
   oauth: {
@@ -145,6 +232,25 @@ export interface ProviderStrategy {
     signal: AbortSignal;
   }): Promise<TokenResponse>;
   refresh?(ctx: { refreshToken: string; client: OAuthClient; fetch: typeof fetch; signal: AbortSignal }): Promise<TokenResponse>;
+  /** Revokes the grant at the provider. Must be safe to call twice. */
+  revoke?(ctx: { accessToken: string; refreshToken: string | null; accountId: string; client: OAuthClient; fetch: typeof fetch; signal: AbortSignal }): Promise<void>;
+  /** Everything after `cursor`, one page at a time. */
+  fetchResources?(ctx: {
+    key: ConnectionKey;
+    accountId: string;
+    accessToken: string;
+    cursor: string | null;
+    fetch: typeof fetch;
+    signal: AbortSignal;
+  }): AsyncIterable<{ resources: readonly Resource[]; cursor?: string }>;
+  webhook?: {
+    /** How far `signedAt` may be from now. */
+    toleranceMs: number;
+    /** How long the provider keeps retrying one delivery. */
+    retryHorizonMs: number;
+    /** Null unless the signature over method, URL and raw body verifies. */
+    verify(request: WebhookRequest, secret: string): VerifiedDelivery | null;
+  };
   /**
    * `terminal`: the provider rejected the grant. `transient`: the provider answered with an
    * error and did not use the token. `ambiguous`: no answer arrived.
@@ -155,6 +261,10 @@ export interface ProviderStrategy {
 export interface Hosts {
   /** The OAuth client for this connection. `clientId` is null when a first connect chooses one. */
   client(key: ConnectionKey, clientId: string | null, purpose: string): MaybePromise<OAuthClient>;
+  /** The application's registration of a webhook endpoint. Needed for `intake`. */
+  endpoint?(endpointId: string): MaybePromise<{ provider: string; clientId: string; secret: string } | null>;
+  /** The connections that may receive events for this account from this endpoint. Needed for `intake`. */
+  route?(input: { endpointId: string; provider: string; clientId: string; accountId: string }): MaybePromise<readonly ConnectionKey[]>;
 }
 
 export interface ConnectionsOptions {
@@ -174,6 +284,12 @@ export interface ConnectionsOptions {
   refreshPollMs?: number;
   expirySkewMs?: number;
   unknownExpiryRefreshMs?: number;
+  runLeaseMs?: number;
+  revocationDeadlineMs?: number;
+  /** How far apart the clocks of the application's instances may be. Default 60 seconds. */
+  clockSkewMs?: number;
+  /** Allows `http:` token and authorize URLs on hosts other than localhost. For tests. */
+  allowInsecureUrls?: boolean;
 }
 
 export type ConnectionErrorCode =
@@ -186,6 +302,9 @@ export type ConnectionErrorCode =
   | "no_sealer"
   | "unknown_provider"
   | "invalid_strategy"
+  | "not_configured"
+  | "invalid_argument"
+  | "seal_failed"
   | "contention";
 
 /** Carries a code and ids only. Never a token, and never a provider error as `cause`. */
@@ -196,11 +315,22 @@ export class ConnectionError extends Error {
   }
 }
 
-/** A token endpoint answered with an error. */
+/** A token endpoint answered with an error. `oauthError` is an RFC 6749 error code or null, never free text. */
 export class OAuthTokenError extends Error {
-  constructor(readonly status: number, readonly oauthError: string | null) {
-    super(`token endpoint returned ${status}${oauthError ? ` ${oauthError}` : ""}`);
+  readonly oauthError: string | null;
+  constructor(readonly status: number, oauthError: string | null) {
+    const code = oauthError !== null && /^[a-z_]{1,40}$/.test(oauthError) ? oauthError : null;
+    super(`token endpoint returned ${status}${code ? ` ${code}` : ""}`);
     this.name = "OAuthTokenError";
+    this.oauthError = code;
+  }
+}
+
+/** A token endpoint answered with success and a body that cannot be used. The grant may have been consumed. */
+export class OAuthResponseError extends Error {
+  constructor() {
+    super("token endpoint returned an unusable success response");
+    this.name = "OAuthResponseError";
   }
 }
 
@@ -216,17 +346,38 @@ export interface ConnectionView {
   proof: { result: ProofResult; at: number; current: boolean } | null;
   proofFailedAt: number | null;
   stateSince: number | null;
+  purged: boolean;
+  revocation: Revocation["status"] | null;
+  lastRun: LastRun | null;
+  cursor: string | null;
+  pendingHints: number;
 }
 
 export interface Health {
-  status: "disconnected" | "needs_reconnect" | "limited" | "unverified" | "healthy";
+  status: "purged" | "disconnected" | "needs_reconnect" | "limited" | "delayed" | "unverified" | "healthy";
   action: "none" | "reconnect" | "wait";
   reason: string | null;
   since: number | null;
   lastProofAt: number | null;
-  /** This module does not revoke grants at the provider. */
-  providerGrant: "active" | "not_revoked" | "unknown";
+  lastRunAt: number | null;
+  /** `revocation_pending` until the provider confirms, the deadline passes, or the strategy cannot revoke. */
+  providerGrant: "active" | "revoked" | "not_revoked" | "revocation_pending" | "unknown";
 }
+
+export type RunResult =
+  | { status: "completed"; fetched: number; written: number; rejected: number; deferred: number; cursor: string; cursorAdvanced: boolean }
+  | { status: "busy" | "not_admitted" | "displaced" }
+  | { status: "failed"; error: string };
+
+export type IntakeResult =
+  | { status: "accepted"; stamped: number; duplicates: number }
+  | { status: "rejected"; reason: "unknown_endpoint" | "no_webhook" | "bad_signature" | "stale" | "malformed" };
+
+export type DisconnectResult = { status: "retired" | "already_retired"; revocation: Revocation["status"] | null };
+
+export type PurgeResult =
+  | { status: "purged" | "already_purged" }
+  | { status: "refused"; reason: "not_found" | "not_disconnected" | "revocation_pending" | "run_in_flight" };
 
 export type ConnectRejection =
   | "bad_state"
@@ -295,12 +446,32 @@ const RESERVED_AUTHORIZE_PARAMS = new Set([
 const FUTURE_SKEW_MS = 60_000;
 const MAX_WRITE_ATTEMPTS = 50;
 const MAX_TOKEN_ROUNDS = 1000;
+const MAX_PENDING_HINTS = 100;
+const MAX_HINT_LENGTH = 256;
+const MAX_DELIVERY_EVENTS = 1000;
+
+const text = (value: unknown, name: string): string => {
+  if (typeof value !== "string" || value === "") throw new ConnectionError("invalid_argument", name);
+  return value;
+};
+
+/** A frozen key holding exactly the four parts, so no caller can change it or add to it afterwards. */
+function canonicalKey(input: ConnectionKey): ConnectionKey {
+  const given = input?.subject;
+  const subject: Subject =
+    given?.kind === "user" ? { kind: "user", userId: text(given.userId, "subject.userId") } : given?.kind === "tenant" ? { kind: "tenant" } : (text(undefined, "subject") as never);
+  return Object.freeze({
+    tenantId: text(input.tenantId, "tenantId"),
+    connectionId: text(input.connectionId, "connectionId"),
+    provider: text(input.provider, "provider"),
+    subject: Object.freeze(subject),
+  });
+}
+
+const copyKey = (key: ConnectionKey): ConnectionKey => ({ tenantId: key.tenantId, connectionId: key.connectionId, provider: key.provider, subject: { ...key.subject } });
 
 function keyText(key: ConnectionKey): string {
-  const subject: Subject = key.subject.kind === "user" ? { kind: "user", userId: key.subject.userId } : { kind: "tenant" };
-  return Buffer.from(
-    canonicalJsonV2({ tenantId: key.tenantId, connectionId: key.connectionId, provider: key.provider, subject }),
-  ).toString("utf8");
+  return Buffer.from(canonicalJsonV2(copyKey(canonicalKey(key)) as unknown as Record<string, unknown>)).toString("utf8");
 }
 
 export function sameKey(a: ConnectionKey, b: ConnectionKey): boolean {
@@ -313,13 +484,17 @@ function normalizeScopes(scopes: readonly string[] | undefined): string[] | null
 }
 
 function emptyDoc(key: ConnectionKey): ConnectionDoc {
-  return { v: 1, key, retiredAt: null, record: null, credentials: {}, connects: {}, refresh: null, unanswered: null, generation: 0 };
+  return {
+    v: 1, key: copyKey(key), retiredAt: null, record: null, credentials: {}, connects: {}, refresh: null, unanswered: null, generation: 0,
+    revocation: null, purgedAt: null, quietUntil: null, run: null, cursor: null, lastRun: null, hints: {},
+  };
 }
 
 /** Drops connect attempts past their signed deadline, with any credential only they hold. */
-function pruneConnects(doc: ConnectionDoc, now: number): void {
+function pruneConnects(doc: ConnectionDoc, now: number, clockSkewMs: number): void {
   for (const [nonce, attempt] of Object.entries(doc.connects)) {
-    if (attempt.exp >= now) continue;
+    // An instance whose clock runs behind may still accept this state, so the nonce outlives it by the skew.
+    if (attempt.exp + clockSkewMs >= now) continue;
     if (attempt.credentialId && attempt.credentialId !== doc.record?.credentialId) delete doc.credentials[attempt.credentialId];
     delete doc.connects[nonce];
   }
@@ -343,7 +518,7 @@ function view(key: ConnectionKey, doc: ConnectionDoc): ConnectionView {
   const record = doc.record;
   const credential = record?.credentialId ? doc.credentials[record.credentialId] : undefined;
   return {
-    key,
+    key: copyKey(key),
     state: doc.retiredAt !== null ? "revoked" : record?.state ?? "needs_reconnect",
     reason: doc.retiredAt !== null ? "disconnected" : record?.reason ?? null,
     accountId: record?.accountId ?? null,
@@ -353,7 +528,12 @@ function view(key: ConnectionKey, doc: ConnectionDoc): ConnectionView {
     accessExpiresAt: credential?.expiresAt ?? null,
     proof: record ? { result: record.proof.result, at: record.proof.at, current: record.proof.credentialId === record.credentialId } : null,
     proofFailedAt: record?.proofFailedAt ?? null,
-    stateSince: doc.retiredAt ?? record?.stateSince ?? null,
+    stateSince: doc.purgedAt ?? doc.retiredAt ?? record?.stateSince ?? null,
+    purged: doc.purgedAt !== null,
+    revocation: doc.revocation?.status ?? null,
+    lastRun: doc.lastRun,
+    cursor: doc.cursor,
+    pendingHints: Object.values(doc.hints).filter((hint) => !hint.done).length,
   };
 }
 
@@ -363,8 +543,11 @@ export function connectionHealth(
   now: number,
   options: { proofMaxAgeMs?: number; requiredScopes?: readonly string[] } = {},
 ): Health {
-  const base = { reason: connection.reason, since: connection.stateSince, lastProofAt: connection.proof?.at ?? null };
-  if (connection.state === "revoked") return { ...base, status: "disconnected", action: "none", providerGrant: "not_revoked" };
+  const base = { reason: connection.reason, since: connection.stateSince, lastProofAt: connection.proof?.at ?? null, lastRunAt: connection.lastRun?.at ?? null };
+  if (connection.state === "revoked") {
+    const providerGrant = connection.revocation === "done" ? "revoked" : connection.revocation === "pending" ? "revocation_pending" : "not_revoked";
+    return { ...base, status: connection.purged ? "purged" : "disconnected", action: "none", providerGrant };
+  }
   if (connection.state === "needs_reconnect" || connection.proof?.result === "mismatch") {
     return { ...base, status: "needs_reconnect", action: "reconnect", providerGrant: "unknown" };
   }
@@ -372,6 +555,9 @@ export function connectionHealth(
   const missing = granted === null ? [] : (options.requiredScopes ?? []).filter((scope) => !granted.includes(scope));
   if (missing.length > 0) {
     return { ...base, status: "limited", action: "reconnect", reason: "scope_missing", providerGrant: "active" };
+  }
+  if (connection.lastRun && !connection.lastRun.ok) {
+    return { ...base, status: "delayed", action: "wait", reason: connection.lastRun.error, providerGrant: "unknown" };
   }
   const proof = connection.proof;
   const stale =
@@ -434,25 +620,42 @@ async function tokenRequest(
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams(params).toString(),
+    // A redirect would resend the client secret and the code or refresh token to another address.
+    redirect: "error",
     signal,
   });
-  let body: Record<string, unknown> = {};
+  let body: Record<string, unknown> | null = null;
   try {
     const parsed: unknown = await response.json();
     if (parsed && typeof parsed === "object") body = parsed as Record<string, unknown>;
   } catch {
     // A body that is not JSON carries no OAuth error code.
   }
-  if (!response.ok) throw new OAuthTokenError(response.status, typeof body.error === "string" ? body.error : null);
-  if (typeof body.access_token !== "string" || body.access_token === "") throw new OAuthTokenError(response.status, "invalid_response");
+  if (!response.ok) throw new OAuthTokenError(response.status, typeof body?.error === "string" ? body.error : null);
+  if (!body || typeof body.access_token !== "string" || body.access_token === "") throw new OAuthResponseError();
   return {
     accessToken: body.access_token,
-    ...(typeof body.refresh_token === "string" ? { refreshToken: body.refresh_token } : {}),
+    ...(typeof body.refresh_token === "string" ? { refreshToken: body.refresh_token } : body.refresh_token === null ? { refreshToken: null } : {}),
     ...(typeof body.expires_in === "number" ? { expiresInSeconds: body.expires_in } : {}),
-    ...(typeof body.scope === "string" ? { grantedScopes: body.scope.split(/[ ,]+/).filter(Boolean) } : {}),
+    ...(typeof body.scope === "string" ? { grantedScopes: body.scope.split(" ").filter(Boolean) } : {}),
   };
 }
 
+/** Copies a strategy's answer once, so what is sealed and what is proved are the same token. */
+function snapshotTokens(tokens: TokenResponse): TokenResponse {
+  if (!tokens || typeof tokens.accessToken !== "string" || tokens.accessToken === "") throw new OAuthResponseError();
+  const refreshToken = tokens.refreshToken;
+  if (refreshToken !== undefined && refreshToken !== null && (typeof refreshToken !== "string" || refreshToken === "")) throw new OAuthResponseError();
+  const expires = tokens.expiresInSeconds;
+  return {
+    accessToken: tokens.accessToken,
+    ...(refreshToken !== undefined ? { refreshToken } : {}),
+    ...(typeof expires === "number" && Number.isFinite(expires) && expires >= 0 ? { expiresInSeconds: expires } : {}),
+    ...(Array.isArray(tokens.grantedScopes) ? { grantedScopes: tokens.grantedScopes.filter((scope): scope is string => typeof scope === "string") } : {}),
+  };
+}
+
+/** An answer that rejects the grant is terminal; any other answer is transient; no usable answer is ambiguous. */
 function defaultClassify(error: unknown): ErrorClass {
   if (error instanceof OAuthTokenError) {
     return (error.status === 400 || error.status === 401) && error.oauthError === "invalid_grant" ? "terminal" : "transient";
@@ -464,7 +667,7 @@ export interface ConnectionHandle {
   readonly key: ConnectionKey;
   load(): Promise<ConnectionView | null>;
   health(options?: { proofMaxAgeMs?: number }): Promise<Health | null>;
-  beginConnect(input: { actorId: string; redirectUri: string; purpose?: string; cookiePath?: string }): Promise<{
+  beginConnect(input: { actorId: string; redirectUri: string; purpose?: string }): Promise<{
     authorizeUrl: string;
     cookie: { value: string; attributes: CookieAttributes };
   }>;
@@ -472,24 +675,45 @@ export interface ConnectionHandle {
   accessToken(expect: { grantRevision: string; accountId: string }): Promise<AccessToken>;
   /** Asks the provider which account the current token belongs to and records the answer. */
   verify(): Promise<"proved" | "inactive" | "mismatch" | "unavailable" | "stale">;
-  /** Deletes every stored credential of the connection and bars further use. Idempotent. */
-  disconnect(): Promise<"retired" | "already_retired">;
+  /**
+   * Bars further use and deletes every stored credential but the one needed to revoke the grant
+   * at the provider, then tries that revocation once if this process has a sealer. Idempotent.
+   */
+  disconnect(): Promise<DisconnectResult>;
+  /** Tries the pending provider revocation again. The application calls this on a schedule until it is not `pending`. */
+  revoke(): Promise<Revocation["status"] | "none">;
+  /** After a disconnect whose revocation has ended: deletes the application's resources, then leaves a tombstone. */
+  purge(input: { purgeResources: (key: ConnectionKey) => Promise<void> }): Promise<PurgeResult>;
+  /** One sync run: a lease, a token, pages to the sink, then the cursor. */
+  runSync(input: {
+    sink: ResourceSink;
+    admit?: (key: ConnectionKey) => MaybePromise<boolean>;
+    budget?: { attempts?: number; deadlineMs?: number; backoffMs?: number };
+  }): Promise<RunResult>;
+  /** Webhook hints no run has consumed yet. */
+  hints(): Promise<{ id: string; hint: string; at: number }[]>;
 }
 
 export interface Connections {
-  forTenant(tenantId: string, subject?: Subject): { connection(provider: string, connectionId: string): ConnectionHandle };
+  /** `subject` is `{ kind: "tenant" }` for a connection the whole tenant shares, or one user of it. */
+  forTenant(tenantId: string, subject: Subject): { connection(provider: string, connectionId: string): ConnectionHandle };
   completeConnect(input: {
     state: string;
     cookieValue: string | undefined;
     code: string;
     /** Read by the application from its own session. */
     session: { tenantId: string; subject: Subject; actorId: string };
-    /** The application rechecks the actor's permission now. */
+    /** The application rechecks the actor's permission now. Only exactly `true` allows the connect. */
     authorize: (verified: VerifiedState) => MaybePromise<boolean>;
   }): Promise<CompleteConnectResult>;
+  /**
+   * Takes one webhook delivery for a registered endpoint and stamps a hint on each connection the
+   * application routes it to. The only operation that is not scoped to one tenant; it returns counts.
+   */
+  intake(input: { endpointId: string; request: WebhookRequest }): Promise<IntakeResult>;
 }
 
-type Mutation<T> = { result: T; write?: ConnectionDoc; bind?: { accountId: string } };
+type Mutation<T> = { result: T; write?: ConnectionDoc; bind?: { accountId: string }; notAfter?: number };
 
 export function createConnections(options: ConnectionsOptions): Connections {
   const now = options.now ?? (() => Date.now());
@@ -500,11 +724,26 @@ export function createConnections(options: ConnectionsOptions): Connections {
   const pollMs = options.refreshPollMs ?? 250;
   const skewMs = options.expirySkewMs ?? 5 * 60_000;
   const unknownExpiryMs = options.unknownExpiryRefreshMs ?? 30 * 60_000;
+  const runLeaseMs = options.runLeaseMs ?? 5 * 60_000;
+  const revocationDeadlineMs = options.revocationDeadlineMs ?? 24 * 60 * 60_000;
+  const clockSkewMs = options.clockSkewMs ?? FUTURE_SKEW_MS;
+  for (const [name, value] of Object.entries({ lifetimeMs, leaseMs, pollMs, skewMs, unknownExpiryMs, runLeaseMs, revocationDeadlineMs, clockSkewMs })) {
+    if (!Number.isFinite(value) || value < 0) throw new ConnectionError("invalid_argument", name);
+  }
+  const secureUrl = (value: string): boolean => {
+    const url = new URL(value);
+    return url.protocol === "https:" || options.allowInsecureUrls === true || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));
+  };
 
   const strategies = new Map<string, ProviderStrategy>();
   for (const strategy of options.strategies) {
     for (const name of Object.keys(strategy.oauth.extraAuthorizeParams ?? {})) {
       if (RESERVED_AUTHORIZE_PARAMS.has(name)) throw new ConnectionError("invalid_strategy", `${strategy.provider} sets reserved parameter ${name}`);
+    }
+    if (!secureUrl(strategy.oauth.authorizeUrl) || !secureUrl(strategy.oauth.tokenUrl)) throw new ConnectionError("invalid_strategy", `${strategy.provider} has a URL that is not https`);
+    const kind = strategy.oauth.refreshTokens;
+    if (typeof kind === "object" && !(Number.isInteger(kind.rotating.maxUnanswered) && kind.rotating.maxUnanswered >= 1)) {
+      throw new ConnectionError("invalid_strategy", `${strategy.provider} maxUnanswered must be a whole number of at least 1`);
     }
     strategies.set(strategy.provider, strategy);
   }
@@ -517,6 +756,30 @@ export function createConnections(options: ConnectionsOptions): Connections {
     if (!options.sealer) throw new ConnectionError("no_sealer");
     return options.sealer;
   };
+  // A sealer's own error may quote what it was given, so it never leaves this module.
+  const seal = async (plaintext: string, bound: SealBinding): Promise<string> => {
+    const impl = sealer();
+    try {
+      return await impl.seal(plaintext, bound);
+    } catch {
+      throw new ConnectionError("seal_failed", bound.key.connectionId);
+    }
+  };
+  const open = async (sealed: string, bound: SealBinding): Promise<string> => {
+    const impl = sealer();
+    try {
+      return await impl.open(sealed, bound);
+    } catch {
+      throw new ConnectionError("seal_failed", bound.key.connectionId);
+    }
+  };
+  /** The client the application returns must be the one the grant was issued to. */
+  const clientFor = async (key: ConnectionKey, clientId: string | null, purpose: string): Promise<OAuthClient> => {
+    const client = await options.hosts.client(copyKey(key), clientId, purpose);
+    if (typeof client?.clientId !== "string" || client.clientId === "" || typeof client.clientSecret !== "string") throw new ConnectionError("not_configured", "client");
+    if (clientId !== null && client.clientId !== clientId) throw new ConnectionError("not_configured", "client changed");
+    return { clientId: client.clientId, clientSecret: client.clientSecret };
+  };
 
   async function read(key: ConnectionKey): Promise<{ doc: ConnectionDoc; version: string } | null> {
     const stored = await options.store.read(key);
@@ -526,11 +789,15 @@ export function createConnections(options: ConnectionsOptions): Connections {
 
   /** Read, decide, conditionally write; repeated until the write is not a conflict. */
   async function mutate<T>(key: ConnectionKey, decide: (doc: ConnectionDoc | null, at: number) => Mutation<T>): Promise<T | WriteRefusal> {
+    const writeOptions = (decision: Mutation<T>) =>
+      decision.bind || decision.notAfter !== undefined
+        ? { ...(decision.bind ? { bind: decision.bind } : {}), ...(decision.notAfter !== undefined ? { notAfter: decision.notAfter } : {}) }
+        : undefined;
     for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
       const stored = await read(key);
       const decision = decide(stored ? structuredClone(stored.doc) : null, now());
       if (!decision.write) return decision.result;
-      const outcome = await options.store.write(key, decision.write, stored?.version ?? null, decision.bind ? { bind: decision.bind } : undefined);
+      const outcome = await options.store.write(key, decision.write, stored?.version ?? null, writeOptions(decision));
       if (outcome === "written") return decision.result;
       if (outcome !== "conflict") return new WriteRefusal(outcome);
     }
@@ -538,7 +805,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
   }
 
   class WriteRefusal {
-    constructor(readonly reason: "account_claimed" | "not_permitted") {}
+    constructor(readonly reason: "account_claimed" | "not_permitted" | "expired") {}
   }
 
   const binding = (key: ConnectionKey, credential: Pick<SealedCredential, "credentialId" | "grantRevision">, field: SealBinding["field"]): SealBinding => ({
@@ -558,8 +825,8 @@ export function createConnections(options: ConnectionsOptions): Connections {
     const refresh = tokens.refreshToken === undefined ? previousRefresh : tokens.refreshToken;
     return {
       ...ids,
-      accessToken: await sealer().seal(tokens.accessToken, binding(key, ids, "access_token")),
-      refreshToken: refresh === null ? null : await sealer().seal(refresh, binding(key, ids, "refresh_token")),
+      accessToken: await seal(tokens.accessToken, binding(key, ids, "access_token")),
+      refreshToken: refresh === null ? null : await seal(refresh, binding(key, ids, "refresh_token")),
       expiresAt: tokens.expiresInSeconds == null ? null : at + tokens.expiresInSeconds * 1000,
       savedAt: at,
       scopes: normalizeScopes(tokens.grantedScopes),
@@ -585,25 +852,29 @@ export function createConnections(options: ConnectionsOptions): Connections {
 
   async function beginConnect(
     key: ConnectionKey,
-    input: { actorId: string; redirectUri: string; purpose?: string; cookiePath?: string },
+    input: { actorId: string; redirectUri: string; purpose?: string },
   ): Promise<{ authorizeUrl: string; cookie: { value: string; attributes: CookieAttributes } }> {
     const strategy = strategyFor(key.provider);
+    // Read once, before any await: the signed scopes and the requested scopes are the same list.
+    const scopes = [...strategy.oauth.scopes];
+    const extraParams = Object.entries(strategy.oauth.extraAuthorizeParams ?? {});
+    const authorizeUrl = strategy.oauth.authorizeUrl;
     const purpose = input.purpose ?? "connect";
     const stored = await read(key);
     if (stored?.doc.retiredAt != null) throw new ConnectionError("revoked", key.connectionId);
     const record = stored?.doc.record ?? null;
-    const client = await options.hosts.client(key, record?.clientId ?? null, purpose);
+    const client = await clientFor(key, record?.clientId ?? null, purpose);
     const nonce = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
     const iat = now();
     const payload: StatePayload = {
       v: 2,
-      key: JSON.parse(keyText(key)) as ConnectionKey,
-      actor: input.actorId,
+      key: copyKey(key),
+      actor: text(input.actorId, "actorId"),
       purpose,
       target: record ? { grantRevision: record.grantRevision, accountId: record.accountId } : null,
       clientId: client.clientId,
-      scopes: [...strategy.oauth.scopes],
+      scopes,
       redirectUri: input.redirectUri,
       nonce,
       iat,
@@ -611,12 +882,12 @@ export function createConnections(options: ConnectionsOptions): Connections {
     };
     const encoded = Buffer.from(canonicalJsonV2(payload)).toString("base64url");
     const state = `${encoded}.${(await stateMac(encoded)).toString("base64url")}`;
-    const url = new URL(strategy.oauth.authorizeUrl);
-    for (const [name, value] of Object.entries(strategy.oauth.extraAuthorizeParams ?? {})) url.searchParams.set(name, value);
+    const url = new URL(authorizeUrl);
+    for (const [name, value] of extraParams) url.searchParams.set(name, value);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", client.clientId);
     url.searchParams.set("redirect_uri", input.redirectUri);
-    url.searchParams.set("scope", strategy.oauth.scopes.join(" "));
+    url.searchParams.set("scope", scopes.join(" "));
     url.searchParams.set("state", state);
     url.searchParams.set("code_challenge", createHash("sha256").update(verifier).digest("base64url"));
     url.searchParams.set("code_challenge_method", "S256");
@@ -628,7 +899,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           httpOnly: true,
           secure: true,
           sameSite: "lax",
-          path: input.cookiePath ?? new URL(input.redirectUri).pathname,
+          path: new URL(input.redirectUri).pathname,
           maxAgeSeconds: Math.ceil(lifetimeMs / 1000),
         },
       },
@@ -651,6 +922,8 @@ export function createConnections(options: ConnectionsOptions): Connections {
 
   async function completeConnect(input: Parameters<Connections["completeConnect"]>[0]): Promise<CompleteConnectResult> {
     const reject = (reason: ConnectRejection): CompleteConnectResult => ({ status: "rejected", reason });
+    // Before anything is consumed: a process that cannot seal must not take the code or the nonce.
+    sealer();
     const payload = await readState(input.state);
     if (!payload) return reject("bad_state");
     if (payload.iat > now() + FUTURE_SKEW_MS || now() > payload.exp) return reject("expired");
@@ -658,13 +931,20 @@ export function createConnections(options: ConnectionsOptions): Connections {
     const a = Buffer.from(cookieNonce);
     const b = Buffer.from(payload.nonce);
     if (!verifier || a.length !== b.length || !timingSafeEqual(a, b)) return reject("bad_nonce");
-    const key = payload.key;
-    const sessionKey: ConnectionKey = { ...key, tenantId: input.session.tenantId, subject: input.session.subject };
+    const key = canonicalKey(payload.key);
+    let sessionKey: ConnectionKey;
+    try {
+      sessionKey = canonicalKey({ ...key, tenantId: input.session.tenantId, subject: input.session.subject });
+    } catch {
+      return reject("session_mismatch");
+    }
     if (!sameKey(sessionKey, key) || input.session.actorId !== payload.actor) return reject("session_mismatch");
     const strategy = strategyFor(key.provider);
-    if (!(await input.authorize({ key, actorId: payload.actor, purpose: payload.purpose, reconnect: payload.target !== null }))) {
+    if ((await input.authorize({ key: copyKey(key), actorId: payload.actor, purpose: payload.purpose, reconnect: payload.target !== null })) !== true) {
       return reject("not_authorized");
     }
+    // The client is resolved, and checked against the signed one, before the nonce or the code is used.
+    const client = await clientFor(key, payload.clientId, payload.purpose);
     const nonce = payload.nonce;
     const targetHolds = (doc: ConnectionDoc | null): boolean =>
       payload.target === null
@@ -674,14 +954,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
     const claimed = await mutate<ConnectRejection | "claimed">(key, (stored, at) => {
       const doc = stored ?? emptyDoc(key);
       if (doc.retiredAt !== null) return { result: "retired" };
-      pruneConnects(doc, at);
+      pruneConnects(doc, at, clockSkewMs);
       if (doc.connects[nonce]) return { result: "replayed" };
       if (at > payload.exp) return { result: "too_late" };
       if (!targetHolds(doc)) return { result: "target_changed" };
       doc.connects[nonce] = { exp: payload.exp, phase: "open", credentialId: null };
-      return { result: "claimed", write: doc };
+      return { result: "claimed", write: doc, notAfter: payload.exp };
     });
-    if (claimed !== "claimed") return reject(claimed instanceof WriteRefusal ? claimed.reason : claimed);
+    if (claimed !== "claimed") return reject(claimed instanceof WriteRefusal ? (claimed.reason === "expired" ? "too_late" : claimed.reason) : claimed);
 
     const abandon = async (): Promise<void> => {
       await mutate<null>(key, (doc) => {
@@ -691,11 +971,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
       });
     };
 
-    const client = await options.hosts.client(key, payload.clientId, payload.purpose);
     let tokens: TokenResponse;
     try {
       const signal = AbortSignal.timeout(leaseMs);
-      tokens = strategy.exchangeCode
+      tokens = snapshotTokens(strategy.exchangeCode
         ? await strategy.exchangeCode({ code: input.code, codeVerifier: verifier, redirectUri: payload.redirectUri, client, fetch: fetchImpl, signal })
         : await tokenRequest(
             fetchImpl,
@@ -709,20 +988,27 @@ export function createConnections(options: ConnectionsOptions): Connections {
               client_secret: client.clientSecret,
             },
             signal,
-          );
+          ));
     } catch {
       await abandon();
       return reject("retry_connect");
     }
     const ids = { credentialId: randomUUID(), grantRevision: randomUUID() };
-    const credential = await sealTokens(key, ids, tokens, null);
-    const saved = await mutate<boolean>(key, (doc) => {
-      if (!doc || doc.retiredAt !== null || doc.connects[nonce]?.phase !== "open") return { result: false };
+    let credential: SealedCredential;
+    try {
+      credential = await sealTokens(key, ids, tokens, null);
+    } catch (error) {
+      await abandon();
+      throw error;
+    }
+    const saved = await mutate<"saved" | "retired" | "too_late">(key, (doc) => {
+      if (!doc || doc.retiredAt !== null) return { result: "retired" };
+      if (doc.connects[nonce]?.phase !== "open") return { result: "too_late" };
       doc.credentials[ids.credentialId] = credential;
       doc.connects[nonce] = { exp: payload.exp, phase: "open", credentialId: ids.credentialId };
-      return { result: true, write: doc };
+      return { result: "saved", write: doc };
     });
-    if (saved !== true) return reject("retired");
+    if (saved !== "saved") return reject(saved instanceof WriteRefusal ? "too_late" : saved);
 
     const identity = await identify(strategy, client, tokens.accessToken);
     if (identity === "unavailable" || !identity.active || !identity.accountId) {
@@ -759,6 +1045,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           grantedScopes: scopes,
           proof: { result: "proved", at, credentialId: ids.credentialId },
           proofFailedAt: null,
+          proofEpoch: (doc.record?.proofEpoch ?? 0) + 1,
           stateSince: at,
         };
         doc.connects[nonce] = { exp: payload.exp, phase: "closed", credentialId: null };
@@ -767,18 +1054,18 @@ export function createConnections(options: ConnectionsOptions): Connections {
     );
     if (committed !== "committed") {
       await abandon();
-      return reject(committed instanceof WriteRefusal ? committed.reason : committed);
+      return reject(committed instanceof WriteRefusal ? (committed.reason === "expired" ? "too_late" : committed.reason) : committed);
     }
     return { status: "connected", key, accountId, grantRevision: ids.grantRevision };
   }
 
   /** The record and its credential, or the error that says why no token can be returned. */
-  function admitted(key: ConnectionKey, doc: ConnectionDoc | null, expect?: { grantRevision: string; accountId: string }) {
+  function admitted(key: ConnectionKey, doc: ConnectionDoc | null, expect: { grantRevision: string; accountId: string } | "any") {
     if (!doc) throw new ConnectionError("not_connected", key.connectionId);
     if (doc.retiredAt !== null) throw new ConnectionError("revoked", key.connectionId);
     const record = doc.record;
     if (!record) throw new ConnectionError("not_connected", key.connectionId);
-    if (expect && (record.grantRevision !== expect.grantRevision || record.accountId !== expect.accountId)) {
+    if (expect !== "any" && (record.grantRevision !== expect.grantRevision || record.accountId !== expect.accountId)) {
       throw new ConnectionError("grant_changed", key.connectionId);
     }
     if (record.state !== "live") throw new ConnectionError("needs_reconnect", record.reason ?? undefined);
@@ -792,17 +1079,20 @@ export function createConnections(options: ConnectionsOptions): Connections {
 
   /** Records a definite or missing answer about the credential the row points at. */
   async function proveCurrent(key: ConnectionKey, strategy: ProviderStrategy, credential: SealedCredential, accountId: string, clientId: string, canRefresh: boolean) {
-    const client = await options.hosts.client(key, clientId, "token");
-    const token = await sealer().open(credential.accessToken, binding(key, credential, "access_token"));
+    const epoch = (await read(key))?.doc.record?.proofEpoch;
+    const client = await clientFor(key, clientId, "token");
+    const token = await open(credential.accessToken, binding(key, credential, "access_token"));
     const identity = await identify(strategy, client, token);
     const outcome: "proved" | "inactive" | "mismatch" | "unavailable" =
       identity === "unavailable" ? "unavailable" : !identity.active ? "inactive" : identity.accountId === accountId ? "proved" : "mismatch";
     const written = await mutate<boolean>(key, (doc, at) => {
-      if (!isCurrent(doc, credential.credentialId)) return { result: false };
+      // An answer asked before a later recorded one is not written after it.
+      if (!isCurrent(doc, credential.credentialId) || doc.record!.proofEpoch !== epoch) return { result: false };
       const record = doc.record!;
       if (outcome === "unavailable") {
         record.proofFailedAt = at;
       } else {
+        record.proofEpoch += 1;
         record.proof = { result: outcome, at, credentialId: credential.credentialId };
         if (outcome === "proved") {
           const scopes = identity === "unavailable" ? null : normalizeScopes(identity.grantedScopes);
@@ -816,10 +1106,26 @@ export function createConnections(options: ConnectionsOptions): Connections {
     return { outcome: written === true ? outcome : ("stale" as const), token };
   }
 
-  async function accessToken(key: ConnectionKey, expect: { grantRevision: string; accountId: string }): Promise<AccessToken> {
+  async function accessToken(key: ConnectionKey, expected: { grantRevision: string; accountId: string }): Promise<AccessToken> {
+    // Checked and copied before the first await: a caller cannot omit or later change what it was admitted for.
+    const expect = { grantRevision: text(expected?.grantRevision, "expect.grantRevision"), accountId: text(expected?.accountId, "expect.accountId") };
+    sealer();
     const strategy = strategyFor(key.provider);
     const kind = strategy.oauth.refreshTokens;
     const maxUnanswered = typeof kind === "object" ? kind.rotating.maxUnanswered : Number.POSITIVE_INFINITY;
+    const openToken = async (credential: SealedCredential): Promise<AccessToken> => ({
+      accessToken: await open(credential.accessToken, binding(key, credential, "access_token")),
+      expiresAt: credential.expiresAt,
+      credentialId: credential.credentialId,
+    });
+    const usable = (record: ConnectionRecord, credential: SealedCredential, at: number): boolean =>
+      record.proof.result === "proved" && record.proof.credentialId === credential.credentialId && (credential.expiresAt === null || credential.expiresAt > at);
+    /** After a refresh that did not finish: the token the record serves now, if it may still be served. Read again, never remembered. */
+    const fallback = async (): Promise<AccessToken> => {
+      const { record, credential } = admitted(key, (await read(key))?.doc ?? null, expect);
+      if (!usable(record, credential, now())) throw new ConnectionError("provider_unavailable", key.provider);
+      return openToken(credential);
+    };
 
     const started = now();
     for (let round = 0; round < MAX_TOKEN_ROUNDS && now() - started <= 4 * leaseMs; round += 1) {
@@ -832,17 +1138,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
         !proved ||
         (credential.expiresAt !== null && credential.expiresAt - at <= skewMs) ||
         (credential.expiresAt === null && credential.refreshToken !== null && at - credential.savedAt > unknownExpiryMs);
-      const openCurrent = async (): Promise<AccessToken> => ({
-        accessToken: await sealer().open(credential.accessToken, binding(key, credential, "access_token")),
-        expiresAt: credential.expiresAt,
-        credentialId: credential.credentialId,
-      });
-      /** The current token if it may still be returned, else the provider is unavailable. */
-      const fallback = async (): Promise<AccessToken> => {
-        if (proved && !expired) return openCurrent();
-        throw new ConnectionError("provider_unavailable", key.provider);
-      };
-      if (!due) return openCurrent();
+      if (!due && !expired) return openToken(credential);
 
       const canRefresh = kind !== "none" && credential.refreshToken !== null;
       if (!canRefresh) {
@@ -854,34 +1150,40 @@ export function createConnections(options: ConnectionsOptions): Connections {
           });
           continue;
         }
-        if (proved) return openCurrent();
+        if (proved) return openToken(credential);
         const proof = await proveCurrent(key, strategy, credential, record.accountId, record.clientId, false);
-        if (proof.outcome === "proved") return { accessToken: proof.token, expiresAt: credential.expiresAt, credentialId: credential.credentialId };
         if (proof.outcome === "unavailable") throw new ConnectionError("provider_unavailable", key.provider);
         continue;
       }
 
       type Begin =
-        | { status: "owner"; generation: number }
+        | { status: "owner"; generation: number; basis: SealedCredential | null }
         | { status: "resume"; generation: number; candidate: SealedCredential }
         | { status: "busy"; until: number }
         | { status: "stale" };
       const begin = await mutate<Begin>(key, (doc, t) => {
         if (!isCurrent(doc, credential.credentialId)) return { result: { status: "stale" } };
-        const open = doc.refresh;
-        if (open?.phase === "saved" && open.credentialId && doc.credentials[open.credentialId]) {
-          return { result: { status: "resume", generation: open.generation, candidate: doc.credentials[open.credentialId]! } };
+        const attempt = doc.refresh;
+        const held = attempt?.credentialId ? doc.credentials[attempt.credentialId] : undefined;
+        if (attempt?.phase === "saved" && held) {
+          // A saved token that expired before it could be proved is refreshed again from its own refresh token.
+          const dead = held.expiresAt !== null && held.expiresAt <= t;
+          if (!dead || held.refreshToken === null) return { result: { status: "resume", generation: attempt.generation, candidate: held } };
+        } else if (attempt && t < attempt.expiresAt) {
+          return { result: { status: "busy", until: attempt.expiresAt } };
         }
-        if (open && t < open.expiresAt) return { result: { status: "busy", until: open.expiresAt } };
-        const unanswered = doc.unanswered?.credentialId === credential.credentialId ? doc.unanswered.count : 0;
+        const basis = held ?? null;
+        const counted = basis?.credentialId ?? credential.credentialId;
+        const unanswered = doc.unanswered?.credentialId === counted ? doc.unanswered.count : 0;
         if (unanswered >= maxUnanswered) {
+          if (basis) delete doc.credentials[basis.credentialId];
           doc.refresh = null;
           needsReconnect(doc, "refresh_unanswered", t);
           return { result: { status: "stale" }, write: doc };
         }
         doc.generation += 1;
-        doc.refresh = { generation: doc.generation, phase: "claimed", sourceCredentialId: credential.credentialId, credentialId: null, expiresAt: t + leaseMs };
-        return { result: { status: "owner", generation: doc.generation }, write: doc };
+        doc.refresh = { generation: doc.generation, phase: "claimed", sourceCredentialId: credential.credentialId, credentialId: basis?.credentialId ?? null, expiresAt: t + leaseMs };
+        return { result: { status: "owner", generation: doc.generation, basis }, write: doc };
       });
       if (begin instanceof WriteRefusal || begin.status === "stale") continue;
       if (begin.status === "busy") {
@@ -892,46 +1194,56 @@ export function createConnections(options: ConnectionsOptions): Connections {
       const generation = begin.generation;
       const owns = (doc: ConnectionDoc | null, phase: RefreshAttempt["phase"]): doc is ConnectionDoc =>
         isCurrent(doc, credential.credentialId) && doc.refresh?.generation === generation && doc.refresh.phase === phase;
-      const client = await options.hosts.client(key, record.clientId, "token");
+      const client = await clientFor(key, record.clientId, "token");
 
       let candidate: SealedCredential;
       let candidateToken: string;
       if (begin.status === "resume") {
         candidate = begin.candidate;
-        candidateToken = await sealer().open(candidate.accessToken, binding(key, candidate, "access_token"));
+        candidateToken = await open(candidate.accessToken, binding(key, candidate, "access_token"));
       } else {
-        const refreshToken = await sealer().open(credential.refreshToken!, binding(key, credential, "refresh_token"));
+        // The credential whose refresh token is submitted: the served one, or a saved successor that expired unproved.
+        const basis = begin.basis ?? credential;
+        const chained = begin.basis !== null;
+        const refreshToken = await open(basis.refreshToken!, binding(key, basis, "refresh_token"));
         // The submission is counted, durably, before it is made. A worker that lost its lease does not send.
         const sent = await mutate<boolean>(key, (doc, t) => {
           if (!owns(doc, "claimed") || t >= doc.refresh!.expiresAt) return { result: false };
+          const leaseEnds = doc.refresh!.expiresAt;
           doc.refresh!.phase = "sent";
-          const prior = doc.unanswered?.credentialId === credential.credentialId ? doc.unanswered.count : 0;
-          doc.unanswered = { credentialId: credential.credentialId, count: prior + 1 };
-          return { result: true, write: doc };
+          const prior = doc.unanswered?.credentialId === basis.credentialId ? doc.unanswered.count : 0;
+          doc.unanswered = { credentialId: basis.credentialId, count: prior + 1 };
+          return { result: true, write: doc, notAfter: leaseEnds };
         });
         if (sent !== true) continue;
 
         let tokens: TokenResponse;
         try {
           const signal = AbortSignal.timeout(Math.floor(leaseMs * 0.8));
-          tokens = strategy.refresh
+          tokens = snapshotTokens(strategy.refresh
             ? await strategy.refresh({ refreshToken, client, fetch: fetchImpl, signal })
             : await tokenRequest(
                 fetchImpl,
                 strategy.oauth.tokenUrl,
                 { grant_type: "refresh_token", refresh_token: refreshToken, client_id: client.clientId, client_secret: client.clientSecret },
                 signal,
-              );
+              ));
         } catch (error) {
-          const errorClass = (strategy.classifyError ?? defaultClassify)(error);
+          const errorClass = classify(strategy, error);
           // One conditional write settles the attempt: its end, the count, and any state change.
           const settled = await mutate<boolean>(key, (doc, t) => {
             if (!owns(doc, "sent")) return { result: false };
-            doc.refresh = null;
             if (errorClass === "transient" && doc.unanswered) {
-              doc.unanswered = doc.unanswered.count > 1 ? { credentialId: credential.credentialId, count: doc.unanswered.count - 1 } : null;
+              doc.unanswered = doc.unanswered.count > 1 ? { credentialId: basis.credentialId, count: doc.unanswered.count - 1 } : null;
             }
-            if (errorClass === "terminal") needsReconnect(doc, "refresh_rejected", t);
+            if (errorClass === "terminal") {
+              if (chained) delete doc.credentials[basis.credentialId];
+              doc.refresh = null;
+              needsReconnect(doc, "refresh_rejected", t);
+            } else {
+              // A saved successor is kept under its attempt, to be tried again.
+              doc.refresh = chained ? { ...doc.refresh!, phase: "saved" } : null;
+            }
             return { result: true, write: doc };
           });
           if (settled !== true || errorClass === "terminal") continue;
@@ -942,8 +1254,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
         candidateToken = tokens.accessToken;
         const saved = await mutate<boolean>(key, (doc) => {
           if (!owns(doc, "sent")) return { result: false };
+          if (chained) delete doc.credentials[basis.credentialId];
           doc.credentials[candidate.credentialId] = candidate;
           doc.refresh = { ...doc.refresh!, phase: "saved", credentialId: candidate.credentialId };
+          doc.unanswered = null;
           return { result: true, write: doc };
         });
         if (saved !== true) continue;
@@ -952,11 +1266,12 @@ export function createConnections(options: ConnectionsOptions): Connections {
       const identity = await identify(strategy, client, candidateToken);
       const ownsSaved = (doc: ConnectionDoc | null): doc is ConnectionDoc => owns(doc, "saved") && doc.refresh!.credentialId === candidate.credentialId;
       if (identity === "unavailable") {
-        await mutate<null>(key, (doc, t) => {
-          if (!ownsSaved(doc)) return { result: null };
+        const noted = await mutate<boolean>(key, (doc, t) => {
+          if (!ownsSaved(doc)) return { result: false };
           doc.record!.proofFailedAt = t;
-          return { result: null, write: doc };
+          return { result: true, write: doc };
         });
+        if (noted !== true) continue;
         return fallback();
       }
       const definite: ProofResult = !identity.active ? "inactive" : identity.accountId === record.accountId ? "proved" : "mismatch";
@@ -965,57 +1280,310 @@ export function createConnections(options: ConnectionsOptions): Connections {
         const row = doc.record!;
         doc.refresh = null;
         if (definite !== "proved") {
+          // The answer is about the new token. The proof recorded for the served credential stays as it is.
           delete doc.credentials[candidate.credentialId];
-          row.proof = { result: definite, at: t, credentialId: credential.credentialId };
           needsReconnect(doc, definite === "mismatch" ? "account_mismatch" : "refreshed_token_inactive", t);
           return { result: false, write: doc };
         }
         delete doc.credentials[credential.credentialId];
         doc.unanswered = null;
         row.credentialId = candidate.credentialId;
+        row.proofEpoch += 1;
         row.proof = { result: "proved", at: t, credentialId: candidate.credentialId };
         row.proofFailedAt = null;
         const scopes = normalizeScopes(identity.grantedScopes) ?? candidate.scopes;
         if (scopes) row.grantedScopes = scopes;
         return { result: true, write: doc };
       });
-      if (published === true) return { accessToken: candidateToken, expiresAt: candidate.expiresAt, credentialId: candidate.credentialId };
+      if (published !== true) continue;
+      if (candidate.expiresAt !== null && candidate.expiresAt <= now()) continue;
+      return { accessToken: candidateToken, expiresAt: candidate.expiresAt, credentialId: candidate.credentialId };
     }
     throw new ConnectionError("contention", key.connectionId);
   }
 
   async function verify(key: ConnectionKey): Promise<"proved" | "inactive" | "mismatch" | "unavailable" | "stale"> {
+    sealer();
     const strategy = strategyFor(key.provider);
     const stored = await read(key);
-    const { record, credential } = admitted(key, stored?.doc ?? null);
+    const { record, credential } = admitted(key, stored?.doc ?? null, "any");
     const canRefresh = strategy.oauth.refreshTokens !== "none" && credential.refreshToken !== null;
     return (await proveCurrent(key, strategy, credential, record.accountId, record.clientId, canRefresh)).outcome;
   }
 
-  async function disconnect(key: ConnectionKey): Promise<"retired" | "already_retired"> {
-    const result = await mutate<"retired" | "already_retired">(key, (stored, at) => {
+  const classify = (strategy: ProviderStrategy, error: unknown): ErrorClass => (strategy.classifyError ?? defaultClassify)(error);
+
+  async function disconnect(key: ConnectionKey): Promise<DisconnectResult> {
+    const strategy = strategyFor(key.provider);
+    const result = await mutate<DisconnectResult>(key, (stored, at) => {
       const doc = stored ?? emptyDoc(key);
-      if (doc.retiredAt !== null) return { result: "already_retired" };
+      if (doc.retiredAt !== null) return { result: { status: "already_retired", revocation: doc.revocation?.status ?? null } };
+      const record = doc.record;
+      const proved = record?.credentialId && record.proof.result === "proved" && record.proof.credentialId === record.credentialId ? doc.credentials[record.credentialId] : undefined;
+      doc.revocation = record
+        ? {
+            status: strategy.revoke && proved ? "pending" : "unsupported",
+            credential: strategy.revoke && proved ? proved : null,
+            accountId: record.accountId,
+            clientId: record.clientId,
+            startedAt: at,
+            attempts: 0,
+            reason: null,
+          }
+        : null;
       doc.retiredAt = at;
+      doc.quietUntil = doc.run && doc.run.expiresAt > at ? doc.run.expiresAt : null;
       doc.credentials = {};
       doc.refresh = null;
       doc.unanswered = null;
-      if (doc.record) doc.record.credentialId = null;
+      doc.run = null;
+      doc.hints = {};
+      if (record) record.credentialId = null;
       for (const nonce of Object.keys(doc.connects)) doc.connects[nonce] = { exp: doc.connects[nonce]!.exp, phase: "closed", credentialId: null };
-      return { result: "retired", write: doc };
+      return { result: { status: "retired", revocation: doc.revocation?.status ?? null }, write: doc };
+    });
+    if (result instanceof WriteRefusal) throw new ConnectionError("contention", key.connectionId);
+    if (result.revocation !== "pending" || !options.sealer) return result;
+    const after = await revoke(key);
+    return { status: result.status, revocation: after === "none" ? null : after };
+  }
+
+  async function revoke(key: ConnectionKey): Promise<Revocation["status"] | "none"> {
+    const strategy = strategyFor(key.provider);
+    const stored = await read(key);
+    const pending = stored?.doc.revocation;
+    if (!pending) return "none";
+    if (pending.status !== "pending" || !pending.credential) return pending.status;
+    const startedAt = pending.startedAt;
+    const settle = async (outcome: "done" | "abandoned" | "retry", reason: string | null) => {
+      const written = await mutate<Revocation["status"] | "none">(key, (doc) => {
+        const current = doc?.revocation;
+        if (!doc || !current) return { result: "none" };
+        if (current.status !== "pending" || current.startedAt !== startedAt) return { result: current.status };
+        if (outcome === "retry") {
+          current.attempts += 1;
+        } else {
+          current.status = outcome;
+          current.credential = null;
+          current.reason = reason;
+        }
+        return { result: current.status, write: doc };
+      });
+      return written instanceof WriteRefusal ? "pending" : written;
+    };
+    if (now() - startedAt > revocationDeadlineMs) return settle("abandoned", "deadline");
+    if (!strategy.revoke) return settle("abandoned", "unsupported");
+    const credential = pending.credential;
+    const accessToken = await open(credential.accessToken, binding(key, credential, "access_token"));
+    const refreshToken = credential.refreshToken === null ? null : await open(credential.refreshToken, binding(key, credential, "refresh_token"));
+    const client = await clientFor(key, pending.clientId, "revoke");
+    try {
+      await strategy.revoke({ accessToken, refreshToken, accountId: pending.accountId, client, fetch: fetchImpl, signal: AbortSignal.timeout(leaseMs) });
+    } catch (error) {
+      return classify(strategy, error) === "terminal" ? settle("abandoned", "rejected") : settle("retry", null);
+    }
+    return settle("done", null);
+  }
+
+  async function purge(key: ConnectionKey, input: { purgeResources: (key: ConnectionKey) => Promise<void> }): Promise<PurgeResult> {
+    const refusal = (doc: ConnectionDoc | null, at: number): PurgeResult | null => {
+      if (!doc) return { status: "refused", reason: "not_found" };
+      if (doc.purgedAt !== null) return { status: "already_purged" };
+      if (doc.retiredAt === null) return { status: "refused", reason: "not_disconnected" };
+      if (doc.revocation?.status === "pending") return { status: "refused", reason: "revocation_pending" };
+      if (doc.quietUntil !== null && at < doc.quietUntil) return { status: "refused", reason: "run_in_flight" };
+      return null;
+    };
+    const first = refusal((await read(key))?.doc ?? null, now());
+    if (first) return first;
+    await input.purgeResources(copyKey(key));
+    const result = await mutate<PurgeResult>(key, (doc, at) => {
+      const refused = refusal(doc, at);
+      if (refused || !doc) return { result: refused ?? { status: "refused", reason: "not_found" } };
+      doc.purgedAt = at;
+      doc.record = null;
+      doc.credentials = {};
+      doc.connects = {};
+      doc.hints = {};
+      doc.cursor = null;
+      doc.lastRun = null;
+      if (doc.revocation) doc.revocation = { ...doc.revocation, credential: null, accountId: "" };
+      return { result: { status: "purged" }, write: doc };
     });
     if (result instanceof WriteRefusal) throw new ConnectionError("contention", key.connectionId);
     return result;
   }
 
+  async function runSync(key: ConnectionKey, input: Parameters<ConnectionHandle["runSync"]>[0]): Promise<RunResult> {
+    const strategy = strategyFor(key.provider);
+    const fetchResources = strategy.fetchResources;
+    if (!fetchResources) throw new ConnectionError("invalid_strategy", `${key.provider} has no fetchResources`);
+    sealer();
+    const { record } = admitted(key, (await read(key))?.doc ?? null, "any");
+    if (input.admit && (await input.admit(copyKey(key))) !== true) return { status: "not_admitted" };
+    const expect = { grantRevision: record.grantRevision, accountId: record.accountId };
+    const runId = randomUUID();
+
+    const begun = await mutate<{ status: "started"; generation: number; cursor: string | null; startedAt: number } | { status: "busy" | "displaced" }>(key, (doc, at) => {
+      if (!doc || doc.retiredAt !== null || doc.record?.state !== "live" || doc.record.grantRevision !== expect.grantRevision) return { result: { status: "displaced" } };
+      if (doc.run && at < doc.run.expiresAt) return { result: { status: "busy" } };
+      doc.generation += 1;
+      const hintIds = Object.entries(doc.hints).filter(([, hint]) => !hint.done).map(([id]) => id);
+      doc.run = { runId, generation: doc.generation, grantRevision: expect.grantRevision, startedAt: at, expiresAt: at + runLeaseMs, hintIds };
+      return { result: { status: "started", generation: doc.generation, cursor: doc.cursor, startedAt: at }, write: doc };
+    });
+    if (begun instanceof WriteRefusal) throw new ConnectionError("contention", key.connectionId);
+    if (begun.status !== "started") return { status: begun.status };
+    const { generation, startedAt } = begun;
+    const startCursor = begun.cursor;
+
+    const holds = (doc: ConnectionDoc | null): doc is ConnectionDoc => Boolean(doc && doc.retiredAt === null && doc.run?.generation === generation);
+    const holdsLive = (doc: ConnectionDoc | null): doc is ConnectionDoc =>
+      holds(doc) && doc.record?.state === "live" && doc.record.grantRevision === expect.grantRevision;
+    const renew = async (): Promise<boolean> =>
+      (await mutate<boolean>(key, (doc, at) => {
+        if (!holdsLive(doc)) return { result: false };
+        doc.run!.expiresAt = at + runLeaseMs;
+        return { result: true, write: doc };
+      })) === true;
+    const fail = async (error: string): Promise<RunResult> => {
+      const recorded = await mutate<boolean>(key, (doc, at) => {
+        if (!holds(doc)) return { result: false };
+        doc.lastRun = { at, ok: false, fetched: 0, written: 0, error, failures: (doc.lastRun?.ok === false ? doc.lastRun.failures : 0) + 1 };
+        doc.run = null;
+        return { result: true, write: doc };
+      });
+      return recorded === true ? { status: "failed", error } : { status: "displaced" };
+    };
+
+    const attempts = Math.max(1, input.budget?.attempts ?? 3);
+    const deadline = startedAt + (input.budget?.deadlineMs ?? 10 * 60_000);
+    const backoffMs = input.budget?.backoffMs ?? 1000;
+    const fence = { runId, generation, grantRevision: expect.grantRevision };
+    let lastError = "fetch_failed";
+
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      if (attempt > 0) {
+        const wait = Math.min(backoffMs * 2 ** (attempt - 1), 60_000);
+        if (now() + wait > deadline) break;
+        await sleep(wait);
+      }
+      try {
+        // A displaced run neither starts a refresh nor uses a token it was handed.
+        if (!(await renew())) return { status: "displaced" };
+        const token = await accessToken(key, expect);
+        if (!(await renew())) return { status: "displaced" };
+        let fetched = 0;
+        let written = 0;
+        let rejected = 0;
+        let deferred = 0;
+        let pageIndex = 0;
+        let strategyCursor: string | undefined;
+        const prior = startCursor === null ? Number.NaN : Date.parse(startCursor);
+        let newest = Number.isFinite(prior) && prior <= startedAt ? prior : 0;
+        const pages = fetchResources({ key, accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - now())) });
+        for await (const page of pages) {
+          if (page.cursor !== undefined) strategyCursor = page.cursor;
+          if (page.resources.length === 0) continue;
+          if (!(await renew())) return { status: "displaced" };
+          const outcome = await input.sink.write(page.resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
+          pageIndex += 1;
+          fetched += page.resources.length;
+          written += outcome.written;
+          rejected += outcome.rejected ?? 0;
+          deferred += outcome.deferred ?? 0;
+          for (const resource of page.resources) {
+            const value = resource.occurredAt.getTime();
+            if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
+          }
+        }
+        const advance = rejected === 0 && deferred === 0;
+        const cursor = !advance
+          ? startCursor ?? new Date(startedAt).toISOString()
+          : strategyCursor ?? (newest > 0 ? new Date(newest).toISOString() : startCursor ?? new Date(startedAt).toISOString());
+        const completed = await mutate<boolean>(key, (doc, at) => {
+          if (!holdsLive(doc)) return { result: false };
+          for (const id of doc.run!.hintIds) if (doc.hints[id]) doc.hints[id]!.done = true;
+          if (advance) doc.cursor = cursor;
+          doc.lastRun = { at, ok: true, fetched, written, error: null, failures: 0 };
+          doc.run = null;
+          return { result: true, write: doc };
+        });
+        if (completed !== true) return { status: "displaced" };
+        return { status: "completed", fetched, written, rejected, deferred, cursor, cursorAdvanced: advance };
+      } catch (error) {
+        if (error instanceof ConnectionError) {
+          lastError = error.code;
+          if (error.code !== "provider_unavailable") break;
+        } else {
+          const errorClass = classify(strategy, error);
+          lastError = errorClass === "terminal" ? "fetch_rejected" : "fetch_failed";
+          if (errorClass === "terminal") break;
+        }
+      }
+    }
+    return fail(lastError);
+  }
+
+  async function intake(input: { endpointId: string; request: WebhookRequest }): Promise<IntakeResult> {
+    const { endpoint: findEndpoint, route } = options.hosts;
+    if (!findEndpoint || !route) throw new ConnectionError("not_configured", "intake needs hosts.endpoint and hosts.route");
+    const endpoint = await findEndpoint(input.endpointId);
+    if (!endpoint) return { status: "rejected", reason: "unknown_endpoint" };
+    const webhook = strategies.get(endpoint.provider)?.webhook;
+    if (!webhook) return { status: "rejected", reason: "no_webhook" };
+    let delivery: VerifiedDelivery | null;
+    try {
+      delivery = webhook.verify(input.request, endpoint.secret);
+    } catch {
+      delivery = null;
+    }
+    if (!delivery) return { status: "rejected", reason: "bad_signature" };
+    if (!Number.isFinite(delivery.signedAt) || Math.abs(now() - delivery.signedAt) > webhook.toleranceMs) return { status: "rejected", reason: "stale" };
+    if (!delivery.deliveryId || delivery.deliveryId.length > 200 || delivery.events.length > MAX_DELIVERY_EVENTS) return { status: "rejected", reason: "malformed" };
+    let stamped = 0;
+    let duplicates = 0;
+    for (const [index, event] of delivery.events.entries()) {
+      const id = `${delivery.deliveryId}#${index}`;
+      const keys = await route({ endpointId: input.endpointId, provider: endpoint.provider, clientId: endpoint.clientId, accountId: event.accountId });
+      const seen = new Set<string>();
+      for (const routed of keys) {
+        let key: ConnectionKey;
+        try {
+          key = canonicalKey(routed);
+        } catch {
+          continue;
+        }
+        const id2 = keyText(key);
+        if (seen.has(id2) || key.provider !== endpoint.provider) continue;
+        seen.add(id2);
+        const outcome = await mutate<"stamped" | "duplicate" | "skipped">(key, (doc, at) => {
+          // The routing answer is checked: the connection must hold this account, through this endpoint's client.
+          const record = doc?.record;
+          if (!doc || doc.retiredAt !== null || !record || record.accountId !== event.accountId || record.clientId !== endpoint.clientId) return { result: "skipped" };
+          for (const [hintId, hint] of Object.entries(doc.hints)) if (hint.keepUntil < at) delete doc.hints[hintId];
+          if (doc.hints[id]) return { result: "duplicate" };
+          const pending = Object.values(doc.hints).filter((hint) => !hint.done).length;
+          doc.hints[id] = { hint: pending >= MAX_PENDING_HINTS ? "resync" : event.hint.slice(0, MAX_HINT_LENGTH), at, keepUntil: at + webhook.retryHorizonMs, done: false };
+          return { result: "stamped", write: doc };
+        });
+        if (outcome === "stamped") stamped += 1;
+        if (outcome === "duplicate") duplicates += 1;
+      }
+    }
+    return { status: "accepted", stamped, duplicates };
+  }
+
   return {
-    forTenant(tenantId, subject = { kind: "tenant" }) {
+    forTenant(tenantId, subject) {
       return {
         connection(provider, connectionId): ConnectionHandle {
-          const key: ConnectionKey = { tenantId, connectionId, provider, subject };
+          // Canonical and frozen here, once: every operation of this handle uses exactly these four values.
+          const key = canonicalKey({ tenantId, connectionId, provider, subject });
           const load = async (): Promise<ConnectionView | null> => {
             const stored = await read(key);
-            return stored ? view(key, stored.doc) : null;
+            // A document that only holds connect attempts is not a connection yet.
+            return stored && (stored.doc.record || stored.doc.retiredAt !== null) ? view(key, stored.doc) : null;
           };
           return {
             key,
@@ -1029,10 +1597,20 @@ export function createConnections(options: ConnectionsOptions): Connections {
             accessToken: (expect) => accessToken(key, expect),
             verify: () => verify(key),
             disconnect: () => disconnect(key),
+            revoke: () => revoke(key),
+            purge: (input) => purge(key, input),
+            runSync: (input) => runSync(key, input),
+            async hints() {
+              const stored = await read(key);
+              return Object.entries(stored?.doc.hints ?? {})
+                .filter(([, hint]) => !hint.done)
+                .map(([id, hint]) => ({ id, hint: hint.hint, at: hint.at }));
+            },
           };
         },
       };
     },
     completeConnect,
+    intake,
   };
 }

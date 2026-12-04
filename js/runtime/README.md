@@ -23,7 +23,8 @@ databases, and domain-specific resource mapping.
 - `connectors`: refresh-safe sync orchestration, PKCE state, and AES-GCM envelopes.
 - `connections`: per-tenant account connections: signed single-use OAuth
   state with PKCE, sealed credentials, a refresh with one owner, proof that a
-  token belongs to the connection's account, local disconnect and a health
+  token belongs to the connection's account, sync runs under a lease, webhook
+  intake, disconnect with revocation at the provider, purge and a health
   value. `connections/testing` has an in-memory store, fake providers and
   conformance cases for store adapters and provider strategies.
 - `drift`: embedding drift between a baseline and a window of output embeddings
@@ -125,9 +126,10 @@ profiles the first `baselineN` vectors and checks each following window.
 - `connectors`: `fetchResources` may return an async iterable of pages; each
   page reaches the sink before the next is fetched.
 - `connections`: the application supplies the store, the sealer's keys, the
-  session and the authorization of every call. The module does not revoke a
-  grant at the provider on disconnect, run syncs or take webhooks. A rotated
-  refresh token whose response is lost can cost the customer a reconnect.
+  session, the webhook routing and the authorization of every call, and
+  schedules `revoke()` until a disconnect's revocation is no longer pending.
+  A rotated refresh token whose response is lost can cost the customer a
+  reconnect, and a sink write that outlasts its run lease is not fenced.
   Design and limits: `docs/proposals/account-connections.md` in the SDK
   repository.
 - `trace`: at most `maxPendingWrites` (default 10 000) writes queue behind the

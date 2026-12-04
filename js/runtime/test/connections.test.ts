@@ -7,8 +7,13 @@ import {
   connectionHealth,
   ConnectionError,
   createConnections,
+  OAuthTokenError,
   type ConnectionKey,
   type ConnectionStore,
+  type Hosts,
+  type Resource,
+  type ResourceSink,
+  type SinkContext,
   type ConnectionView,
   type ProviderStrategy,
   type Subject,
@@ -19,13 +24,41 @@ const SEAL_KEY = randomBytes(32);
 const STATE_KEY = randomBytes(32);
 const LEASE = 60_000;
 const HOUR = 3_600_000;
+const RUN_LEASE = 5 * 60_000;
+const DAY = 24 * HOUR;
+
+/** A sink that records every write and is idempotent on external id. */
+function recordingSink() {
+  const rows = new Map<string, Resource>();
+  const calls: { ids: string[]; context: SinkContext }[] = [];
+  const sink: ResourceSink & { reject?: number; defer?: number; fail?: number } = {
+    async write(resources, context) {
+      if (sink.fail) {
+        sink.fail -= 1;
+        throw new TypeError("sink unavailable");
+      }
+      calls.push({ ids: resources.map((r) => r.externalId), context });
+      let written = 0;
+      for (const resource of resources) {
+        if (!rows.has(resource.externalId)) written += 1;
+        rows.set(resource.externalId, resource);
+      }
+      return { written, ...(sink.reject ? { rejected: sink.reject } : {}), ...(sink.defer ? { deferred: sink.defer } : {}) };
+    },
+  };
+  return { sink, rows, calls };
+}
+
+const at = (h: { clock: { t: number } }, offsetMs: number) => new Date(h.clock.t + offsetMs);
+const five = (h: { clock: { t: number } }) => [1, 2, 3, 4, 5].map((n) => ({ externalId: `r${n}`, occurredAt: at(h, -n * 1000) })).reverse();
+const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type ProviderOptions = Parameters<typeof createFakeProvider>[0];
 
-function harness(options: { provider?: ProviderOptions; store?: MemoryStore; wrap?: (store: ConnectionStore) => ConnectionStore; sealer?: boolean } = {}) {
+function harness(options: { provider?: ProviderOptions; store?: MemoryStore; wrap?: (store: ConnectionStore) => ConnectionStore; sealer?: boolean; hosts?: Partial<Hosts> } = {}) {
   const clock = { t: 1_700_000_000_000 };
-  const store = options.store ?? createMemoryStore();
-  const provider = createFakeProvider(options.provider);
+  const store = options.store ?? createMemoryStore({ now: () => clock.t });
+  const provider = createFakeProvider({ ...options.provider, now: () => clock.t });
   const gate: { client: null | (() => Promise<void>) } = { client: null };
   const make = (wrap?: (store: ConnectionStore) => ConnectionStore, sealer = true) =>
     createConnections({
@@ -36,9 +69,11 @@ function harness(options: { provider?: ProviderOptions; store?: MemoryStore; wra
           await gate.client?.();
           return { clientId: "client-1", clientSecret: "client-secret" };
         },
+        ...options.hosts,
       },
       stateKey: () => STATE_KEY,
       ...(sealer ? { sealer: aesGcmSealer({ keyProvider: () => SEAL_KEY }) } : {}),
+      runLeaseMs: RUN_LEASE,
       now: () => clock.t,
       sleep: async (ms) => {
         await new Promise((resolve) => setTimeout(resolve, 1));
@@ -132,7 +167,7 @@ describe("tenant isolation", () => {
       write: (key, doc, version, options) => inner.write({ ...key, tenantId: "tenant-a" }, doc, version, options),
     });
     const before = JSON.stringify(h.store.dump());
-    const viaBlind = h.make(blind).forTenant("tenant-b").connection("fake", "conn-1");
+    const viaBlind = h.make(blind).forTenant("tenant-b", { kind: "tenant" }).connection("fake", "conn-1");
     expect(await code(viaBlind.load())).toBe("tenant_boundary");
     expect(await code(viaBlind.accessToken(a.expect))).toBe("tenant_boundary");
     expect(await code(viaBlind.verify())).toBe("tenant_boundary");
@@ -142,19 +177,83 @@ describe("tenant isolation", () => {
   });
 
   it("the reference store passes store conformance", async () => {
-    for (const test of storeConformance(createMemoryStore)) await test.run();
+    for (const test of storeConformance(createMemoryStore, { accountRule: "exclusive" })) await test.run();
+    for (const test of storeConformance(() => createMemoryStore({ accountRule: "shared" }), { accountRule: "shared" })) await test.run();
   });
 
-  it("store conformance fails a store that ignores the tenant", async () => {
-    const blind = (): ConnectionStore => {
+  it.each([
+    ["the tenant", (key: ConnectionKey): ConnectionKey => ({ ...key, tenantId: "one" })],
+    ["the connection id", (key: ConnectionKey): ConnectionKey => ({ ...key, connectionId: "one" })],
+    ["the provider", (key: ConnectionKey): ConnectionKey => ({ ...key, provider: "one" })],
+    ["the user id", (key: ConnectionKey): ConnectionKey => ({ ...key, subject: key.subject.kind === "user" ? { kind: "user", userId: "one" } : key.subject })],
+    ["the subject", (key: ConnectionKey): ConnectionKey => ({ ...key, subject: { kind: "tenant" } })],
+  ])("store conformance fails a store that drops %s from its key", async (_name, collapse) => {
+    const broken = (): ConnectionStore => {
       const inner = createMemoryStore();
-      return {
-        read: (key) => inner.read({ ...key, tenantId: "one" }),
-        write: (key, doc, version, options) => inner.write({ ...key, tenantId: "one" }, doc, version, options),
-      };
+      return { read: (key) => inner.read(collapse(key)), write: (key, doc, version, options) => inner.write(collapse(key), doc, version, options) };
     };
-    const outcomes = await Promise.all(storeConformance(blind).map((test) => test.run().then(() => "pass", () => "fail")));
+    const outcomes = await Promise.all(storeConformance(broken, { accountRule: "exclusive" }).map((test) => test.run().then(() => "pass", () => "fail")));
     expect(outcomes).toContain("fail");
+  });
+
+  it.each([
+    ["ignores the binding rule", (inner: MemoryStore): ConnectionStore => ({ read: (k) => inner.read(k), write: (k, d, v, o) => inner.write(k, d, v, o?.notAfter !== undefined ? { notAfter: o.notAfter } : undefined) })],
+    ["ignores the write deadline", (inner: MemoryStore): ConnectionStore => ({ read: (k) => inner.read(k), write: (k, d, v, o) => inner.write(k, d, v, o?.bind ? { bind: o.bind } : undefined) })],
+    ["refuses every neighbour", (inner: MemoryStore): ConnectionStore => ({ read: (k) => inner.read(k), write: async (k, d, v, o) => (k.tenantId === "tenant-a" && k.connectionId === "conn-1" && k.provider === "provider-1" && k.subject.kind === "user" && k.subject.userId === "user-1" ? inner.write(k, d, v, o) : "conflict") })],
+  ])("store conformance fails a store that %s", async (_name, wrap) => {
+    const outcomes = await Promise.all(storeConformance(() => wrap(createMemoryStore()), { accountRule: "exclusive" }).map((test) => test.run().then(() => "pass", () => "fail")));
+    expect(outcomes).toContain("fail");
+  });
+
+  it("a handle's key cannot be changed through the handle, a loaded view, or the authorize callback", async () => {
+    const h = await harness();
+    await h.connect("tenant-b", "acct-2");
+    const started = await h.begin("tenant-a");
+    const result = await h.connections.completeConnect({
+      ...started,
+      code: h.provider.code("acct-1"),
+      session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" },
+      authorize: (verified) => {
+        verified.key.tenantId = "tenant-b";
+        return true;
+      },
+    });
+    expect(result).toMatchObject({ status: "connected", key: { tenantId: "tenant-a" } });
+    const a = h.handle("tenant-a");
+    const loaded = (await a.load())!;
+    loaded.key.tenantId = "tenant-b";
+    loaded.key.subject = { kind: "user", userId: "x" };
+    expect(() => { (a.key as { tenantId: string }).tenantId = "tenant-b"; }).toThrow();
+    expect(() => { (a.key.subject as { kind: string }).kind = "user"; }).toThrow();
+    await a.disconnect();
+    expect((await h.handle("tenant-b").load())?.state).toBe("live");
+    expect((await h.handle("tenant-a").load())?.state).toBe("revoked");
+  });
+
+  it("a subject with extra fields names the same connection as the plain one", async () => {
+    const h = await harness();
+    const padded = { kind: "user", userId: "user-9", role: "admin" } as Subject;
+    const plain: Subject = { kind: "user", userId: "user-9" };
+    const started = await h.handle("tenant-a", "conn-1", padded).beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" });
+    const result = await h.connections.completeConnect({
+      state: new URL(started.authorizeUrl).searchParams.get("state")!,
+      cookieValue: started.cookie.value,
+      code: h.provider.code("acct-1"),
+      session: { tenantId: "tenant-a", subject: padded, actorId: "actor-1" },
+      authorize: () => true,
+    });
+    expect(result.status).toBe("connected");
+    expect((await h.handle("tenant-a", "conn-1", padded).disconnect()).status).toBe("retired");
+    expect((await h.handle("tenant-a", "conn-1", plain).load())?.state).toBe("revoked");
+    expect(Object.keys(h.store.dump())).toHaveLength(1);
+  });
+
+  it("refuses a handle without a tenant, connection, provider or subject", async () => {
+    const h = await harness();
+    expect(() => h.connections.forTenant("", { kind: "tenant" }).connection("fake", "c")).toThrow(/invalid_argument/);
+    expect(() => h.connections.forTenant("t", { kind: "tenant" }).connection("fake", "")).toThrow(/invalid_argument/);
+    expect(() => h.connections.forTenant("t", undefined as unknown as Subject).connection("fake", "c")).toThrow(/invalid_argument/);
+    expect(() => h.connections.forTenant("t", { kind: "user" } as unknown as Subject).connection("fake", "c")).toThrow(/invalid_argument/);
   });
 });
 
@@ -339,16 +438,23 @@ describe("connect", () => {
     expect((await h.handle("tenant-a").load())?.state).toBe("revoked");
   });
 
-  it("a callback process that dies right after sealing leaves nothing on a disconnected connection", async () => {
+  it("a credential sealed for a connection that was disconnected meanwhile is not stored", async () => {
     const h = await harness();
     const started = await h.begin("tenant-a");
-    h.gate.client = async () => {
-      h.gate.client = null;
-      await h.handle("tenant-a").disconnect();
-    };
-    // Write 1 is the claim. The disconnect goes through the healthy store. Write 2 would be the sealed credential.
-    const dying = h.make(dyingStore(2));
-    await dying.completeConnect({ ...started, code: h.provider.code("acct-1"), session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" }, authorize: () => true }).catch(() => undefined);
+    // The disconnect lands after the claim (write 1) and before the sealed credential would be saved.
+    let writes = 0;
+    const racing = h.make((inner) => ({
+      read: (key) => inner.read(key),
+      async write(key, doc, version, options) {
+        const result = await inner.write(key, doc, version, options);
+        writes += 1;
+        if (writes === 1) await h.handle("tenant-a").disconnect();
+        if (writes === 2) throw new Error("process died");
+        return result;
+      },
+    }));
+    await racing.completeConnect({ ...started, code: h.provider.code("acct-1"), session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" }, authorize: () => true }).catch(() => undefined);
+    expect(h.provider.calls.exchange).toBe(1);
     expect(h.doc("tenant-a")!.retiredAt).not.toBeNull();
     expect(h.doc("tenant-a")!.credentials).toEqual({});
   });
@@ -367,8 +473,8 @@ describe("connect", () => {
     } else {
       expect(outcome).toBe("died");
       expect(await code(h.handle("tenant-a").accessToken({ grantRevision: "any", accountId: "acct-1" }))).toBe("not_connected");
-      // The orphan is removed by the next claim after the signed deadline.
-      h.clock.t += 10 * 60_000 + 1;
+      // The orphan is removed by the next claim after the signed deadline plus the clock skew allowance.
+      h.clock.t += 11 * 60_000 + 1;
       await h.connect("tenant-a", "acct-1");
       expect(Object.keys(h.doc("tenant-a")!.credentials)).toHaveLength(1);
     }
@@ -611,7 +717,7 @@ describe("tokens and refresh", () => {
     const h = await harness();
     const a = await h.connect("tenant-a", "acct-1");
     h.clock.t += HOUR;
-    await h.make(dyingStore(writes)).forTenant("tenant-a").connection("fake", "conn-1").accessToken(a.expect).catch(() => undefined);
+    await h.make(dyingStore(writes)).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").accessToken(a.expect).catch(() => undefined);
     const outcome = await code(h.handle("tenant-a").accessToken(a.expect));
     expect(h.doc("tenant-a")!.record?.state).toBe(state);
     expect(outcome).toBe(state === "live" ? "resolved" : "needs_reconnect");
@@ -643,7 +749,7 @@ describe("tokens and refresh", () => {
     const release = h.provider.holdRefreshResponses();
     const slow = h.handle("tenant-a").accessToken(a.expect);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(await h.handle("tenant-a").disconnect()).toBe("retired");
+    expect((await h.handle("tenant-a").disconnect()).status).toBe("retired");
     release();
     expect(await code(slow)).toBe("revoked");
     expect(h.doc("tenant-a")!.credentials).toEqual({});
@@ -682,9 +788,7 @@ describe("custody", () => {
       const own = doc.credentials[doc.record!.credentialId!]!;
       own.accessToken = foreign.accessToken;
     });
-    const outcome = await code(h.handle("tenant-a").accessToken(a.expect));
-    expect(outcome).toMatch(/^other:/);
-    expect(outcome).not.toContain("at-");
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("seal_failed");
   });
 
   it("does not open an access token placed in the refresh token field", async () => {
@@ -695,7 +799,7 @@ describe("custody", () => {
       own.refreshToken = own.accessToken;
     });
     h.clock.t += HOUR;
-    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toMatch(/^other:/);
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("seal_failed");
     expect(h.provider.calls.refresh).toBe(0);
   });
 
@@ -757,10 +861,10 @@ describe("custody", () => {
   it("a process with no sealer can show health and disconnect but cannot get a token", async () => {
     const h = await harness();
     const a = await h.connect("tenant-a", "acct-1");
-    const plain = h.make(undefined, false).forTenant("tenant-a").connection("fake", "conn-1");
+    const plain = h.make(undefined, false).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
     expect((await plain.health())?.status).toBe("healthy");
     expect(await code(plain.accessToken(a.expect))).toBe("no_sealer");
-    expect(await plain.disconnect()).toBe("retired");
+    expect((await plain.disconnect()).status).toBe("retired");
   });
 });
 
@@ -801,8 +905,8 @@ describe("verify, disconnect and health", () => {
   it("disconnect deletes every credential, is idempotent, and is final", async () => {
     const h = await harness();
     const a = await h.connect("tenant-a", "acct-1");
-    expect(await h.handle("tenant-a").disconnect()).toBe("retired");
-    expect(await h.handle("tenant-a").disconnect()).toBe("already_retired");
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "retired", revocation: "unsupported" });
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "already_retired", revocation: "unsupported" });
     const stored = h.doc("tenant-a")!;
     expect(stored.credentials).toEqual({});
     expect(stored.record?.credentialId).toBeNull();
@@ -862,7 +966,7 @@ describe.each([
   const cases = providerConformance(strategy, async () => {
     const server = createFakeOAuthServer({ origin, rotate });
     const clock = { t: 1_700_000_000_000 };
-    const store = createMemoryStore();
+    const store = createMemoryStore({ now: () => clock.t });
     const connections = createConnections({
       store,
       strategies: [strategy],
@@ -875,7 +979,7 @@ describe.each([
     return {
       server,
       async connect(accountId) {
-        const handle = connections.forTenant("tenant-a").connection(strategy.provider, "conn-1");
+        const handle = connections.forTenant("tenant-a", { kind: "tenant" }).connection(strategy.provider, `conn-${accountId}`);
         const started = await handle.beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" });
         const result = await connections.completeConnect({
           state: new URL(started.authorizeUrl).searchParams.get("state")!,
@@ -887,6 +991,7 @@ describe.each([
         if (result.status !== "connected") throw new Error(`connect rejected: ${result.reason}`);
         const expect = { grantRevision: result.grantRevision, accountId: result.accountId };
         return {
+          accountId: result.accountId,
           accessToken: () => handle.accessToken(expect),
           advancePastExpiry: () => { clock.t += HOUR + 1; },
           state: async () => (await handle.load())?.state,
@@ -896,5 +1001,786 @@ describe.each([
   });
   it.each(cases.map((test) => [test.name, test] as const))("%s", async (_name, test) => {
     await test.run();
+  });
+});
+
+describe("revocation at the provider", () => {
+  it("disconnect revokes the grant with the proved credential and keeps nothing", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    const a = await h.connect("tenant-a", "acct-1");
+    const token = await h.handle("tenant-a").accessToken(a.expect);
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "retired", revocation: "done" });
+    expect(h.provider.calls.revoke).toBe(1);
+    const stored = h.doc("tenant-a")!;
+    expect(stored.credentials).toEqual({});
+    expect(stored.revocation).toMatchObject({ status: "done", credential: null });
+    expect(await h.provider.strategy.identify({ accessToken: token.accessToken, client: { clientId: "c", clientSecret: "s" }, fetch, signal: AbortSignal.timeout(1000) })).toMatchObject({ active: false });
+    expect(await h.handle("tenant-a").health()).toMatchObject({ status: "disconnected", providerGrant: "revoked" });
+    expect(JSON.stringify(h.store.dump())).not.toContain(token.accessToken);
+  });
+
+  it("a provider outage leaves the revocation pending with one sealed credential, and serves no token", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    const a = await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("transient", "drop");
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "retired", revocation: "pending" });
+    const stored = h.doc("tenant-a")!;
+    expect(stored.credentials).toEqual({});
+    expect(stored.revocation).toMatchObject({ status: "pending", attempts: 1 });
+    expect(stored.revocation?.credential).not.toBeNull();
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("revoked");
+    expect(await h.handle("tenant-a").health()).toMatchObject({ status: "disconnected", providerGrant: "revocation_pending" });
+    expect(await h.handle("tenant-a").revoke()).toBe("pending");
+    expect(await h.handle("tenant-a").revoke()).toBe("done");
+    expect(h.provider.calls.revoke).toBe(3);
+    expect(h.doc("tenant-a")!.revocation?.credential).toBeNull();
+    expect(await h.handle("tenant-a").revoke()).toBe("done");
+    expect(h.provider.calls.revoke).toBe(3);
+  });
+
+  it("a provider that rejects the revocation ends it as abandoned and the credential is deleted", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("terminal");
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "retired", revocation: "abandoned" });
+    expect(h.doc("tenant-a")!.revocation).toMatchObject({ status: "abandoned", reason: "rejected", credential: null });
+    expect(await h.handle("tenant-a").health()).toMatchObject({ providerGrant: "not_revoked" });
+  });
+
+  it("gives up after the deadline without calling the provider, and deletes the credential", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("transient");
+    await h.handle("tenant-a").disconnect();
+    h.clock.t += DAY + 1;
+    expect(await h.handle("tenant-a").revoke()).toBe("abandoned");
+    expect(h.provider.calls.revoke).toBe(1);
+    expect(h.doc("tenant-a")!.revocation).toMatchObject({ status: "abandoned", reason: "deadline", credential: null });
+  });
+
+  it("a process without a sealer disconnects; a process with one revokes later", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    const plain = h.make(undefined, false).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    expect(await plain.disconnect()).toEqual({ status: "retired", revocation: "pending" });
+    expect(h.provider.calls.revoke).toBe(0);
+    expect(await code(plain.revoke())).toBe("no_sealer");
+    expect(await h.handle("tenant-a").revoke()).toBe("done");
+  });
+
+  it("never revokes with an unproved credential: a refreshed candidate is deleted, not used", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    const a = await h.connect("tenant-a", "acct-1");
+    const current = h.doc("tenant-a")!.record!.credentialId;
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push("unavailable");
+    await h.handle("tenant-a").accessToken(a.expect).catch(() => undefined);
+    expect(Object.keys(h.doc("tenant-a")!.credentials)).toHaveLength(2);
+    h.provider.revokeScript.push("transient");
+    await h.handle("tenant-a").disconnect();
+    const stored = h.doc("tenant-a")!;
+    expect(stored.credentials).toEqual({});
+    expect(stored.revocation?.credential?.credentialId).toBe(current);
+  });
+
+  it("a connection whose token was found to be another account's is not used to revoke anything", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.identifyScript.push({ accountId: "acct-other" });
+    await h.handle("tenant-a").verify();
+    expect(await h.handle("tenant-a").disconnect()).toEqual({ status: "retired", revocation: "unsupported" });
+    expect(h.provider.calls.revoke).toBe(0);
+    expect(h.doc("tenant-a")!.revocation?.credential).toBeNull();
+  });
+});
+
+describe("purge", () => {
+  it("is refused until the connection is disconnected and its revocation has ended, then leaves a bare tombstone", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    const purged: string[] = [];
+    const purgeResources = async (key: ConnectionKey) => { purged.push(key.tenantId); };
+    expect(await h.handle("tenant-b").purge({ purgeResources })).toEqual({ status: "refused", reason: "not_found" });
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "refused", reason: "not_disconnected" });
+    h.provider.revokeScript.push("transient");
+    await h.handle("tenant-a").disconnect();
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "refused", reason: "revocation_pending" });
+    expect(purged).toEqual([]);
+    await h.handle("tenant-a").revoke();
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "purged" });
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "already_purged" });
+    expect(purged).toEqual(["tenant-a"]);
+    const stored = h.doc("tenant-a")!;
+    expect(stored).toMatchObject({ record: null, credentials: {}, connects: {}, hints: {}, cursor: null });
+    expect(JSON.stringify(stored)).not.toContain("acct-1");
+    expect(await h.handle("tenant-a").health()).toMatchObject({ status: "purged", action: "none" });
+    expect(await code(h.handle("tenant-a").beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" }))).toBe("revoked");
+  });
+
+  it("a process that dies after deleting resources and before the tombstone repeats both safely", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    await h.handle("tenant-a").disconnect();
+    let deletions = 0;
+    const purgeResources = async () => { deletions += 1; };
+    await h.make(dyingStore(0)).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").purge({ purgeResources }).catch(() => undefined);
+    const dying = h.make((inner) => ({ read: (key) => inner.read(key), write: async () => { throw new Error("process died"); } }));
+    await dying.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").purge({ purgeResources }).catch(() => undefined);
+    expect(deletions).toBe(1);
+    expect(h.doc("tenant-a")!.purgedAt).toBeNull();
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "purged" });
+    expect(deletions).toBe(2);
+  });
+
+  it("waits for a sync page that was in flight when the connection was disconnected", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const { sink } = recordingSink();
+    const release = h.provider.holdSecondPage();
+    const run = h.handle("tenant-a").runSync({ sink });
+    await tick();
+    await h.handle("tenant-a").disconnect();
+    const purgeResources = async () => undefined;
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "refused", reason: "run_in_flight" });
+    release();
+    expect(await run).toEqual({ status: "displaced" });
+    h.clock.t += RUN_LEASE + 1;
+    expect(await h.handle("tenant-a").purge({ purgeResources })).toEqual({ status: "purged" });
+  });
+});
+
+describe("sync runs", () => {
+  it("writes each page before fetching the next, then moves the cursor to the newest resource", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const resources = five(h);
+    h.provider.addResources("acct-1", resources);
+    const { sink, rows, calls } = recordingSink();
+    const result = await h.handle("tenant-a").runSync({ sink });
+    expect(result).toMatchObject({ status: "completed", fetched: 5, written: 5, cursorAdvanced: true, cursor: resources[4]!.occurredAt.toISOString() });
+    expect(calls.map((c) => c.ids)).toEqual([["r5", "r4"], ["r3", "r2"], ["r1"]]);
+    expect(calls[1]!.context).toMatchObject({ key: h.handle("tenant-a").key, accountId: "acct-1", pageIndex: 1 });
+    expect(calls[0]!.context.fence.grantRevision).toBe(h.doc("tenant-a")!.record!.grantRevision);
+    expect(rows.size).toBe(5);
+    const stored = h.doc("tenant-a")!;
+    expect(stored.run).toBeNull();
+    expect(stored.lastRun).toMatchObject({ ok: true, fetched: 5, written: 5, failures: 0 });
+    h.provider.addResources("acct-1", [{ externalId: "r6", occurredAt: at(h, -100) }]);
+    expect(await h.handle("tenant-a").runSync({ sink })).toMatchObject({ status: "completed", fetched: 1, written: 1 });
+  });
+
+  it("uses the strategy's cursor when it gives one", async () => {
+    const h = await harness({ provider: { ownsCursor: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink })).toMatchObject({ status: "completed", cursor: "provider-cursor-5" });
+    expect(h.doc("tenant-a")!.cursor).toBe("provider-cursor-5");
+  });
+
+  it("an empty run keeps the prior cursor, and a first empty run records the run start", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const first = await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    expect(first).toMatchObject({ status: "completed", fetched: 0, cursor: new Date(h.clock.t).toISOString() });
+    h.clock.t += 1000;
+    const second = await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    expect(second).toMatchObject({ cursor: (first as { cursor: string }).cursor });
+  });
+
+  it("asks the application before taking a lease", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink, admit: () => false })).toEqual({ status: "not_admitted" });
+    expect(h.provider.calls.fetch).toBe(0);
+    expect(h.doc("tenant-a")!.generation).toBe(1);
+  });
+
+  it("refuses a second run while one holds the lease", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const release = h.provider.holdSecondPage();
+    const first = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    await tick();
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink })).toEqual({ status: "busy" });
+    release();
+    expect((await first).status).toBe("completed");
+  });
+
+  it("a run that lost its lease writes no further page and does not move the cursor", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const slow = recordingSink();
+    const release = h.provider.holdSecondPage();
+    const first = h.handle("tenant-a").runSync({ sink: slow.sink });
+    await tick();
+    expect(slow.calls).toHaveLength(1);
+    h.clock.t += RUN_LEASE + 1;
+    const fast = recordingSink();
+    const second = await h.handle("tenant-a").runSync({ sink: fast.sink });
+    expect(second).toMatchObject({ status: "completed", fetched: 5 });
+    release();
+    expect(await first).toEqual({ status: "displaced" });
+    expect(slow.calls).toHaveLength(1);
+    expect(h.doc("tenant-a")!.cursor).toBe((second as { cursor: string }).cursor);
+    expect(h.doc("tenant-a")!.lastRun?.ok).toBe(true);
+  });
+
+  it.each([
+    ["a disconnect", async (h: Awaited<ReturnType<typeof harness>>) => { await h.handle("tenant-a").disconnect(); }],
+    ["a reconnect", async (h: Awaited<ReturnType<typeof harness>>) => { await h.connect("tenant-a", "acct-1"); }],
+  ])("%s during a run stops it before the next page", async (_name, interrupt) => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const { sink, calls } = recordingSink();
+    const release = h.provider.holdSecondPage();
+    const run = h.handle("tenant-a").runSync({ sink });
+    await tick();
+    await interrupt(h);
+    release();
+    expect(await run).toEqual({ status: "displaced" });
+    expect(calls).toHaveLength(1);
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+
+  it("retries a failed fetch from the starting cursor inside the budget", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const { sink, rows } = recordingSink();
+    sink.fail = 1;
+    h.provider.fetchScript.push("transient");
+    const result = await h.handle("tenant-a").runSync({ sink, budget: { attempts: 3, backoffMs: 10 } });
+    expect(result).toMatchObject({ status: "completed", fetched: 5 });
+    expect(h.provider.calls.fetch).toBe(3);
+    expect(rows.size).toBe(5);
+  });
+
+  it("records a failed run, leaves the cursor, and reports the connection as delayed until a run succeeds", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    const cursor = h.doc("tenant-a")!.cursor;
+    h.provider.fetchScript.push("terminal", "transient", "transient");
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink })).toEqual({ status: "failed", error: "fetch_rejected" });
+    expect(h.provider.calls.fetch).toBe(2);
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink, budget: { attempts: 2, backoffMs: 10 } })).toEqual({ status: "failed", error: "fetch_failed" });
+    const stored = h.doc("tenant-a")!;
+    expect(stored.cursor).toBe(cursor);
+    expect(stored.lastRun).toMatchObject({ ok: false, failures: 2, error: "fetch_failed" });
+    expect(stored.record?.state).toBe("live");
+    expect(await h.handle("tenant-a").health()).toMatchObject({ status: "delayed", action: "wait" });
+    await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    expect((await h.handle("tenant-a").health())?.status).toBe("healthy");
+  });
+
+  it("does not move the cursor past a page the sink rejected or deferred", async () => {
+    for (const field of ["reject", "defer"] as const) {
+      const h = await harness();
+      await h.connect("tenant-a", "acct-1");
+      h.provider.addResources("acct-1", five(h));
+      const { sink } = recordingSink();
+      sink[field] = 1;
+      expect(await h.handle("tenant-a").runSync({ sink })).toMatchObject({ status: "completed", cursorAdvanced: false });
+      expect(h.doc("tenant-a")!.cursor).toBeNull();
+    }
+  });
+
+  it("a run whose token refresh is rejected fails and records why", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    h.provider.refreshScript.push("terminal");
+    expect(await h.handle("tenant-a").runSync({ sink: recordingSink().sink })).toEqual({ status: "failed", error: "needs_reconnect" });
+    expect(h.doc("tenant-a")!).toMatchObject({ run: null, lastRun: { ok: false, error: "needs_reconnect" } });
+    expect(h.provider.calls.fetch).toBe(0);
+    expect(await code(h.handle("tenant-a").runSync({ sink: recordingSink().sink }))).toBe("needs_reconnect");
+  });
+
+  it("gives another tenant no run", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    expect(await code(h.handle("tenant-b").runSync({ sink: recordingSink().sink }))).toBe("not_connected");
+    expect(h.provider.calls.fetch).toBe(0);
+  });
+});
+
+describe("webhook intake", () => {
+  const URL_A = "https://app.test/hooks/ep-a";
+  function webhookHarness() {
+    const routes = new Map<string, ConnectionKey[]>();
+    const endpoints = new Map([
+      ["ep-a", { provider: "fake", clientId: "client-1", secret: "secret-a" }],
+      ["ep-b", { provider: "fake", clientId: "client-1", secret: "secret-b" }],
+      ["ep-other-client", { provider: "fake", clientId: "client-2", secret: "secret-c" }],
+    ]);
+    const hosts: Partial<Hosts> = {
+      endpoint: (id) => endpoints.get(id) ?? null,
+      route: ({ endpointId, accountId }) => routes.get(`${endpointId}:${accountId}`) ?? [],
+    };
+    return { routes, hosts };
+  }
+  const delivery = (h: Awaited<ReturnType<typeof harness>>, overrides: Partial<Parameters<typeof h.provider.signWebhook>[0]> = {}) =>
+    h.provider.signWebhook({ secret: "secret-a", url: URL_A, deliveryId: "d-1", signedAt: h.clock.t, events: [{ accountId: "acct-1", hint: "contact.changed" }], ...overrides });
+
+  it("stamps a hint on the routed connection, and a completed run consumes it", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 1, duplicates: 0 });
+    expect(await h.handle("tenant-a").hints()).toMatchObject([{ id: "d-1#0", hint: "contact.changed" }]);
+    expect((await h.handle("tenant-a").load())?.pendingHints).toBe(1);
+    await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    expect(await h.handle("tenant-a").hints()).toEqual([]);
+  });
+
+  it("rejects an unknown endpoint, a wrong secret, an altered body, another URL and a stale timestamp", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    w.routes.set("ep-b:acct-1", [h.handle("tenant-a").key]);
+    const good = delivery(h);
+    expect(await h.connections.intake({ endpointId: "nope", request: good })).toEqual({ status: "rejected", reason: "unknown_endpoint" });
+    expect(await h.connections.intake({ endpointId: "ep-b", request: good })).toEqual({ status: "rejected", reason: "bad_signature" });
+    const altered = { ...good, raw: new TextEncoder().encode(JSON.stringify({ events: [{ accountId: "acct-1", hint: "other" }] })) };
+    expect(await h.connections.intake({ endpointId: "ep-a", request: altered })).toEqual({ status: "rejected", reason: "bad_signature" });
+    expect(await h.connections.intake({ endpointId: "ep-a", request: { ...good, url: "https://app.test/hooks/ep-b" } })).toEqual({ status: "rejected", reason: "bad_signature" });
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { signedAt: h.clock.t - 6 * 60_000 }) })).toEqual({ status: "rejected", reason: "stale" });
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { signedAt: h.clock.t + 6 * 60_000 }) })).toEqual({ status: "rejected", reason: "stale" });
+    expect(await h.handle("tenant-a").hints()).toEqual([]);
+  });
+
+  it("stamps a delivery once, including a provider retry signed later and one that arrives after the run consumed it", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    await h.connections.intake({ endpointId: "ep-a", request: delivery(h) });
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 0, duplicates: 1 });
+    h.clock.t += HOUR;
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 0, duplicates: 1 });
+    await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    h.clock.t += HOUR;
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 0, duplicates: 1 });
+    expect(await h.handle("tenant-a").hints()).toEqual([]);
+  });
+
+  it("does not stamp a connection the routing names wrongly: another account, another client, or disconnected", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    await h.connect("tenant-b", "acct-2");
+    await h.connect("tenant-c", "acct-3");
+    await h.handle("tenant-c").disconnect();
+    // The application's routing wrongly sends acct-1 events to tenant B (which holds acct-2) and to a retired connection.
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-b").key, h.handle("tenant-c").key]);
+    w.routes.set("ep-a:acct-3", [h.handle("tenant-c").key]);
+    w.routes.set("ep-other-client:acct-1", [h.handle("tenant-a").key]);
+    const before = JSON.stringify(h.store.dump());
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 0, duplicates: 0 });
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { deliveryId: "d-3", events: [{ accountId: "acct-3", hint: "x" }] }) })).toEqual({ status: "accepted", stamped: 0, duplicates: 0 });
+    const otherClient = h.provider.signWebhook({ secret: "secret-c", url: URL_A, deliveryId: "d-2", signedAt: h.clock.t, events: [{ accountId: "acct-1", hint: "x" }] });
+    expect(await h.connections.intake({ endpointId: "ep-other-client", request: otherClient })).toEqual({ status: "accepted", stamped: 0, duplicates: 0 });
+    expect(JSON.stringify(h.store.dump())).toBe(before);
+  });
+
+  it("a hint that arrives during a run stays pending for the next one", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    h.provider.addResources("acct-1", five(h));
+    await h.connections.intake({ endpointId: "ep-a", request: delivery(h) });
+    const release = h.provider.holdSecondPage();
+    const run = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    await tick();
+    await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { deliveryId: "d-2" }) });
+    release();
+    expect((await run).status).toBe("completed");
+    expect((await h.handle("tenant-a").hints()).map((hint) => hint.id)).toEqual(["d-2#0"]);
+  });
+
+  it("collapses hints past the pending limit into a resync marker and caps their length", async () => {
+    const w = webhookHarness();
+    const h = await harness({ hosts: w.hosts });
+    await h.connect("tenant-a", "acct-1");
+    w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
+    const events = Array.from({ length: 102 }, (_, i) => ({ accountId: "acct-1", hint: i === 0 ? "x".repeat(1000) : `h${i}` }));
+    expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { events }) })).toMatchObject({ stamped: 102 });
+    const hints = await h.handle("tenant-a").hints();
+    expect(hints[0]!.hint).toHaveLength(256);
+    expect(hints.slice(100).map((hint) => hint.hint)).toEqual(["resync", "resync"]);
+  });
+
+  it("needs the application's endpoint registration and routing", async () => {
+    const h = await harness();
+    expect(await code(h.connections.intake({ endpointId: "ep-a", request: delivery(h) }))).toBe("not_configured");
+  });
+});
+
+describe("review findings", () => {
+  const session = { tenantId: "tenant-a", subject: { kind: "tenant" } as Subject, actorId: "actor-1" };
+
+  it("requires the grant and account a caller was admitted for", async () => {
+    const h = await harness();
+    const first = await h.connect("tenant-a", "acct-1");
+    await h.connect("tenant-a", "acct-1");
+    const handle = h.handle("tenant-a");
+    type Expect = Parameters<typeof handle.accessToken>[0];
+    expect(await code(handle.accessToken(undefined as unknown as Expect))).toBe("invalid_argument");
+    expect(await code(handle.accessToken({} as Expect))).toBe("invalid_argument");
+    expect(await code(handle.accessToken({ grantRevision: first.grantRevision } as Expect))).toBe("invalid_argument");
+    expect(await code(handle.accessToken({ accountId: "acct-1", grantRevision: null } as unknown as Expect))).toBe("invalid_argument");
+  });
+
+  it("an interrupted refresh does not hand back a token that was found inactive meanwhile", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR - 4 * 60_000;
+    const release = h.provider.holdRefreshResponses();
+    h.provider.refreshScript.push("lost");
+    const pending = h.handle("tenant-a").accessToken(a.expect);
+    await tick();
+    h.provider.identifyScript.push("inactive");
+    expect(await h.handle("tenant-a").verify()).toBe("inactive");
+    release();
+    expect(await code(pending)).toBe("provider_unavailable");
+  });
+
+  it("an interrupted refresh does not hand back a token that expired while it waited", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR - 4 * 60_000;
+    const release = h.provider.holdRefreshResponses();
+    h.provider.refreshScript.push("lost");
+    const pending = h.handle("tenant-a").accessToken(a.expect);
+    await tick();
+    h.clock.t += 5 * 60_000;
+    release();
+    expect(await code(pending)).toBe("provider_unavailable");
+  });
+
+  it("a proof outage on a refresh that a reconnect displaced does not hand back the old grant's token", async () => {
+    const h = await harness();
+    const first = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR - 4 * 60_000;
+    const release = h.provider.holdIdentify();
+    h.provider.identifyScript.push("unavailable");
+    const pending = h.handle("tenant-a").accessToken(first.expect);
+    await tick();
+    await h.connect("tenant-a", "acct-1");
+    release();
+    expect(await code(pending)).toBe("grant_changed");
+  });
+
+  it("a process without a sealer consumes neither the callback nor a refresh lease", async () => {
+    const h = await harness();
+    const plain = h.make(undefined, false);
+    const started = await h.begin("tenant-a");
+    const input = { ...started, code: h.provider.code("acct-1"), session, authorize: () => true };
+    expect(await code(plain.completeConnect(input))).toBe("no_sealer");
+    expect(h.provider.calls.exchange).toBe(0);
+    expect(h.store.dump()).toEqual({});
+    const done = await h.connections.completeConnect(input);
+    expect(done.status).toBe("connected");
+    h.clock.t += HOUR;
+    const handle = plain.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    const expect_ = { grantRevision: (done as { grantRevision: string }).grantRevision, accountId: "acct-1" };
+    expect(await code(handle.accessToken(expect_))).toBe("no_sealer");
+    expect(await code(handle.verify())).toBe("no_sealer");
+    expect(h.doc("tenant-a")!.refresh).toBeNull();
+    expect(h.doc("tenant-a")!.generation).toBe(1);
+  });
+
+  it("proves the token it sealed, even if the strategy changes its answer object afterwards", async () => {
+    const h = await harness();
+    const other = await h.connect("tenant-b", "acct-2");
+    const foreign = (await h.handle("tenant-b").accessToken(other.expect)).accessToken;
+    const original = h.provider.strategy.exchangeCode!;
+    h.provider.strategy.exchangeCode = async (ctx) => {
+      const answer = await original(ctx);
+      setTimeout(() => { answer.accessToken = foreign; }, 0);
+      return answer;
+    };
+    const slow = h.make((inner) => ({ read: (key) => inner.read(key), write: async (...args) => { await tick(3); return inner.write(...args); } }));
+    const started = await h.begin("tenant-a");
+    const result = await slow.completeConnect({ ...started, code: h.provider.code("acct-1"), session, authorize: () => true });
+    expect(result).toMatchObject({ status: "connected", accountId: "acct-1" });
+    const served = await h.handle("tenant-a").accessToken({ grantRevision: (result as { grantRevision: string }).grantRevision, accountId: "acct-1" });
+    expect(served.accessToken).not.toBe(foreign);
+    expect(await h.provider.strategy.identify({ accessToken: served.accessToken, client: { clientId: "c", clientSecret: "s" }, fetch, signal: AbortSignal.timeout(1000) })).toMatchObject({ accountId: "acct-1" });
+  });
+
+  it("an earlier identity answer is not written after a later one", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const release = h.provider.holdIdentify();
+    const early = h.handle("tenant-a").verify();
+    await tick();
+    h.provider.identifyScript.push("inactive");
+    expect(await h.handle("tenant-a").verify()).toBe("inactive");
+    release();
+    expect(await early).toBe("stale");
+    expect(h.doc("tenant-a")!.record?.proof.result).toBe("inactive");
+  });
+
+  it("refuses a client other than the signed one before the code or a refresh token is sent", async () => {
+    let clientId = "client-1";
+    const h = await harness({ hosts: { client: () => ({ clientId, clientSecret: "s" }) } });
+    const a = await h.connect("tenant-a", "acct-1");
+    const started = await h.begin("tenant-a");
+    clientId = "client-2";
+    expect(await code(h.connections.completeConnect({ ...started, code: h.provider.code("acct-1"), session, authorize: () => true }))).toBe("not_configured");
+    expect(h.provider.calls.exchange).toBe(1);
+    h.clock.t += HOUR;
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("not_configured");
+    expect(h.provider.calls.refresh).toBe(0);
+    expect(h.doc("tenant-a")!.unanswered).toBeNull();
+  });
+
+  it("a sealer's own error text does not leave the module", async () => {
+    const provider = createFakeProvider();
+    const clock = { t: 1_700_000_000_000 };
+    const leaky = { seal: async (plaintext: string) => { throw new Error(`cannot seal ${plaintext}`); }, open: async (sealed: string) => { throw new Error(`cannot open ${sealed}`); } };
+    const connections = createConnections({ store: createMemoryStore({ now: () => clock.t }), strategies: [provider.strategy], hosts: { client: () => ({ clientId: "c", clientSecret: "s" }) }, stateKey: () => STATE_KEY, sealer: leaky, now: () => clock.t });
+    const started = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" });
+    const error = await connections
+      .completeConnect({ state: new URL(started.authorizeUrl).searchParams.get("state")!, cookieValue: started.cookie.value, code: provider.code("acct-1"), session, authorize: () => true })
+      .then(() => null, (e: unknown) => e as Error);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as ConnectionError).code).toBe("seal_failed");
+    for (const token of provider.issued) expect(`${error} ${error?.stack} ${String(error?.cause)}`).not.toContain(token);
+  });
+
+  it("rejects configuration that would switch a limit off", () => {
+    const make = (change: (strategy: ProviderStrategy) => ProviderStrategy, extra: Record<string, unknown> = {}) => () =>
+      createConnections({ store: createMemoryStore(), strategies: [change(createFakeProvider().strategy)], hosts: { client: () => ({ clientId: "c", clientSecret: "s" }) }, stateKey: () => STATE_KEY, ...extra });
+    for (const maxUnanswered of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1, 1.5]) {
+      expect(make((s) => ({ ...s, oauth: { ...s.oauth, refreshTokens: { rotating: { maxUnanswered } } } }))).toThrow(/invalid_strategy/);
+    }
+    expect(make((s) => ({ ...s, oauth: { ...s.oauth, tokenUrl: "http://provider.test/token" } }))).toThrow(/invalid_strategy/);
+    expect(make((s) => ({ ...s, oauth: { ...s.oauth, authorizeUrl: "http://provider.test/authorize" } }))).toThrow(/invalid_strategy/);
+    expect(make((s) => ({ ...s, oauth: { ...s.oauth, tokenUrl: "http://localhost:8080/token" } }))).not.toThrow();
+    for (const option of ["expirySkewMs", "refreshLeaseMs", "stateLifetimeMs", "clockSkewMs"]) {
+      expect(make((s) => s, { [option]: -1 })).toThrow(/invalid_argument/);
+      expect(make((s) => s, { [option]: Number.NaN })).toThrow(/invalid_argument/);
+    }
+  });
+
+  it("only exactly true from authorize allows a connect", async () => {
+    const h = await harness();
+    const started = await h.begin("tenant-a");
+    const result = await h.connections.completeConnect({ ...started, code: h.provider.code("acct-1"), session, authorize: () => "yes" as unknown as boolean });
+    expect(result).toEqual({ status: "rejected", reason: "not_authorized" });
+  });
+
+  it("rejects a state issued in the future", async () => {
+    const h = await harness();
+    h.clock.t += 10 * 60_000;
+    const started = await h.begin("tenant-a");
+    h.clock.t -= 10 * 60_000;
+    expect(await h.connections.completeConnect({ ...started, code: h.provider.code("acct-1"), session, authorize: () => true })).toEqual({ status: "rejected", reason: "expired" });
+  });
+
+  it("the PKCE challenge is the SHA-256 of the verifier in the cookie", async () => {
+    const h = await harness();
+    const started = await h.begin("tenant-a");
+    const verifier = started.cookieValue.split(".")[1]!;
+    const { createHash } = await import("node:crypto");
+    expect(started.url.searchParams.get("code_challenge")).toBe(createHash("sha256").update(verifier).digest("base64url"));
+  });
+
+  it("an instance whose clock runs ahead does not free a nonce another instance still accepts", async () => {
+    const h = await harness();
+    const first = await h.begin("tenant-a");
+    h.clock.t += 9 * 60_000;
+    const second = await h.begin("tenant-a");
+    // The first callback is claimed, then its process dies before the exchange.
+    await h.make(dyingStore(1)).completeConnect({ ...first, code: h.provider.code("acct-1"), session, authorize: () => true }).catch(() => undefined);
+    // An instance one second past the first state's deadline handles the second callback, which fails its proof.
+    h.clock.t += 60_000 + 1000;
+    h.provider.identifyScript.push("unavailable");
+    expect(await h.connections.completeConnect({ ...second, code: h.provider.code("acct-1"), session, authorize: () => true })).toEqual({ status: "rejected", reason: "retry_connect" });
+    // An instance whose clock is 30 seconds behind replays the first callback.
+    h.clock.t -= 31_000;
+    expect(await h.connections.completeConnect({ ...first, code: h.provider.code("acct-1"), session, authorize: () => true })).toEqual({ status: "rejected", reason: "replayed" });
+  });
+
+  it("a claim that would commit after the signed deadline is refused by the store", async () => {
+    const h = await harness();
+    const started = await h.begin("tenant-a");
+    // The process pauses between deciding and writing; the store's clock is past the deadline when the write arrives.
+    const paused = h.make((inner) => ({
+      read: (key) => inner.read(key),
+      async write(key, doc, version, options) {
+        if (options?.notAfter !== undefined) h.clock.t = options.notAfter + 1;
+        return inner.write(key, doc, version, options);
+      },
+    }));
+    expect(await paused.completeConnect({ ...started, code: h.provider.code("acct-1"), session, authorize: () => true })).toEqual({ status: "rejected", reason: "too_late" });
+    expect(h.provider.calls.exchange).toBe(0);
+  });
+
+  it("a saved token that expired during a proof outage is refreshed from itself, not thrown away", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    const source = h.doc("tenant-a")!.record!.credentialId;
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push("unavailable");
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("provider_unavailable");
+    h.clock.t += 2 * HOUR;
+    const token = await h.handle("tenant-a").accessToken(a.expect);
+    expect(token.expiresAt).toBeGreaterThan(h.clock.t);
+    expect(h.provider.calls.refresh).toBe(2);
+    const stored = h.doc("tenant-a")!;
+    expect(stored.record).toMatchObject({ state: "live", credentialId: token.credentialId });
+    expect(Object.keys(stored.credentials)).toEqual([token.credentialId]);
+    expect(token.credentialId).not.toBe(source);
+  });
+
+  it("a judgement about a refreshed token is not recorded against the served credential", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    const before = structuredClone(h.doc("tenant-a")!.record!.proof);
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push({ accountId: "acct-other" });
+    await h.handle("tenant-a").accessToken(a.expect).catch(() => undefined);
+    expect(h.doc("tenant-a")!.record).toMatchObject({ state: "needs_reconnect", proof: before });
+  });
+});
+
+describe("the default RFC 6749 transport", () => {
+  async function httpHarness(rotate = true) {
+    const server = createFakeOAuthServer({ origin: "https://crm.test", rotate });
+    const clock = { t: 1_700_000_000_000 };
+    const store = createMemoryStore({ now: () => clock.t });
+    const connections = createConnections({ store, strategies: [acmeCrm], hosts: { client: () => ({ clientId: "client-1", clientSecret: "client-secret" }) }, stateKey: () => STATE_KEY, sealer: aesGcmSealer({ keyProvider: () => SEAL_KEY }), fetch: server.fetch, now: () => clock.t });
+    const handle = connections.forTenant("tenant-a", { kind: "tenant" }).connection("acme-crm", "conn-1");
+    const started = await handle.beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" });
+    const result = await connections.completeConnect({ state: new URL(started.authorizeUrl).searchParams.get("state")!, cookieValue: started.cookie.value, code: server.code("acct-1"), session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" }, authorize: () => true });
+    if (result.status !== "connected") throw new Error(result.reason);
+    const doc = () => Object.values(store.dump())[0]!;
+    return { server, clock, handle, expect: { grantRevision: result.grantRevision, accountId: result.accountId }, doc };
+  }
+
+  it("never follows a redirect with credentials, and sends the signed redirect URI", async () => {
+    const h = await httpHarness();
+    h.clock.t += HOUR;
+    await h.handle.accessToken(h.expect);
+    expect(h.server.redirectModes).toEqual(["error", "error"]);
+    expect(h.server.redirectUris).toEqual(["https://app.test/callback"]);
+  });
+
+  it("an unreadable success answer counts as unanswered: the grant may have been used", async () => {
+    const h = await httpHarness();
+    h.clock.t += HOUR;
+    h.server.nextSuccess.push("truncated");
+    expect(await code(h.handle.accessToken(h.expect))).toBe("provider_unavailable");
+    expect(h.doc().unanswered?.count).toBe(1);
+    expect(h.doc().record?.state).toBe("live");
+  });
+
+  it("keeps an explicit null refresh token as none", async () => {
+    const h = await httpHarness(false);
+    h.clock.t += HOUR;
+    h.server.nextSuccess.push("null_refresh");
+    const token = await h.handle.accessToken(h.expect);
+    expect(h.doc().credentials[token.credentialId]?.refreshToken).toBeNull();
+  });
+
+  it("keeps only an RFC 6749 error code from a provider's error answer", () => {
+    expect(new OAuthTokenError(400, "invalid_grant").oauthError).toBe("invalid_grant");
+    const hostile = new OAuthTokenError(400, "token at-123 leaked <script>");
+    expect(hostile.oauthError).toBeNull();
+    expect(hostile.message).not.toContain("at-123");
+  });
+});
+
+describe("the seal binding", () => {
+  const binding = { key: { tenantId: "t", connectionId: "c", provider: "p", subject: { kind: "user", userId: "u" } as Subject }, credentialId: "cred", grantRevision: "g", field: "access_token" as const };
+  it.each([
+    ["tenant", { ...binding, key: { ...binding.key, tenantId: "t2" } }],
+    ["connection", { ...binding, key: { ...binding.key, connectionId: "c2" } }],
+    ["provider", { ...binding, key: { ...binding.key, provider: "p2" } }],
+    ["user", { ...binding, key: { ...binding.key, subject: { kind: "user", userId: "u2" } as Subject } }],
+    ["subject kind", { ...binding, key: { ...binding.key, subject: { kind: "tenant" } as Subject } }],
+    ["credential", { ...binding, credentialId: "cred2" }],
+    ["grant", { ...binding, grantRevision: "g2" }],
+    ["field", { ...binding, field: "refresh_token" as const }],
+  ])("a ciphertext does not open under another %s", async (_name, other) => {
+    const sealer = aesGcmSealer({ keyProvider: () => SEAL_KEY });
+    const sealed = await sealer.seal("secret-value", binding);
+    expect(await sealer.open(sealed, binding)).toBe("secret-value");
+    await expect(sealer.open(sealed, other)).rejects.toThrow();
+  });
+});
+
+describe("run leases under contention", () => {
+  it("a run that lost its lease to a run still in progress writes nothing more", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const slow = recordingSink();
+    const releaseFirst = h.provider.holdSecondPage();
+    const first = h.handle("tenant-a").runSync({ sink: slow.sink });
+    await tick();
+    h.clock.t += RUN_LEASE + 1;
+    const releaseSecond = h.provider.holdSecondPage();
+    const second = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    await tick();
+    releaseFirst();
+    expect(await first).toEqual({ status: "displaced" });
+    expect(slow.calls).toHaveLength(1);
+    expect(h.doc("tenant-a")!.run).not.toBeNull();
+    releaseSecond();
+    expect((await second).status).toBe("completed");
+  });
+
+  it("a run that lost its lease while its sink was writing does not complete or move the cursor", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", [{ externalId: "only", occurredAt: at(h, -1000) }]);
+    let releaseSink!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseSink = resolve; });
+    const slowSink: ResourceSink = { write: async (resources) => { await gate; return { written: resources.length }; } };
+    const first = h.handle("tenant-a").runSync({ sink: slowSink });
+    await tick();
+    h.clock.t += RUN_LEASE + 1;
+    h.provider.addResources("acct-1", [{ externalId: "b", occurredAt: at(h, -900) }, { externalId: "c", occurredAt: at(h, -800) }, { externalId: "d", occurredAt: at(h, -700) }]);
+    const releaseSecond = h.provider.holdSecondPage();
+    const second = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    await tick();
+    releaseSink();
+    expect(await first).toEqual({ status: "displaced" });
+    expect(h.doc("tenant-a")!.run).not.toBeNull();
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+    releaseSecond();
+    expect((await second).status).toBe("completed");
+  });
+});
+
+describe("provider conformance catches a strategy that does not identify", () => {
+  it("fails a strategy that reports one fixed account for every token", async () => {
+    const fixed: ProviderStrategy = { ...acmeDrive, provider: "fixed", identify: async () => ({ active: true, accountId: "account-1" }) };
+    const server = createFakeOAuthServer({ origin: "https://drive.test" });
+    const clock = { t: 1_700_000_000_000 };
+    const connections = createConnections({ store: createMemoryStore({ now: () => clock.t, accountRule: "shared" }), strategies: [fixed], hosts: { client: () => ({ clientId: "client-1", clientSecret: "client-secret" }) }, stateKey: () => STATE_KEY, sealer: aesGcmSealer({ keyProvider: () => SEAL_KEY }), fetch: server.fetch, now: () => clock.t });
+    const cases = providerConformance(fixed, async () => ({
+      server,
+      async connect(accountId) {
+        const handle = connections.forTenant("tenant-a", { kind: "tenant" }).connection("fixed", `conn-${accountId}`);
+        const started = await handle.beginConnect({ actorId: "actor-1", redirectUri: "https://app.test/callback" });
+        const result = await connections.completeConnect({ state: new URL(started.authorizeUrl).searchParams.get("state")!, cookieValue: started.cookie.value, code: server.code(accountId), session: { tenantId: "tenant-a", subject: { kind: "tenant" }, actorId: "actor-1" }, authorize: () => true });
+        if (result.status !== "connected") throw new Error(result.reason);
+        return { accountId: result.accountId, accessToken: () => handle.accessToken({ grantRevision: result.grantRevision, accountId: result.accountId }), advancePastExpiry: () => { clock.t += HOUR + 1; }, state: async () => (await handle.load())?.state };
+      },
+    }));
+    await expect(cases[0]!.run()).rejects.toThrow(/account-2 was bound to account-1/);
   });
 });
