@@ -2840,3 +2840,55 @@ describe("sixth review findings", () => {
     expect(h.doc("tenant-a")!.cursor).toBeNull();
   });
 });
+
+describe("iterator cleanup on early exit", () => {
+  it.each(["terminal rejection", "deadline", "displacement"] as const)(
+    "preserves %s when closing the provider iterator fails",
+    async (cause) => {
+      const h = await harness();
+      await h.connect("tenant-a", "acct-1");
+      let fetches = 0;
+      let closes = 0;
+      h.provider.strategy.fetchResources = () => {
+        fetches++;
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              async next() {
+                if (cause === "terminal rejection") throw new OAuthTokenError(400, "invalid_grant");
+                return { done: false as const, value: { resources: five(h) } };
+              },
+              async return() {
+                await tick();
+                closes++;
+                throw new Error("iterator cleanup failed");
+              },
+            };
+          },
+        };
+      };
+      const result = await h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({
+        budget: { attempts: 3, backoffMs: 1, deadlineMs: 1000 },
+        sink: { async write(resources) {
+          if (cause === "displacement") return { written: 0, fenced: true };
+          h.clock.t += 1001;
+          return { written: resources.length };
+        } },
+      });
+      const doc = h.doc("tenant-a")!;
+      if (cause === "displacement") {
+        expect(result).toEqual({ status: "displaced" });
+        expect(doc.lastRun).toBeNull();
+      } else {
+        const error = cause === "terminal rejection" ? "fetch_rejected" : "deadline";
+        expect({ fetches, result, storedError: doc.lastRun?.error }).toEqual({
+          fetches: 1, result: { status: "failed", error }, storedError: error,
+        });
+        expect(doc.run).toBeNull();
+      }
+      expect(fetches).toBe(1);
+      expect(closes).toBe(1);
+      expect(doc.cursor).toBeNull();
+    },
+  );
+});

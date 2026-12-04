@@ -1,6 +1,6 @@
 # Account connections
 
-Status: revision 11. Implemented in `js/runtime/src/connections/`, unreleased.
+Status: revision 12. Implemented in `js/runtime/src/connections/`, unreleased.
 This document describes that code.
 
 ## Scope
@@ -447,7 +447,8 @@ refused.
    the provider fetch, requesting each page, or writing a nonempty page to the
    sink, the worker checks that its clock is before that expiry and at or
    before its budget deadline. An in-flight operation can finish later.
-   On early exit the worker closes the iterator if it supports `return()`. A renewal fails
+   On early exit the worker awaits `return()` if available. If cleanup fails,
+   the original error or displacement still determines the outcome and retries. A renewal fails
    when the lease has expired, was taken, the connection was disconnected or
    reconnected, or the record is not live; the run then ends as `displaced`
    with no further write. Renewal and completion carry `notAfter` bounded by both the

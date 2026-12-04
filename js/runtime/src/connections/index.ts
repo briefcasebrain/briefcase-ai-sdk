@@ -1803,7 +1803,13 @@ export function createConnections(options: ConnectionsOptions): Connections {
             if (!valid || sum !== resources.length || counted.written + counted.unchanged !== resources.length) complete = false;
           }
         } finally {
-          if (!finished) await iterator.return?.();
+          if (!finished) {
+            try {
+              await iterator.return?.();
+            } catch {
+              // The original failure or displacement determines the run outcome and retry policy.
+            }
+          }
         }
         if (now() > deadline) throw new BudgetSpent();
         const next = strategyCursor ?? (newest > 0 ? new Date(newest).toISOString() : startCursor ?? new Date(startedAt).toISOString());
