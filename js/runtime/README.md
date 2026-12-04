@@ -118,6 +118,35 @@ extension or with fewer than 3 embeddings); pass that object to `check` here.
 (relative tolerance 1e-9). `validity(vectors, baselineN, windowN)`
 profiles the first `baselineN` vectors and checks each following window.
 
+## Account connections
+
+The application supplies provider strategies, the connection store, sealing
+keys, session identity, webhook routing, and authorization. `completeConnect`
+calls the application's `authorize` callback to recheck the actor's permission.
+
+When calling `accessToken({ grantRevision, accountId })`, use the grant revision
+and provider account ID from the connection the caller was authorized to use.
+`accessToken` throws `ConnectionError` with code `grant_changed` if either value
+no longer matches. Keep each provider grant under one connection so refresh has
+one owner.
+
+`runSync` can return `completed`, `busy`, `not_admitted`, `displaced`, or
+`failed`. The sink must account for every submitted resource as `written`,
+`unchanged`, `rejected`, or `deferred`. A completed run advances the cursor
+and consumes the hints it started with only when `complete` is true.
+If any resource was rejected or deferred, the result reports `complete: false`
+and the stored cursor. The hints stay in place.
+
+Rotating providers back off by default after unanswered refreshes (30 seconds,
+doubling up to 15 minutes). Set `maxUnanswered` only when those attempts should
+force reconnect. A lost rotated token may still require new consent. Disconnect
+retries revocation inline and on a process-local timer. Use a durable job for
+retries across restarts. A fenced sink atomically rejects writes below its
+highest observed generation, including the generation set by purge.
+
+See the [account connections proposal](../../docs/proposals/account-connections.md)
+for design and limits.
+
 ## Behavior notes
 
 - `lakefs`: the endpoint must be `https:` because credentials use Basic auth;
@@ -125,16 +154,6 @@ profiles the first `baselineN` vectors and checks each following window.
   requests throw `LakefsError` with `status` and `body`.
 - `connectors`: `fetchResources` may return an async iterable of pages; each
   page reaches the sink before the next is fetched.
-- `connections`: the application supplies the store, the sealer's keys, the
-  session, webhook routing and authorization. Rotating providers back off
-  after unanswered refreshes (30 seconds, doubling up to 15 minutes).
-  Set `maxUnanswered` only when those attempts should force reconnect.
-  A lost rotated token may still require new consent. Disconnect retries
-  revocation inline and on a process-local timer. Use a durable job for
-  retries across restarts. A fenced sink atomically rejects writes below
-  its highest observed generation, including the generation set by purge.
-  Design and limits: `docs/proposals/account-connections.md` in the SDK
-  repository.
 - `trace`: at most `maxPendingWrites` (default 10 000) writes queue behind the
   store; beyond that, new starts are dropped and reported, never thrown.
 
