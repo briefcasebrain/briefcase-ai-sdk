@@ -1071,7 +1071,7 @@ describe("revocation at the provider", () => {
     await h.connect("tenant-a", "acct-1");
     h.provider.revokeScript.push("transient");
     await h.handle("tenant-a").disconnect();
-    h.clock.t += DAY + 1;
+    h.clock.t += DAY + 60_001;
     expect(await h.handle("tenant-a").revoke()).toBe("abandoned");
     expect(h.provider.calls.revoke).toBe(1);
     expect(h.doc("tenant-a")!.revocation).toMatchObject({ status: "abandoned", reason: "deadline", credential: null });
@@ -1355,7 +1355,7 @@ describe("webhook intake", () => {
     await h.connect("tenant-a", "acct-1");
     w.routes.set("ep-a:acct-1", [h.handle("tenant-a").key]);
     expect(await h.connections.intake({ endpointId: "ep-a", request: delivery(h) })).toEqual({ status: "accepted", stamped: 1, duplicates: 0 });
-    expect(await h.handle("tenant-a").hints()).toMatchObject([{ id: "ep-a:d-1#0", hint: "contact.changed" }]);
+    expect(await h.handle("tenant-a").hints()).toMatchObject([{ id: '["ep-a","d-1",0]', hint: "contact.changed" }]);
     expect((await h.handle("tenant-a").load())?.pendingHints).toBe(1);
     await h.handle("tenant-a").runSync({ sink: recordingSink().sink });
     expect(await h.handle("tenant-a").hints()).toEqual([]);
@@ -1425,7 +1425,7 @@ describe("webhook intake", () => {
     await h.connections.intake({ endpointId: "ep-a", request: delivery(h, { deliveryId: "d-2" }) });
     release();
     expect((await run).status).toBe("completed");
-    expect((await h.handle("tenant-a").hints()).map((hint) => hint.id)).toEqual(["ep-a:d-2#0"]);
+    expect((await h.handle("tenant-a").hints()).map((hint) => hint.id)).toEqual(['["ep-a","d-2",0]']);
   });
 
   it("collapses hints past the pending limit into a resync marker and caps their length", async () => {
@@ -1960,7 +1960,7 @@ describe("designed around: revocation finishes without the application schedulin
     const plain = h.make(undefined, false).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
     h.clock.t += DAY - 1000;
     expect((await plain.load())?.revocation).toBe("pending");
-    h.clock.t += 2000;
+    h.clock.t += 62_000;
     expect((await plain.load())?.revocation).toBe("abandoned");
     expect(h.doc("tenant-a")!.revocation).toMatchObject({ status: "abandoned", reason: "deadline", credential: null });
     expect(h.provider.calls.revoke).toBe(1);
@@ -1971,7 +1971,7 @@ describe("designed around: revocation finishes without the application schedulin
     await h.connect("tenant-a", "acct-1");
     h.provider.revokeScript.push("transient");
     await h.handle("tenant-a").disconnect();
-    h.clock.t += DAY + 1;
+    h.clock.t += DAY + 60_001;
     expect(await h.make(undefined, false).forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").purge({ purgeResources: async () => undefined })).toEqual({ status: "purged" });
     expect(h.doc("tenant-a")!.revocation?.credential).toBeNull();
   });
@@ -2129,7 +2129,8 @@ describe("second review findings", () => {
         yield { resources: [] };
       }
     };
-    const run = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    // Strategies are captured when the runtime is built, so the replacement needs a new one.
+    const run = h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recordingSink().sink });
     await tick(10);
     await h.handle("tenant-a").disconnect();
     expect(await run).toEqual({ status: "displaced" });
@@ -2190,7 +2191,7 @@ describe("second review findings", () => {
     h.clock.t += 31_000;
     expect(await send("d-2")).toMatchObject({ stamped: 1 });
     expect((await h.handle("tenant-a").hints()).map((hint) => hint.hint)).toEqual(["d-1", "d-2"]);
-    expect(Object.keys(h.doc("tenant-a")!.receipts)).toEqual(["ep-a:d-2#0"]);
+    expect(Object.keys(h.doc("tenant-a")!.receipts)).toEqual(['["ep-a","d-2",0]']);
   });
 
   it("a run consumes the hints it saw, not one stamped again under the same id while it ran", async () => {
@@ -2205,7 +2206,7 @@ describe("second review findings", () => {
     const run = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
     await tick();
     // The receipt has lapsed and the same delivery id arrives again while the run is in progress.
-    h.store.tamper(h.handle("tenant-a").key, (doc) => { doc.receipts = {}; doc.hints["ep-a:d-1#0"] = { hint: "x", at: h.clock.t + 5 }; });
+    h.store.tamper(h.handle("tenant-a").key, (doc) => { doc.receipts = {}; doc.hints['["ep-a","d-1",0]'] = { hint: "x", at: doc.hints['["ep-a","d-1",0]']!.at, rev: 999 }; });
     release();
     expect((await run).status).toBe("completed");
     expect(await h.handle("tenant-a").hints()).toHaveLength(1);
@@ -2316,5 +2317,271 @@ describe("second review findings", () => {
     const scope = h.connections.forTenant("tenant-a", subject);
     (subject as { userId: string }).userId = "user-2";
     expect(scope.connection("fake", "conn-1").key.subject).toEqual({ kind: "user", userId: "user-1" });
+  });
+});
+
+describe("third review findings", () => {
+  const URL_A = "https://app.test/hooks/ep-a";
+  const session = { tenantId: "tenant-a", subject: { kind: "tenant" } as Subject, actorId: "actor-1" };
+
+  it("a routed key changed while another is being stamped does not move the hint to another tenant", async () => {
+    const holder: { h?: Awaited<ReturnType<typeof harness>> } = {};
+    const second = { tenantId: "tenant-b", connectionId: "conn-1", provider: "fake", subject: { kind: "tenant" } as Subject };
+    const store = createMemoryStore({ accountRule: "shared", now: () => holder.h?.clock.t ?? 0 });
+    const h = await harness({
+      store,
+      hosts: { endpoint: () => ({ provider: "fake", clientId: "client-1", secret: "secret-a" }), route: () => [holder.h!.handle("tenant-a").key, second] },
+      wrap: (inner) => ({
+        read: (key) => inner.read(key),
+        async write(key, doc, version, options) {
+          // The application reuses its key object for another tenant while the first stamp is in flight.
+          if (Object.keys(doc.hints).length > 0) second.tenantId = "tenant-c";
+          return inner.write(key, doc, version, options);
+        },
+      }),
+    });
+    holder.h = h;
+    for (const tenant of ["tenant-a", "tenant-b", "tenant-c"]) await h.connect(tenant, "acct-1");
+    await h.connections.intake({ endpointId: "ep-a", request: h.provider.signWebhook({ secret: "secret-a", url: URL_A, deliveryId: "d-1", signedAt: h.clock.t, events: [{ accountId: "acct-1", hint: "x" }] }) });
+    expect(await h.handle("tenant-b").hints()).toHaveLength(1);
+    expect(await h.handle("tenant-c").hints()).toHaveLength(0);
+  });
+
+  it("a sync displaced while claiming a refresh from a saved successor leaves that successor reachable", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push("unavailable");
+    await h.handle("tenant-a").accessToken(a.expect).catch(() => undefined);
+    const successor = h.doc("tenant-a")!.refresh!.credentialId!;
+    h.clock.t += 2 * HOUR;
+    let writes = 0;
+    const racing = h.make((inner) => ({
+      read: (key) => inner.read(key),
+      async write(key, doc, version, options) {
+        writes += 1;
+        // Writes: 1 run begin, 2 renewal, 3 the refresh's claim. The run's lease runs out before it marks the send.
+        if (writes === 3) h.clock.t += RUN_LEASE + 1;
+        return inner.write(key, doc, version, options);
+      },
+    }));
+    expect(await racing.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recordingSink().sink })).toEqual({ status: "displaced" });
+    expect(h.doc("tenant-a")!.refresh).toMatchObject({ phase: "saved", credentialId: successor });
+    expect(h.provider.calls.refresh).toBe(1);
+    const token = await h.handle("tenant-a").accessToken(a.expect);
+    expect(h.doc("tenant-a")!.record).toMatchObject({ state: "live", credentialId: token.credentialId });
+    expect(h.provider.calls.refresh).toBe(2);
+  });
+
+  it("one caller proves a saved token at a time, and a later prover's answer is the one published", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    h.provider.identifyScript.push("unavailable");
+    await h.handle("tenant-a").accessToken(a.expect).catch(() => undefined);
+    // The earlier prover gets a positive answer and pauses; its lease runs out; a later prover finds the token inactive.
+    const release = h.provider.holdIdentify();
+    const early = h.handle("tenant-a").accessToken(a.expect);
+    await tick();
+    h.clock.t += LEASE + 1;
+    h.provider.identifyScript.push("inactive");
+    expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("needs_reconnect");
+    release();
+    expect(await code(early)).toBe("needs_reconnect");
+    expect(h.doc("tenant-a")!.record).toMatchObject({ state: "needs_reconnect", reason: "refreshed_token_inactive" });
+  });
+
+  it("replacing a strategy method after the runtime was built changes nothing", async () => {
+    const h = await harness();
+    const a = await h.connect("tenant-a", "acct-1");
+    h.provider.strategy.identify = async () => ({ active: true, accountId: "acct-other" });
+    expect(await h.handle("tenant-a").verify()).toBe("proved");
+    expect((await h.handle("tenant-a").accessToken(a.expect)).accessToken).toMatch(/^at-/);
+  });
+
+  it("a token's expiry is counted from when the provider answered, however long sealing takes", async () => {
+    const real = aesGcmSealer({ keyProvider: () => SEAL_KEY });
+    const clock: { ref?: { t: number } } = {};
+    let slow = false;
+    const sealer: Sealer = {
+      async seal(plaintext, binding) {
+        if (slow && binding.field === "access_token") clock.ref!.t += 30_000;
+        return real.seal(plaintext, binding);
+      },
+      open: (sealed, binding) => real.open(sealed, binding),
+    };
+    const h = await harness({ sealer });
+    clock.ref = h.clock;
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    const before = h.clock.t;
+    slow = true;
+    const token = await h.handle("tenant-a").accessToken(a.expect);
+    expect(token.expiresAt).toBe(before + HOUR);
+  });
+
+  it("a refresh is not sent when the store commits the mark after the run lease ended", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    const start = h.clock.t;
+    let writes = 0;
+    // The run lease (10 s) is shorter than the refresh lease (60 s). The store commits the mark after the run lease ended.
+    const paused: ConnectionStore = {
+      read: (key) => h.store.read(key),
+      async write(key, doc, version, options) {
+        writes += 1;
+        // Writes: 1 run begin, 2 renewal, 3 the refresh's claim, 4 the mark before the send.
+        if (writes === 4) h.clock.t = start + 10_001;
+        return h.store.write(key, doc, version, options);
+      },
+    };
+    const connections = createConnections({ store: paused, strategies: [h.provider.strategy], hosts: { client: () => ({ clientId: "client-1", clientSecret: "client-secret" }) }, stateKey: () => STATE_KEY, sealer: aesGcmSealer({ keyProvider: () => SEAL_KEY }), now: () => h.clock.t, runLeaseMs: 10_000, refreshLeaseMs: LEASE });
+    expect(await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recordingSink().sink })).toEqual({ status: "displaced" });
+    expect(writes).toBeGreaterThanOrEqual(4);
+    expect(h.provider.calls.refresh).toBe(0);
+  });
+
+  it("a page is not written, and a run not completed, when the store commits after the budget", async () => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", five(h));
+    const recorded = recordingSink();
+    let writes = 0;
+    const paused = h.make((inner) => ({
+      read: (key) => inner.read(key),
+      async write(key, doc, version, options) {
+        writes += 1;
+        // Writes: 1 begin, 2 and 3 renewals around the token, 4 the renewal before the first page.
+        if (writes === 4) h.clock.t += 61_000;
+        return inner.write(key, doc, version, options);
+      },
+    }));
+    const result = await paused.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recorded.sink, budget: { deadlineMs: 60_000, attempts: 1 } });
+    expect(result).toEqual({ status: "failed", error: "deadline" });
+    expect(recorded.calls).toHaveLength(0);
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
+  });
+
+  it("the revocation deadline is the one fixed at disconnect, allowing for another instance's clock", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("transient");
+    await h.handle("tenant-a").disconnect();
+    expect(h.doc("tenant-a")!.revocation?.deadlineAt).toBe(h.clock.t + DAY);
+    // An instance configured with a shorter deadline, 30 seconds ahead of the deadline, deletes nothing.
+    const other = createConnections({ store: h.store, strategies: [h.provider.strategy], hosts: { client: () => ({ clientId: "client-1", clientSecret: "s" }) }, stateKey: () => STATE_KEY, now: () => h.clock.t, revocationDeadlineMs: 1000 });
+    h.clock.t += DAY + 30_000;
+    expect((await other.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").load())?.revocation).toBe("pending");
+    expect(h.doc("tenant-a")!.revocation?.credential).not.toBeNull();
+  });
+
+  it("a revocation another worker ended is not sent to the provider", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("transient");
+    await h.handle("tenant-a").disconnect();
+    let ended = false;
+    h.gate.client = async () => {
+      if (ended) return;
+      ended = true;
+      h.gate.client = null;
+      expect(await h.handle("tenant-a").revoke()).toBe("done");
+    };
+    expect(await h.handle("tenant-a").revoke()).toBe("done");
+    expect(h.provider.calls.revoke).toBe(2);
+  });
+
+  it("repeated disconnects start one retry chain", async () => {
+    const h = await harness({ provider: { revoke: true } });
+    await h.connect("tenant-a", "acct-1");
+    h.provider.revokeScript.push("transient", "transient", "transient");
+    await h.handle("tenant-a").disconnect();
+    await h.handle("tenant-a").disconnect();
+    await h.handle("tenant-a").disconnect();
+    expect(h.scheduled).toHaveLength(1);
+  });
+
+  it("deliveries whose endpoint and delivery ids join to the same text are still two deliveries", async () => {
+    const routes = new Map<string, ConnectionKey[]>();
+    const h = await harness({ hosts: { endpoint: () => ({ provider: "fake", clientId: "client-1", secret: "secret-a" }), route: () => routes.get("acct-1") ?? [] } });
+    await h.connect("tenant-a", "acct-1");
+    routes.set("acct-1", [h.handle("tenant-a").key]);
+    const send = (endpointId: string, deliveryId: string) => h.connections.intake({ endpointId, request: h.provider.signWebhook({ secret: "secret-a", url: URL_A, deliveryId, signedAt: h.clock.t, events: [{ accountId: "acct-1", hint: deliveryId }] }) });
+    expect(await send("a:b", "c")).toMatchObject({ stamped: 1 });
+    expect(await send("a", "b:c")).toMatchObject({ stamped: 1 });
+    expect(await h.handle("tenant-a").hints()).toHaveLength(2);
+  });
+
+  it("an overflow marker stamped again in the same millisecond is not consumed by a run that saw the first", async () => {
+    const routes = new Map<string, ConnectionKey[]>();
+    const h = await harness({ hosts: { endpoint: () => ({ provider: "fake", clientId: "client-1", secret: "secret-a" }), route: () => routes.get("acct-1") ?? [] } });
+    await h.connect("tenant-a", "acct-1");
+    routes.set("acct-1", [h.handle("tenant-a").key]);
+    const send = (deliveryId: string, count: number) => h.connections.intake({ endpointId: "ep-a", request: h.provider.signWebhook({ secret: "secret-a", url: URL_A, deliveryId, signedAt: h.clock.t, events: Array.from({ length: count }, (_, i) => ({ accountId: "acct-1", hint: `h${i}` })) }) });
+    await send("d-1", 101);
+    h.provider.addResources("acct-1", five(h));
+    const release = h.provider.holdSecondPage();
+    const run = h.handle("tenant-a").runSync({ sink: recordingSink().sink });
+    await tick();
+    await send("d-2", 1);
+    release();
+    expect((await run).status).toBe("completed");
+    expect((await h.handle("tenant-a").hints()).map((hint) => hint.id)).toEqual(["resync"]);
+  });
+
+  it.each([
+    ["more outcomes than resources", { written: 1, unchanged: 1, deferred: 1 }],
+    ["a negative count", { written: 3, unchanged: -1 }],
+    ["a fractional count", { written: 1.5, unchanged: 0.5 }],
+  ])("a sink result with %s does not move the cursor", async (_name, outcome) => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    h.provider.addResources("acct-1", [{ externalId: "a", occurredAt: at(h, -2000) }, { externalId: "b", occurredAt: at(h, -1000) }]);
+    expect(await h.handle("tenant-a").runSync({ sink: { write: async () => outcome } })).toMatchObject({ status: "completed", complete: false, cursor: null });
+  });
+
+  it("a rotating provider with no hard limit backs off after an unanswered refresh and never forces a reconnect", async () => {
+    const h = await harness({ provider: { refreshTokens: { rotating: {} } } });
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR - 4 * 60_000;
+    const current = h.doc("tenant-a")!.record!.credentialId;
+    for (let i = 0; i < 6; i += 1) h.provider.refreshScript.push("drop");
+    // First call sends and gets no answer; the token is still valid, so it is served.
+    expect((await h.handle("tenant-a").accessToken(a.expect)).credentialId).toBe(current);
+    expect(h.provider.calls.refresh).toBe(1);
+    // Inside the 30 second backoff nothing is sent.
+    h.clock.t += 10_000;
+    expect((await h.handle("tenant-a").accessToken(a.expect)).credentialId).toBe(current);
+    expect(h.provider.calls.refresh).toBe(1);
+    // After it, one more is sent; then the wait doubles.
+    h.clock.t += 21_000;
+    await h.handle("tenant-a").accessToken(a.expect);
+    expect(h.provider.calls.refresh).toBe(2);
+    h.clock.t += 31_000;
+    await h.handle("tenant-a").accessToken(a.expect);
+    expect(h.provider.calls.refresh).toBe(2);
+    h.clock.t += 30_000;
+    await h.handle("tenant-a").accessToken(a.expect);
+    expect(h.provider.calls.refresh).toBe(3);
+    // Past expiry, with the provider still silent: unavailable, not a reconnect.
+    h.clock.t += HOUR;
+    for (let i = 0; i < 3; i += 1) {
+      expect(await code(h.handle("tenant-a").accessToken(a.expect))).toBe("provider_unavailable");
+      h.clock.t += 16 * 60_000;
+    }
+    expect(h.doc("tenant-a")!.record?.state).toBe("live");
+    // The provider comes back and the same refresh token still works.
+    h.provider.refreshScript.length = 0;
+    expect((await h.handle("tenant-a").accessToken(a.expect)).accessToken).toMatch(/^at-/);
+  });
+
+  it("store conformance fails a store that ignores the write deadline on updates", async () => {
+    const lax = (): ConnectionStore => {
+      const inner = createMemoryStore();
+      return { read: (k) => inner.read(k), write: (k, d, v, o) => inner.write(k, d, v, v === null ? o : o?.bind ? { bind: o.bind } : undefined) };
+    };
+    const failed = await Promise.all(storeConformance(lax, { accountRule: "exclusive" }).map((test) => test.run().then(() => null, () => test.name)));
+    expect(failed.filter(Boolean)).toEqual(["refuses a write whose deadline has passed and writes nothing"]);
   });
 });

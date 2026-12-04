@@ -70,6 +70,8 @@ export interface Revocation {
   accountId: string;
   clientId: string;
   startedAt: number;
+  /** When retries stop and the kept credential is deleted. Set once, by the instance that disconnected. */
+  deadlineAt: number;
   attempts: number;
   /** Why it was abandoned: `deadline` or `rejected`. */
   reason: string | null;
@@ -81,8 +83,8 @@ export interface RunLease {
   grantRevision: string;
   startedAt: number;
   expiresAt: number;
-  /** The hints, and the time each was stamped, that were pending when the run began. A complete run removes exactly these. */
-  hints: { id: string; at: number }[];
+  /** The hints, by id and stamp number, that were pending when the run began. A complete run removes exactly these. */
+  hints: { id: string; rev: number }[];
 }
 
 export interface LastRun {
@@ -98,6 +100,8 @@ export interface LastRun {
 export interface Hint {
   hint: string;
   at: number;
+  /** The stamp number: unique per connection, so a hint stamped again under one id is a different hint. */
+  rev: number;
 }
 
 /** Everything stored for one connection. Plain JSON; tokens appear only sealed. */
@@ -111,7 +115,7 @@ export interface ConnectionDoc {
   connects: Record<string, ConnectAttempt>;
   refresh: RefreshAttempt | null;
   /** Refresh submissions of one credential's refresh token that got no response. */
-  unanswered: { credentialId: string; count: number } | null;
+  unanswered: { credentialId: string; count: number; lastAt?: number } | null;
   generation: number;
   revocation: Revocation | null;
   purgedAt: number | null;
@@ -124,6 +128,7 @@ export interface ConnectionDoc {
   hints: Record<string, Hint>;
   /** Deliveries already stamped, with the time until which each is remembered. */
   receipts: Record<string, number>;
+  hintSeq: number;
 }
 
 export type WriteResult = "written" | "conflict" | "expired" | "account_claimed" | "not_permitted";
@@ -232,7 +237,14 @@ export interface ProviderStrategy {
     scopes: readonly string[];
     requiredScopes?: readonly string[];
     /** What a second submission of one refresh token does at this provider. */
-    refreshTokens: "stable" | "none" | { rotating: { maxUnanswered: number } };
+    /**
+     * `rotating`: each refresh returns a new refresh token and the old one may stop working.
+     * After a submission that got no usable answer the next one waits `backoffMs`, doubling up
+     * to 15 minutes (default 30 seconds when `maxUnanswered` is not set, else none).
+     * `maxUnanswered` is for a provider that penalises reuse of a refresh token: at that many
+     * unanswered submissions the module stops sending and the connection needs a reconnect.
+     */
+    refreshTokens: "stable" | "none" | { rotating: { maxUnanswered?: number; backoffMs?: number } };
     /**
      * The provider guarantees that a refresh token it returns belongs to the same grant as the
      * access token returned with it. Only then is the refresh token kept and passed to `revoke`.
@@ -531,7 +543,7 @@ function normalizeScopes(scopes: readonly string[] | undefined): string[] | null
 function emptyDoc(key: ConnectionKey): ConnectionDoc {
   return {
     v: 1, key: copyKey(key), retiredAt: null, record: null, credentials: {}, connects: {}, refresh: null, unanswered: null, generation: 0,
-    revocation: null, purgedAt: null, quietUntil: null, run: null, cursor: null, lastRun: null, hints: {}, receipts: {},
+    revocation: null, purgedAt: null, quietUntil: null, run: null, cursor: null, lastRun: null, hints: {}, receipts: {}, hintSeq: 0,
   };
 }
 
@@ -812,8 +824,18 @@ export function createConnections(options: ConnectionsOptions): Connections {
   const strategies = new Map<string, ProviderStrategy>();
   for (const given of options.strategies) {
     // The configuration is copied and frozen here, so what was validated is what is used.
-    const rotating = typeof given.oauth.refreshTokens === "object" ? { rotating: { maxUnanswered: given.oauth.refreshTokens.rotating.maxUnanswered } } : given.oauth.refreshTokens;
+    const rotating = typeof given.oauth.refreshTokens === "object" ? { rotating: Object.freeze({ ...(given.oauth.refreshTokens.rotating.maxUnanswered !== undefined ? { maxUnanswered: given.oauth.refreshTokens.rotating.maxUnanswered } : {}), ...(given.oauth.refreshTokens.rotating.backoffMs !== undefined ? { backoffMs: given.oauth.refreshTokens.rotating.backoffMs } : {}) }) } : given.oauth.refreshTokens;
     const webhook = given.webhook;
+    // Methods are captured now too: replacing one on the caller's object later changes nothing.
+    const fns = {
+      identify: given.identify,
+      exchangeCode: given.exchangeCode,
+      refresh: given.refresh,
+      revoke: given.revoke,
+      fetchResources: given.fetchResources,
+      classifyError: given.classifyError,
+      verify: webhook?.verify,
+    };
     const strategy: ProviderStrategy = Object.freeze({
       provider: text(given.provider, "provider"),
       oauth: Object.freeze({
@@ -825,29 +847,31 @@ export function createConnections(options: ConnectionsOptions): Connections {
         ...(given.oauth.refreshTokenSameGrant === true ? { refreshTokenSameGrant: true } : {}),
         ...(given.oauth.extraAuthorizeParams ? { extraAuthorizeParams: Object.freeze({ ...given.oauth.extraAuthorizeParams }) } : {}),
       }),
-      identify: (ctx: Parameters<ProviderStrategy["identify"]>[0]) => given.identify(ctx),
-      ...(given.exchangeCode ? { exchangeCode: (ctx: Parameters<NonNullable<ProviderStrategy["exchangeCode"]>>[0]) => given.exchangeCode!(ctx) } : {}),
-      ...(given.refresh ? { refresh: (ctx: Parameters<NonNullable<ProviderStrategy["refresh"]>>[0]) => given.refresh!(ctx) } : {}),
-      ...(given.revoke ? { revoke: (ctx: Parameters<NonNullable<ProviderStrategy["revoke"]>>[0]) => given.revoke!(ctx) } : {}),
-      ...(given.fetchResources ? { fetchResources: (ctx: Parameters<NonNullable<ProviderStrategy["fetchResources"]>>[0]) => given.fetchResources!(ctx) } : {}),
+      identify: (ctx: Parameters<ProviderStrategy["identify"]>[0]) => fns.identify.call(given, ctx),
+      ...(given.exchangeCode ? { exchangeCode: (ctx: Parameters<NonNullable<ProviderStrategy["exchangeCode"]>>[0]) => fns.exchangeCode!.call(given, ctx) } : {}),
+      ...(given.refresh ? { refresh: (ctx: Parameters<NonNullable<ProviderStrategy["refresh"]>>[0]) => fns.refresh!.call(given, ctx) } : {}),
+      ...(given.revoke ? { revoke: (ctx: Parameters<NonNullable<ProviderStrategy["revoke"]>>[0]) => fns.revoke!.call(given, ctx) } : {}),
+      ...(given.fetchResources ? { fetchResources: (ctx: Parameters<NonNullable<ProviderStrategy["fetchResources"]>>[0]) => fns.fetchResources!.call(given, ctx) } : {}),
       ...(webhook
         ? {
             webhook: Object.freeze({
               toleranceMs: duration(webhook.toleranceMs, `${given.provider} webhook.toleranceMs`),
               retryHorizonMs: duration(webhook.retryHorizonMs, `${given.provider} webhook.retryHorizonMs`),
-              verify: (request: WebhookRequest, secret: string) => webhook.verify(request, secret),
+              verify: (request: WebhookRequest, secret: string) => fns.verify!.call(webhook, request, secret),
             }),
           }
         : {}),
-      ...(given.classifyError ? { classifyError: (error: unknown) => given.classifyError!(error) } : {}),
+      ...(given.classifyError ? { classifyError: (error: unknown) => fns.classifyError!.call(given, error) } : {}),
     });
     for (const name of Object.keys(strategy.oauth.extraAuthorizeParams ?? {})) {
       if (RESERVED_AUTHORIZE_PARAMS.has(name)) throw new ConnectionError("invalid_strategy", `${strategy.provider} sets reserved parameter ${name}`);
     }
     if (!secureUrl(strategy.oauth.authorizeUrl) || !secureUrl(strategy.oauth.tokenUrl)) throw new ConnectionError("invalid_strategy", `${strategy.provider} has a URL that is not https`);
     const kind = strategy.oauth.refreshTokens;
-    if (typeof kind === "object" && !(Number.isInteger(kind.rotating.maxUnanswered) && kind.rotating.maxUnanswered >= 1)) {
-      throw new ConnectionError("invalid_strategy", `${strategy.provider} maxUnanswered must be a whole number of at least 1`);
+    if (typeof kind === "object") {
+      const { maxUnanswered: limit, backoffMs: wait } = kind.rotating;
+      if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1)) throw new ConnectionError("invalid_strategy", `${strategy.provider} maxUnanswered must be a whole number of at least 1`);
+      if (wait !== undefined) duration(wait, `${strategy.provider} backoffMs`);
     }
     strategies.set(strategy.provider, strategy);
   }
@@ -924,8 +948,9 @@ export function createConnections(options: ConnectionsOptions): Connections {
     ids: { credentialId: string; grantRevision: string },
     tokens: TokenResponse,
     previousRefresh: string | null,
+    /** When the provider's answer arrived. The expiry is counted from then, however often sealing is retried. */
+    at: number,
   ): Promise<SealedCredential> {
-    const at = now();
     const refresh = tokens.refreshToken === undefined ? previousRefresh : tokens.refreshToken;
     return {
       ...ids,
@@ -1100,9 +1125,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
       return reject("retry_connect");
     }
     const ids = { credentialId: randomUUID(), grantRevision: randomUUID() };
+    const receivedAt = now();
     let credential: SealedCredential;
     try {
-      credential = await sealTokens(key, ids, tokens, null);
+      credential = await sealTokens(key, ids, tokens, null, receivedAt);
     } catch (error) {
       await abandon();
       throw error;
@@ -1230,7 +1256,8 @@ export function createConnections(options: ConnectionsOptions): Connections {
     sealer();
     const strategy = strategyFor(key.provider);
     const kind = strategy.oauth.refreshTokens;
-    const maxUnanswered = typeof kind === "object" ? kind.rotating.maxUnanswered : Number.POSITIVE_INFINITY;
+    const maxUnanswered = typeof kind === "object" ? kind.rotating.maxUnanswered ?? Number.POSITIVE_INFINITY : Number.POSITIVE_INFINITY;
+    const backoffMs = typeof kind === "object" ? kind.rotating.backoffMs ?? (kind.rotating.maxUnanswered === undefined ? 30_000 : 0) : 0;
     const openToken = async (credential: SealedCredential): Promise<AccessToken> => {
       const accessToken = await open(credential.accessToken, binding(key, credential, "access_token"));
       // Opening can be slow: a token that expired meanwhile is not handed out.
@@ -1280,6 +1307,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
         | { status: "resume"; generation: number; candidate: SealedCredential }
         | { status: "busy"; until: number }
         | { status: "stale" }
+        | { status: "backoff" }
         | { status: "displaced" };
       const begin = await mutate<Begin>(key, (doc, t) => {
         if (!isCurrent(doc, credential.credentialId)) return { result: { status: "stale" } };
@@ -1290,7 +1318,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
         if (attempt?.phase === "saved" && held) {
           // A saved token that expired before it could be proved is refreshed again from its own refresh token.
           const dead = held.expiresAt !== null && held.expiresAt <= t;
-          if (!dead || held.refreshToken === null) return { result: { status: "resume", generation: attempt.generation, candidate: held } };
+          if (!dead || held.refreshToken === null) {
+            // One caller proves a saved token at a time. A later prover takes a new generation, so
+            // an earlier one that answers afterwards cannot publish.
+            if (t < attempt.expiresAt) return { result: { status: "busy", until: attempt.expiresAt } };
+            doc.generation += 1;
+            doc.refresh = { ...attempt, generation: doc.generation, expiresAt: t + leaseMs };
+            return { result: { status: "resume", generation: doc.generation, candidate: held }, write: doc };
+          }
         } else if (attempt && t < attempt.expiresAt) {
           return { result: { status: "busy", until: attempt.expiresAt } };
         }
@@ -1303,12 +1338,17 @@ export function createConnections(options: ConnectionsOptions): Connections {
           needsReconnect(doc, "refresh_unanswered", t);
           return { result: { status: "stale" }, write: doc };
         }
+        if (backoffMs > 0 && unanswered > 0 && doc.unanswered?.lastAt !== undefined && t < doc.unanswered.lastAt + Math.min(backoffMs * 2 ** (unanswered - 1), 15 * 60_000)) {
+          return { result: { status: "backoff" } };
+        }
         doc.generation += 1;
         doc.refresh = { generation: doc.generation, phase: "claimed", sourceCredentialId: credential.credentialId, credentialId: basis?.credentialId ?? null, expiresAt: t + leaseMs };
         return { result: { status: "owner", generation: doc.generation, basis }, write: doc };
       });
       if (begin instanceof WriteRefusal || begin.status === "stale") continue;
       if (begin.status === "displaced") throw new ConnectionError("run_displaced", key.connectionId);
+      // An earlier submission got no answer: wait before sending again, and serve the current token if it is still good.
+      if (begin.status === "backoff") return fallback();
       if (begin.status === "busy") {
         // Look again soon: the owner usually finishes long before its lease ends.
         await sleep(Math.max(1, Math.min(pollMs, begin.until - now())));
@@ -1333,15 +1373,17 @@ export function createConnections(options: ConnectionsOptions): Connections {
         const sent = await mutate<boolean>(key, (doc, t) => {
           // Checked again at the last write before the provider is called: a run displaced since the claim gives it up.
           if (runGeneration !== undefined && owns(doc, "claimed") && !(doc.run?.generation === runGeneration && t < doc.run.expiresAt)) {
-            doc.refresh = null;
+            // A saved successor stays reachable under its attempt.
+            doc.refresh = chained ? { ...doc.refresh!, phase: "saved", expiresAt: t } : null;
             return { result: false, write: doc };
           }
           if (!owns(doc, "claimed") || t >= doc.refresh!.expiresAt) return { result: false };
           const leaseEnds = doc.refresh!.expiresAt;
           doc.refresh!.phase = "sent";
           const prior = doc.unanswered?.credentialId === basis.credentialId ? doc.unanswered.count : 0;
-          doc.unanswered = { credentialId: basis.credentialId, count: prior + 1 };
-          return { result: true, write: doc, notAfter: leaseEnds - 1 };
+          doc.unanswered = { credentialId: basis.credentialId, count: prior + 1, lastAt: t };
+          // The send is permitted only while both the refresh lease and, for a sync run, the run lease hold at commit.
+          return { result: true, write: doc, notAfter: Math.min(leaseEnds, runGeneration !== undefined ? doc.run!.expiresAt : Number.POSITIVE_INFINITY) - 1 };
         });
         if (sent !== true) continue;
 
@@ -1362,7 +1404,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           const settled = await mutate<boolean>(key, (doc, t) => {
             if (!owns(doc, "sent")) return { result: false };
             if (errorClass === "transient" && doc.unanswered) {
-              doc.unanswered = doc.unanswered.count > 1 ? { credentialId: basis.credentialId, count: doc.unanswered.count - 1 } : null;
+              doc.unanswered = doc.unanswered.count > 1 ? { ...doc.unanswered, count: doc.unanswered.count - 1 } : null;
             }
             if (errorClass === "terminal") {
               if (chained) delete doc.credentials[basis.credentialId];
@@ -1378,13 +1420,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
           return fallback();
         }
         const ids = { credentialId: randomUUID(), grantRevision: credential.grantRevision };
+        const receivedAt = now();
         candidateToken = tokens.accessToken;
         // The provider has answered and may have retired the old refresh token. A sealer or store
         // error here would lose the only copy of the new one, so sealing and saving are tried again.
         let saved: boolean | WriteRefusal = false;
         for (let attempt = 1; ; attempt += 1) {
           try {
-            const sealedCandidate = await sealTokens(key, ids, tokens, refreshToken);
+            const sealedCandidate = await sealTokens(key, ids, tokens, refreshToken, receivedAt);
             candidate = sealedCandidate;
             saved = await mutate<boolean>(key, (doc) => {
               if (!owns(doc, "sent")) return { result: false };
@@ -1406,8 +1449,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
       const identity = await identify(strategy, client, candidateToken);
       const ownsSaved = (doc: ConnectionDoc | null): doc is ConnectionDoc => owns(doc, "saved") && doc.refresh!.credentialId === candidate.credentialId;
       if (identity === "unavailable") {
-        // Nothing is recorded: the question was about the new token, not the one the record serves.
-        if (!ownsSaved((await read(key))?.doc ?? null)) continue;
+        // Nothing is recorded on the record: the question was about the new token, not the one it serves.
+        // The proving lease is given up so the next caller can ask again at once.
+        const released = await mutate<boolean>(key, (doc, t) => {
+          if (!ownsSaved(doc)) return { result: false };
+          doc.refresh!.expiresAt = t;
+          return { result: true, write: doc };
+        });
+        if (released !== true) continue;
         return fallback();
       }
       const definite: ProofResult = !identity.active ? "inactive" : identity.accountId === record.accountId ? "proved" : "mismatch";
@@ -1474,6 +1523,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
             accountId: record.accountId,
             clientId: record.clientId,
             startedAt: at,
+            deadlineAt: at + revocationDeadlineMs,
             attempts: 0,
             reason: null,
           }
@@ -1504,14 +1554,22 @@ export function createConnections(options: ConnectionsOptions): Connections {
     return { status: result.status, revocation: after === "none" ? null : after };
   }
 
-  /** Keeps trying a pending revocation from this process, doubling the wait up to an hour, until it ends. */
-  function retryRevocationLater(key: ConnectionKey, delayMs: number): void {
+  const revocationTimers = new Set<string>();
+  /** Keeps trying a pending revocation from this process, doubling the wait up to an hour, until it ends. One chain per connection. */
+  function retryRevocationLater(key: ConnectionKey, delayMs: number, chained = false): void {
+    const id = keyText(key);
+    if (!chained) {
+      if (revocationTimers.has(id)) return;
+      revocationTimers.add(id);
+    }
+    const next = Math.min(delayMs * 2, 60 * 60_000);
     schedule(() => {
       revoke(key).then(
         (status) => {
-          if (status === "pending") retryRevocationLater(key, Math.min(delayMs * 2, 60 * 60_000));
+          if (status === "pending") retryRevocationLater(key, next, true);
+          else revocationTimers.delete(id);
         },
-        () => retryRevocationLater(key, Math.min(delayMs * 2, 60 * 60_000)),
+        () => retryRevocationLater(key, next, true),
       );
     }, delayMs);
   }
@@ -1522,10 +1580,11 @@ export function createConnections(options: ConnectionsOptions): Connections {
    */
   async function expireRevocation(key: ConnectionKey, doc: ConnectionDoc | null): Promise<ConnectionDoc | null> {
     const pending = doc?.revocation;
-    if (!doc || pending?.status !== "pending" || now() - pending.startedAt <= revocationDeadlineMs) return doc;
+    // The deadline was fixed by the instance that disconnected; another instance allows for the clock skew.
+    if (!doc || pending?.status !== "pending" || now() <= pending.deadlineAt + clockSkewMs) return doc;
     await mutate<null>(key, (current, at) => {
       const revocation = current?.revocation;
-      if (!current || revocation?.status !== "pending" || at - revocation.startedAt <= revocationDeadlineMs) return { result: null };
+      if (!current || revocation?.status !== "pending" || at <= revocation.deadlineAt + clockSkewMs) return { result: null };
       current.revocation = { ...revocation, status: "abandoned", credential: null, reason: "deadline" };
       return { result: null, write: current };
     });
@@ -1555,12 +1614,15 @@ export function createConnections(options: ConnectionsOptions): Connections {
       });
       return written instanceof WriteRefusal ? "pending" : written;
     };
-    if (now() - startedAt > revocationDeadlineMs) return settle("abandoned", "deadline");
+    if (now() > pending.deadlineAt + clockSkewMs) return settle("abandoned", "deadline");
     if (!strategy.revoke) return settle("abandoned", "unsupported");
     const credential = pending.credential;
     const accessToken = await open(credential.accessToken, binding(key, credential, "access_token"));
     const refreshToken = credential.refreshToken === null ? null : await open(credential.refreshToken, binding(key, credential, "refresh_token"));
     const client = await clientFor(key, pending.clientId, "revoke");
+    // Checked again right before the call: another worker may have ended the revocation meanwhile.
+    const still = (await read(key))?.doc.revocation;
+    if (!still || still.status !== "pending" || still.startedAt !== startedAt) return still?.status ?? "none";
     try {
       await strategy.revoke({ accessToken, refreshToken, accountId: pending.accountId, client, fetch: fetchImpl, signal: AbortSignal.timeout(leaseMs) });
     } catch (error) {
@@ -1622,7 +1684,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
       if (!doc || doc.retiredAt !== null || doc.record?.state !== "live" || doc.record.grantRevision !== expect.grantRevision) return { result: { status: "displaced" } };
       if (doc.run && at < doc.run.expiresAt) return { result: { status: "busy" } };
       doc.generation += 1;
-      const hints = Object.entries(doc.hints).map(([id, hint]) => ({ id, at: hint.at }));
+      const hints = Object.entries(doc.hints).map(([id, hint]) => ({ id, rev: hint.rev }));
       doc.run = { runId, generation: doc.generation, grantRevision: expect.grantRevision, startedAt: at, expiresAt: at + runLeaseMs, hints };
       return { result: { status: "started", generation: doc.generation, cursor: doc.cursor, startedAt: at }, write: doc };
     });
@@ -1643,16 +1705,19 @@ export function createConnections(options: ConnectionsOptions): Connections {
         if (!holdsLive(doc, at)) return { result: false };
         const leaseEnds = doc.run!.expiresAt;
         doc.run!.expiresAt = at + runLeaseMs;
-        return { result: true, write: doc, notAfter: leaseEnds - 1 };
+        return { result: true, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
       });
+      // The store refused the write as too late: past the budget, or past the lease.
+      if (renewed instanceof WriteRefusal && now() > deadline) throw new BudgetSpent();
       return renewed === true;
     };
     const fail = async (error: string): Promise<RunResult> => {
       const recorded = await mutate<boolean>(key, (doc, at) => {
         if (!holds(doc, at)) return { result: false };
+        const leaseEnds = doc.run!.expiresAt;
         doc.lastRun = { at, ok: false, fetched: 0, written: 0, error, failures: (doc.lastRun?.ok === false ? doc.lastRun.failures : 0) + 1 };
         doc.run = null;
-        return { result: true, write: doc };
+        return { result: true, write: doc, notAfter: leaseEnds - 1 };
       });
       return recorded === true ? { status: "failed", error } : { status: "displaced" };
     };
@@ -1682,21 +1747,27 @@ export function createConnections(options: ConnectionsOptions): Connections {
           // Every page, empty or not, is a point where a displaced run or a spent budget stops.
           if (!(await renew())) return { status: "displaced" };
           if (page.cursor !== undefined) strategyCursor = page.cursor;
-          if (page.resources.length === 0) continue;
-          const outcome = await sink.write(page.resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
+          // Copied: the sink and the accounting below see the same page, whatever the strategy does with its array.
+          const resources = Object.freeze([...page.resources]);
+          if (resources.length === 0) continue;
+          const outcome = await sink.write(resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
           // The sink has seen a later generation for this connection: this run was displaced.
           if (outcome.fenced === true) return { status: "displaced" };
           pageIndex += 1;
+          const given = [outcome.written, outcome.unchanged ?? 0, outcome.rejected ?? 0, outcome.deferred ?? 0];
+          const valid = given.every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0);
           const count = (value: number | undefined): number => (typeof value === "number" && Number.isInteger(value) && value > 0 ? value : 0);
           const counted = { written: count(outcome.written), unchanged: count(outcome.unchanged), rejected: count(outcome.rejected), deferred: count(outcome.deferred) };
-          totals.fetched += page.resources.length;
+          totals.fetched += resources.length;
           totals.written += counted.written;
           totals.unchanged += counted.unchanged;
           totals.rejected += counted.rejected;
           totals.deferred += counted.deferred;
           // Every resource must be accounted for as stored, now or before, or the page is not done.
-          if (counted.written + counted.unchanged !== page.resources.length) complete = false;
-          for (const resource of page.resources) {
+          // Each resource is counted exactly once, and all of them as stored, or the page is not done.
+          const sum = counted.written + counted.unchanged + counted.rejected + counted.deferred;
+          if (!valid || sum !== resources.length || counted.written + counted.unchanged !== resources.length) complete = false;
+          for (const resource of resources) {
             const value = resource.occurredAt.getTime();
             if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
           }
@@ -1708,13 +1779,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
           const leaseEnds = doc.run!.expiresAt;
           if (complete) {
             // Exactly the hints this run saw at its start; one stamped since, or re-stamped, stays.
-            for (const seen of doc.run!.hints) if (doc.hints[seen.id]?.at === seen.at) delete doc.hints[seen.id];
+            for (const seen of doc.run!.hints) if (doc.hints[seen.id]?.rev === seen.rev) delete doc.hints[seen.id];
             doc.cursor = next;
           }
           doc.lastRun = { at, ok: true, fetched: totals.fetched, written: totals.written, error: null, failures: 0 };
           doc.run = null;
-          return { result: { cursor: doc.cursor }, write: doc, notAfter: leaseEnds - 1 };
+          return { result: { cursor: doc.cursor }, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
         });
+        if (completed instanceof WriteRefusal && now() > deadline) throw new BudgetSpent();
         if (completed === null || completed instanceof WriteRefusal) return { status: "displaced" };
         return { status: "completed", complete, ...totals, cursor: completed.cursor };
       } catch (error) {
@@ -1768,16 +1840,18 @@ export function createConnections(options: ConnectionsOptions): Connections {
     let duplicates = 0;
     for (const [index, event] of delivery.events.entries()) {
       // A delivery id is unique per endpoint, not across endpoints.
-      const id = `${endpointId}:${delivery.deliveryId}#${index}`;
+      const id = JSON.stringify([endpointId, delivery.deliveryId, index]);
       const keys = await route({ endpointId, provider: endpoint.provider, clientId: endpoint.clientId, accountId: event.accountId });
       const seen = new Set<string>();
-      for (const routed of Array.from(keys)) {
-        let key: ConnectionKey;
+      // Every routed key is copied before the first store call, so none can be changed while another is stamped.
+      const routedKeys = Array.from(keys).flatMap((routed) => {
         try {
-          key = canonicalKey(routed);
+          return [canonicalKey(routed)];
         } catch {
-          continue;
+          return [];
         }
+      });
+      for (const key of routedKeys) {
         const routedText = keyText(key);
         if (seen.has(routedText) || key.provider !== endpoint.provider) continue;
         seen.add(routedText);
@@ -1791,11 +1865,12 @@ export function createConnections(options: ConnectionsOptions): Connections {
           for (const [receiptId, keepUntil] of Object.entries(doc.receipts)) if (keepUntil + clockSkewMs < at) delete doc.receipts[receiptId];
           if (doc.receipts[id] !== undefined) return { result: "duplicate" };
           doc.receipts[id] = at + webhook.retryHorizonMs;
-          if (Object.keys(doc.hints).length >= MAX_PENDING_HINTS) {
+          doc.hintSeq += 1;
+          if (Object.keys(doc.hints).filter((hintId) => hintId !== "resync").length >= MAX_PENDING_HINTS) {
             // Past the cap, one marker stands for everything else that arrived.
-            doc.hints.resync = { hint: "resync", at };
+            doc.hints.resync = { hint: "resync", at, rev: doc.hintSeq };
           } else {
-            doc.hints[id] = { hint: event.hint.slice(0, MAX_HINT_LENGTH), at };
+            doc.hints[id] = { hint: event.hint.slice(0, MAX_HINT_LENGTH), at, rev: doc.hintSeq };
           }
           return { result: "stamped", write: doc };
         });

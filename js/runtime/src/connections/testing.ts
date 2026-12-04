@@ -92,6 +92,8 @@ export interface FakeProvider {
   issued: string[];
   /** The tokens each successful revoke call was given. */
   revokedWith: { accessToken: string; refreshToken: string | null }[];
+  /** What the provider itself knows about an access token, with no script and no call counted. */
+  truth(accessToken: string): Identity;
 }
 
 /**
@@ -157,6 +159,11 @@ export function createFakeProvider(options: {
     identifyScript: [],
     issued: [],
     revokedWith: [],
+    truth(accessToken) {
+      const lapsed = options.now !== undefined && (accessExpiry.get(accessToken) ?? Number.POSITIVE_INFINITY) <= options.now();
+      const accountId = revoked.has(accessToken) || lapsed ? undefined : access.get(accessToken);
+      return accountId ? { active: true, accountId } : { active: false, accountId: null };
+    },
     code(accountId, codeOptions = {}) {
       const code = `code-${randomUUID()}`;
       codes.set(code, {
@@ -334,6 +341,7 @@ function sampleDoc(key: ConnectionKey, marker: string): ConnectionDoc {
     lastRun: null,
     hints: {},
     receipts: {},
+    hintSeq: 0,
   };
 }
 
@@ -429,6 +437,9 @@ export function storeConformance(
         check((await store.write(a, sampleDoc(a, "late"), null, { notAfter: 0 })) === "expired", "a write past its deadline was accepted");
         check((await store.read(a)) === null, "a write past its deadline was stored");
         check((await store.write(a, sampleDoc(a, "ok"), null, { notAfter: Number.MAX_SAFE_INTEGER })) === "written", "a write before its deadline was refused");
+        const stored = (await store.read(a))!;
+        check((await store.write(a, sampleDoc(a, "late-update"), stored.version, { notAfter: 0 })) === "expired", "an update past its deadline was accepted");
+        check((await store.read(a))?.doc.record?.accountId === "account-ok", "an update past its deadline changed the document");
       },
     },
     {
@@ -637,6 +648,11 @@ export function providerConformance(
         if (after === before) fail("the token did not change after expiry");
         if (server.calls.token !== tokenCalls + 1) fail(`${server.calls.token - tokenCalls} token calls for one refresh`);
         if (server.calls.userinfo <= identityCalls) fail("the refreshed token was not identified");
+        // A second account's refresh must be identified as that account, not as the first.
+        const other = await connect("account-2");
+        other.advancePastExpiry();
+        if (!(await other.accessToken()).accessToken) fail("no token after refreshing a second account");
+        if ((await other.state()) !== "live") fail("a second account's refreshed token was not identified as its own");
       },
     },
     {
