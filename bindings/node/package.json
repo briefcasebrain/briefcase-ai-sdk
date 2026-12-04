@@ -1,6 +1,6 @@
 {
   "name": "@briefcase-ai/native",
-  "version": "7.2.1",
+  "version": "7.3.0",
   "description": "Compliance monitoring, auditing, and evaluating third-party artificial intelligence systems and models.",
   "license": "Apache-2.0",
   "repository": {
