@@ -927,13 +927,13 @@ export function createConnections(options: ConnectionsOptions): Connections {
       if (!decision.write) return decision.result;
       const outcome = await options.store.write(key, decision.write, stored?.version ?? null, writeOptions(decision));
       if (outcome === "written") return decision.result;
-      if (outcome !== "conflict") return new WriteRefusal(outcome);
+      if (outcome !== "conflict") return new WriteRefusal(outcome, decision.notAfter);
     }
     throw new ConnectionError("contention", key.connectionId);
   }
 
   class WriteRefusal {
-    constructor(readonly reason: "account_claimed" | "not_permitted" | "expired") {}
+    constructor(readonly reason: "account_claimed" | "not_permitted" | "expired", readonly notAfter?: number) {}
   }
 
   const binding = (key: ConnectionKey, credential: Pick<SealedCredential, "credentialId" | "grantRevision">, field: SealBinding["field"]): SealBinding => ({
@@ -1273,6 +1273,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
       return openToken(credential);
     };
 
+    let retriedExpiredCandidate = false;
     const started = now();
     for (let round = 0; round < MAX_TOKEN_ROUNDS && now() - started <= 4 * leaseMs; round += 1) {
       const stored = await read(key);
@@ -1460,8 +1461,13 @@ export function createConnections(options: ConnectionsOptions): Connections {
         return fallback();
       }
       const definite: ProofResult = !identity.active ? "inactive" : identity.accountId === record.accountId ? "proved" : "mismatch";
-      const published = await mutate<boolean>(key, (doc, t) => {
+      const expiredDuringProof = candidate.expiresAt !== null && candidate.expiresAt <= now();
+      const published = await mutate<boolean | "expired_candidate">(key, (doc, t) => {
         if (!ownsSaved(doc)) return { result: false };
+        if (definite === "inactive" && candidate.refreshToken !== null && expiredDuringProof) {
+          // Keep the rotated refresh token reachable. The next claim uses it as its basis.
+          return { result: "expired_candidate" };
+        }
         const row = doc.record!;
         doc.refresh = null;
         if (definite !== "proved") {
@@ -1481,6 +1487,10 @@ export function createConnections(options: ConnectionsOptions): Connections {
         if (scopes) row.grantedScopes = scopes;
         return { result: true, write: doc };
       });
+      if (published === "expired_candidate") {
+        if (retriedExpiredCandidate) throw new ConnectionError("provider_unavailable", key.provider);
+        retriedExpiredCandidate = true;
+      }
       if (published !== true) continue;
       if (candidate.expiresAt !== null && candidate.expiresAt <= now()) continue;
       return { accessToken: candidateToken, expiresAt: candidate.expiresAt, credentialId: candidate.credentialId };
@@ -1703,12 +1713,13 @@ export function createConnections(options: ConnectionsOptions): Connections {
       if (now() > deadline) throw new BudgetSpent();
       const renewed = await mutate<boolean>(key, (doc, at) => {
         if (!holdsLive(doc, at)) return { result: false };
+        if (at > deadline) throw new BudgetSpent();
         const leaseEnds = doc.run!.expiresAt;
         doc.run!.expiresAt = at + runLeaseMs;
         return { result: true, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
       });
       // The store refused the write as too late: past the budget, or past the lease.
-      if (renewed instanceof WriteRefusal && now() > deadline) throw new BudgetSpent();
+      if (renewed instanceof WriteRefusal && renewed.reason === "expired" && renewed.notAfter === deadline) throw new BudgetSpent();
       return renewed === true;
     };
     const fail = async (error: string): Promise<RunResult> => {
@@ -1744,11 +1755,14 @@ export function createConnections(options: ConnectionsOptions): Connections {
         let newest = Number.isFinite(prior) && prior <= startedAt ? prior : 0;
         const pages = fetchResources({ key: copyKey(key), accountId: expect.accountId, accessToken: token.accessToken, cursor: startCursor, fetch: fetchImpl, signal: AbortSignal.timeout(Math.max(1, deadline - now())) });
         for await (const page of pages) {
-          // Every page, empty or not, is a point where a displaced run or a spent budget stops.
-          if (!(await renew())) return { status: "displaced" };
-          if (page.cursor !== undefined) strategyCursor = page.cursor;
-          // Copied: the sink and the accounting below see the same page, whatever the strategy does with its array.
           const resources = Object.freeze([...page.resources]);
+          const cursor = page.cursor;
+          if (cursor !== undefined) strategyCursor = cursor;
+          for (const resource of resources) {
+            const value = resource.occurredAt.getTime();
+            if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
+          }
+          if (!(await renew())) return { status: "displaced" };
           if (resources.length === 0) continue;
           const outcome = await sink.write(resources, { key: copyKey(key), accountId: expect.accountId, fence: { ...fence }, pageIndex });
           // The sink has seen a later generation for this connection: this run was displaced.
@@ -1767,15 +1781,12 @@ export function createConnections(options: ConnectionsOptions): Connections {
           // Each resource is counted exactly once, and all of them as stored, or the page is not done.
           const sum = counted.written + counted.unchanged + counted.rejected + counted.deferred;
           if (!valid || sum !== resources.length || counted.written + counted.unchanged !== resources.length) complete = false;
-          for (const resource of resources) {
-            const value = resource.occurredAt.getTime();
-            if (Number.isFinite(value) && value <= startedAt && value > newest) newest = value;
-          }
         }
         if (now() > deadline) throw new BudgetSpent();
         const next = strategyCursor ?? (newest > 0 ? new Date(newest).toISOString() : startCursor ?? new Date(startedAt).toISOString());
         const completed = await mutate<{ cursor: string | null } | null>(key, (doc, at) => {
           if (!holdsLive(doc, at)) return { result: null };
+          if (at > deadline) throw new BudgetSpent();
           const leaseEnds = doc.run!.expiresAt;
           if (complete) {
             // Exactly the hints this run saw at its start; one stamped since, or re-stamped, stays.
@@ -1786,7 +1797,7 @@ export function createConnections(options: ConnectionsOptions): Connections {
           doc.run = null;
           return { result: { cursor: doc.cursor }, write: doc, notAfter: Math.min(leaseEnds - 1, deadline) };
         });
-        if (completed instanceof WriteRefusal && now() > deadline) throw new BudgetSpent();
+        if (completed instanceof WriteRefusal && completed.reason === "expired" && completed.notAfter === deadline) throw new BudgetSpent();
         if (completed === null || completed instanceof WriteRefusal) return { status: "displaced" };
         return { status: "completed", complete, ...totals, cursor: completed.cursor };
       } catch (error) {

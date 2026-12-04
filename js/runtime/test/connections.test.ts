@@ -981,9 +981,13 @@ const acmeCrm: ProviderStrategy = {
 describe.each([
   [acmeDrive, "https://drive.test", false],
   [acmeCrm, "https://crm.test", true],
+  ...([{ rotating: {} }, { rotating: { maxUnanswered: 1 } }, "none"] as const).map((refreshTokens) =>
+    [{ ...acmeDrive, oauth: { ...acmeDrive.oauth, refreshTokens } }, "https://drive.test", refreshTokens !== "none"] as const),
 ])("a provider that is configuration plus identify: %o", (strategy, origin, rotate) => {
+  const servers: ReturnType<typeof createFakeOAuthServer>[] = [];
   const cases = providerConformance(strategy, async () => {
     const server = createFakeOAuthServer({ origin, rotate });
+    servers.push(server);
     const clock = { t: 1_700_000_000_000 };
     const store = createMemoryStore({ now: () => clock.t });
     const connections = createConnections({
@@ -1020,6 +1024,7 @@ describe.each([
   });
   it.each(cases.map((test) => [test.name, test] as const))("%s", async (_name, test) => {
     await test.run();
+    for (const server of servers.splice(0)) expect(server.tokenStatus).toEqual([]);
   });
 });
 
@@ -2625,5 +2630,92 @@ describe("third review findings", () => {
     };
     const failed = await Promise.all(storeConformance(lax, { accountRule: "exclusive" }).map((test) => test.run().then(() => null, () => test.name)));
     expect(failed.filter(Boolean)).toEqual(["refuses a write whose deadline has passed and writes nothing"]);
+  });
+});
+
+describe("fourth review findings", () => {
+  it.each([true, false])("captures the page before renewal with provider cursor %s", async (ownsCursor) => {
+    const h = await harness();
+    await h.connect("tenant-a", "acct-1");
+    const time = at(h, -1000);
+    const expectedCursor = ownsCursor ? "first" : time.toISOString();
+    const page = { resources: [{ externalId: "first", occurredAt: time }], cursor: ownsCursor ? "first" : undefined };
+    let yielded = false;
+    h.provider.strategy.fetchResources = async function* () {
+      yielded = true;
+      yield page;
+    };
+    const connections = h.make((inner) => ({
+      async read(key) {
+        if (yielded) {
+          yielded = false;
+          page.resources.length = 0;
+          time.setTime(1);
+          if (ownsCursor) page.cursor = "reused";
+        }
+        return inner.read(key);
+      },
+      write: inner.write.bind(inner),
+    }));
+    const recorded = recordingSink();
+    const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1").runSync({ sink: recorded.sink });
+    expect(recorded.calls.map((call) => call.ids)).toEqual([["first"]]);
+    expect(result).toMatchObject({ complete: true, fetched: 1, cursor: expectedCursor });
+  });
+
+  it.each([1, 2])("preserves the rotating refresh token across %i expiries during proof", async (expiries) => {
+    const h = await harness({ provider: { expiresInSeconds: 20 } });
+    const a = await h.connect("tenant-a", "acct-1");
+    h.clock.t += HOUR;
+    const identify = h.provider.strategy.identify.bind(h.provider.strategy);
+    let remaining = expiries;
+    h.provider.strategy.identify = async (ctx) => {
+      if (remaining > 0) {
+        remaining -= 1;
+        h.clock.t += 20_001;
+      }
+      return identify(ctx);
+    };
+    const handle = h.make().forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1");
+    if (expiries === 2) {
+      expect(await code(handle.accessToken(a.expect))).toBe("provider_unavailable");
+      expect(h.provider.calls.refresh).toBe(2);
+      expect(h.doc("tenant-a")!.refresh?.phase).toBe("saved");
+    }
+    const token = await handle.accessToken(a.expect);
+    expect(token.expiresAt).toBeGreaterThan(h.clock.t);
+    expect(h.provider.calls.refresh).toBe(expiries + 1);
+    expect((await handle.load())?.state).toBe("live");
+  });
+
+  it.each([
+    ["renewal", "worker"], ["renewal", "store"], ["completion", "worker"], ["completion", "store"],
+  ])("enforces the budget during %s with the %s clock ahead", async (phase, ahead) => {
+    let storeTime = 1_700_000_000_000;
+    const h = await harness({ store: createMemoryStore({ now: () => storeTime }) });
+    await h.connect("tenant-a", "acct-1");
+    let delayRead = false;
+    h.provider.strategy.fetchResources = async function* () {
+      delayRead = true;
+      if (phase === "renewal") yield { resources: five(h) };
+    };
+    const connections = h.make((inner) => ({
+      async read(key) {
+        if (delayRead) {
+          delayRead = false;
+          if (ahead === "worker") h.clock.t += 1001;
+          else storeTime += 1001;
+        }
+        return inner.read(key);
+      },
+      write: inner.write.bind(inner),
+    }));
+    const recorded = recordingSink();
+    const result = await connections.forTenant("tenant-a", { kind: "tenant" }).connection("fake", "conn-1")
+      .runSync({ sink: recorded.sink, budget: { deadlineMs: 1000 } });
+    expect(recorded.calls).toHaveLength(0);
+    expect(result).toEqual({ status: "failed", error: "deadline" });
+    expect(h.doc("tenant-a")!.run).toBeNull();
+    expect(h.doc("tenant-a")!.cursor).toBeNull();
   });
 });

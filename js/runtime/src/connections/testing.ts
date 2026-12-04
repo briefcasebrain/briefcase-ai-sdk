@@ -3,6 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { canonicalJsonV2 } from "../integrity/index.js";
 import {
   OAuthTokenError,
+  ConnectionError,
   sameKey,
   type ConnectionDoc,
   type ConnectionKey,
@@ -622,19 +623,35 @@ export function providerConformance(
     const shown = `${String(error)} ${JSON.stringify(error)} ${String((error as Error | undefined)?.cause ?? "")}`;
     return issued.some((token) => shown.includes(token));
   };
-  return [
-    {
-      name: "binds each connection to the account its own token belongs to",
-      async run() {
-        const { connect } = await setup();
-        const one = await connect("account-1");
-        const two = await connect("account-2");
-        if (one.accountId !== "account-1") fail(`a token for account-1 was bound to ${one.accountId}`);
-        if (two.accountId !== "account-2") fail(`a token for account-2 was bound to ${two.accountId}`);
-        if (!(await one.accessToken()).accessToken) fail("no access token after connect");
-        if ((await one.state()) !== "live") fail("connection is not live after connect");
-      },
+  const bindingCase: ConformanceCase = {
+    name: "binds each connection to the account its own token belongs to",
+    async run() {
+      const { connect } = await setup();
+      const one = await connect("account-1");
+      const two = await connect("account-2");
+      if (one.accountId !== "account-1") fail(`a token for account-1 was bound to ${one.accountId}`);
+      if (two.accountId !== "account-2") fail(`a token for account-2 was bound to ${two.accountId}`);
+      if (!(await one.accessToken()).accessToken) fail("no access token after connect");
+      if ((await one.state()) !== "live") fail("connection is not live after connect");
     },
+  };
+  if (strategy.oauth.refreshTokens === "none") {
+    return [bindingCase, {
+      name: "requires reconnect on expiry without submitting a refresh",
+      async run() {
+        const { connect, server } = await setup();
+        const connection = await connect("account-1");
+        const tokenCalls = server.calls.token;
+        connection.advancePastExpiry();
+        const error = await connection.accessToken().then(() => null, (err: unknown) => err);
+        if (!(error instanceof ConnectionError) || error.code !== "needs_reconnect") fail("expired token did not require reconnect");
+        if (server.calls.token !== tokenCalls) fail("submitted a refresh for a no-refresh strategy");
+        if ((await connection.state()) !== "needs_reconnect") fail("expired connection remained live");
+      },
+    }];
+  }
+  return [
+    bindingCase,
     {
       name: "refreshes near expiry with one token call and proves the new token",
       async run() {
@@ -656,21 +673,27 @@ export function providerConformance(
       },
     },
     {
-      name: "treats a provider error answer as transient and a rejected grant as terminal",
+      name: "keeps the grant live on a 503 and requires reconnect on a rejected grant",
       async run() {
         const { connect, server } = await setup();
         const connection = await connect("account-1");
         connection.advancePastExpiry();
+        const before503 = server.calls.token;
         server.tokenStatus.push(503);
         const transient = await connection.accessToken().then(() => null, (error: unknown) => error);
+        if (server.calls.token !== before503 + 1) fail("the provider did not receive one refresh for the 503");
         if (transient === null) fail("a 503 from the token endpoint returned a token past expiry");
         if (leaks(transient, server.issued)) fail("a token appears in a transient error");
         if ((await connection.state()) !== "live") fail("a 503 changed the connection state");
+        const fresh = await connect("account-2");
+        fresh.advancePastExpiry();
+        const before400 = server.calls.token;
         server.tokenStatus.push(400);
-        const terminal = await connection.accessToken().then(() => null, (error: unknown) => error);
+        const terminal = await fresh.accessToken().then(() => null, (error: unknown) => error);
+        if (server.calls.token !== before400 + 1) fail("the provider did not receive one refresh for the rejected grant");
         if (terminal === null) fail("a rejected grant returned a token");
         if (leaks(terminal, server.issued)) fail("a token appears in a terminal error");
-        if ((await connection.state()) !== "needs_reconnect") fail("a rejected grant did not move the connection to needs_reconnect");
+        if ((await fresh.state()) !== "needs_reconnect") fail("a rejected grant did not move the connection to needs_reconnect");
       },
     },
   ];

@@ -1,6 +1,6 @@
 # Account connections
 
-Status: revision 8. Implemented in `js/runtime/src/connections/`, unreleased.
+Status: revision 9. Implemented in `js/runtime/src/connections/`, unreleased.
 This document describes that code.
 
 ## Scope
@@ -196,7 +196,7 @@ interface ProviderStrategy {
 - `refreshTokens`: `stable` means a second submission of the same refresh
   token is accepted. `rotating` means each refresh returns a new one and the
   old one may be rejected. By default an unanswered submission starts a
-  30 second wait before the next send. The wait doubles after each unanswered
+  30 second wait measured from the mark authorizing the send. The wait doubles after each unanswered
   send up to 15 minutes. The connection stays live. Only a provider that sets
   `maxUnanswered` forces reconnect at that count. With an explicit limit the
   initial wait defaults to zero. `backoffMs` sets the initial wait in either case. `none` means an expired access token needs a reconnect.
@@ -334,7 +334,11 @@ deletes.
     not asked about.
 11. Publish, one write, only while the attempt is still open and the record
     still points at the source credential: the pointer moves, the old
-    credential is deleted, the count is cleared. A token that is inactive or
+    credential is deleted, the count is cleared. If the provider reports
+    inactivity after local expiry and the candidate has a refresh token,
+    the candidate stays saved. The caller can refresh from it once more.
+    Repeated expiry returns `provider_unavailable` and leaves the latest
+    candidate for a later request. Otherwise a token that is inactive or
     another account's is deleted and the record moves to `needs_reconnect`;
     the proof recorded for the served credential is left as it was.
 
@@ -435,12 +439,15 @@ refused.
 3. Renew the lease, get a token for the grant the run began with, renew
    again. The token's own refresh checks the run's lease before it claims and
    at the commit authorizing submission. Later displacement cannot retract that permission.
-4. For every page from `fetchResources`, empty or not: renew, skip empty pages, then copy the
-   resource array before calling `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
+4. At yield, capture the resource array membership, cursor and timestamps used for
+   accounting. Renew the lease, then skip empty pages before calling `sink.write(page, { key, accountId, fence, pageIndex })`. A renewal fails
    when the lease has expired, was taken, the connection was disconnected or
    reconnected, or the record is not live; the run then ends as `displaced`
    with no further write. Renewal and completion carry `notAfter` bounded by both the
-   lease and the run budget. Failure recording is bounded by the lease.
+   lease and the run budget. Each conditional write decision checks the worker’s
+   clock after reading. When the store refuses an expired write, the submitted
+   bound determines whether the run exhausted its budget or lost its lease.
+   Failure recording is bounded by the lease.
 5. The sink accounts for every resource of a page as `written`, `unchanged`,
    `rejected` or `deferred`. The four counts must be non-negative integers summing to the
    submitted array length. A page is done only when `written + unchanged`
