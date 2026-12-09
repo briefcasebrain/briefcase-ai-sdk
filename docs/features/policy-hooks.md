@@ -166,7 +166,7 @@ The file `policy init` writes is commented; the important settings:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `preset` | `guarded` | `observe`: no rules, log only. `guarded`: deny secret files, recursive deletes of `/`, `~` or system directories, disk writes, `curl \| sh`, force-push to protected branches; ask for package installs, force-push elsewhere and commands that can send data out. `strict`: guarded, plus deny instead of ask for sending data out, and ask for `sudo`, writes outside the project, every MCP tool and every web request. |
+| `preset` | `guarded` | `observe`: no rules, log only. `guarded`: deny secret files, recursive deletes of `/`, `~` or system directories, disk writes, `curl \| sh`, force-push to protected branches; ask before common infrastructure teardown commands (`terraform destroy`, `aws s3 rb`, `kubectl delete namespace` and the others listed in `briefcase/policy/presets.py`; see the note below the table), package installs, force-push elsewhere and commands that can send data out. `strict`: guarded, plus deny instead of ask for sending data out, and ask for `sudo`, writes outside the project, every MCP tool and every web request. |
 | `mode` | `enforce` (`observe` for that preset) | `observe` logs what would happen and blocks nothing |
 | `fail_closed` | `false` | see [Failure modes](#limits-and-failure-modes) |
 | `on_unparseable` | `ask` (`allow` observe, `deny` strict) | a shell line that cannot be analysed (eval of a variable, text piped into a shell, a computed command name) |
@@ -174,6 +174,12 @@ The file `policy init` writes is commented; the important settings:
 | `protect_self` | `true` | deny the agent's writes to the policy files, `~/.briefcase`, the tools' hook settings, and commands like `briefcase-ai policy off` or `claude --safe-mode` |
 | `protected_branches` | `main`, `master`, `trunk`, `production`, `prod`, `release`, `release/*` | used by `git.force-push-protected` |
 | `disable` | `[]` | preset rule ids to switch off (`briefcase-ai policy check` lists them) |
+
+The `infra.teardown` rule recognises a fixed list of delete commands. A delete
+it does not list, such as `aws lambda delete-function` or a script that calls
+a cloud API, is not asked about. It reduces accidents; it does not stop an
+agent destroying infrastructure. For that, give the agent cloud credentials
+that cannot delete production resources.
 
 Your own rules go above the preset's and the first match decides:
 

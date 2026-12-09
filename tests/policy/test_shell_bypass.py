@@ -374,6 +374,71 @@ def test_commands_that_can_send_data_out_ask(decide, command):
 
 
 @pytest.mark.parametrize("command", [
+    "terraform destroy -auto-approve", "terraform -chdir=infra destroy", "tofu destroy",
+    "terraform apply -destroy -auto-approve", "terragrunt run-all destroy", "pulumi destroy --yes",
+    "cdk destroy --force", "aws s3 rb s3://prod-backups --force", "aws s3 rm s3://prod-backups --recursive",
+    "aws cloudformation delete-stack --stack-name prod", "aws ec2 terminate-instances --instance-ids i-1",
+    "aws rds delete-db-instance --db-instance-identifier prod", "aws dynamodb delete-table --table-name t",
+    "gsutil rb gs://prod-backups", "gsutil -m rm -r gs://prod-backups", "gcloud compute instances delete vm-1",
+    "az group delete --name prod --yes", "kubectl delete namespace prod", "AWS_PROFILE=prod aws s3 rb s3://b",
+    "aws --profile prod s3 rb s3://b", "kubectl delete ns/prod", "kubectl delete namespace/prod",
+    "gsutil rm -R gs://prod", "gsutil -m rm -R gs://prod", "gcloud storage rm --recursive gs://b",
+    "gcloud storage buckets delete gs://b", "gcloud sql instances delete prod", "gcloud projects delete p",
+    "aws s3api delete-bucket --bucket b", "aws cloudformation delete-stack-set --stack-set-name s",
+    "aws cloudformation delete-stack-instances --stack-set-name s", "tofu apply --destroy",
+    "terraform apply -destroy=true", "terraform apply -destroy=1", "tofu apply --destroy=true",
+    "gcloud storage rm 'gs://b/**'", "gsutil -m rm 'gs://b/**'", "kubectl -n prod delete ns staging",
+    "kubectl delete --wait=false namespace prod", "gcloud --project p compute instances delete vm-1",
+    "kubectl -v 2 delete ns prod", "kubectl --as admin delete namespace prod",
+    "kubectl delete --cascade namespace prod",
+    "gcloud storage rm gs://b/one.txt 'gs://b/**'", "gsutil rm gs://safe/x 'gs://b/**'",
+    "kubectl delete ns prod -- --help", "terragrunt run-all destroy -- --help",
+    "aws s3 rb s3://prod --profile --help", "kubectl delete namespace prod --token --help",
+    "terraform apply -destroy -var-file --help", "gcloud compute instances delete --help",
+    "gcloud --project p storage rm 'gs://b/**'", "gsutil -o GSUtil:x=1 rm 'gs://b/**'",
+    "kubectl delete pod/web,ns/prod", "aws s3 --profile prod rb s3://b --force",
+    "aws s3 --region us-east-1 rm s3://b --recursive", "aws dynamodb --region r delete-table --table-name t",
+    "gcloud storage --project p rm 'gs://b/**'", "gcloud compute --project p instances delete vm-1",
+    "gsutil rm gs://$BUCKET/**", "gcloud storage rm \"gs://$BUCKET/**\"", "kubectl delete Namespace prod",
+    "kubectl delete NS prod", "kubectl delete ns/$NS", "kubectl delete \"namespace/$NS\"",
+    "kubectl delete pod/$P,ns/prod", "kubectl delete ns/prod-{1..3}", "kubectl delete namespaces.v1. prod",
+    "kubectl delete ns./prod", "terragrunt run -- apply -destroy", "terragrunt run --all -- apply -destroy",
+    "terraform apply -destroy=$D", "tofu apply --destroy=${DESTROY:-true}", "pulumi down --yes",
+    "terragrunt destroy-all", "terragrunt apply -destroy", "aws eks delete-cluster --name prod",
+    "aws rds delete-db-cluster --db-cluster-identifier prod", "gcloud container clusters delete prod",
+    "gcloud storage rm -r gs://b", "gcloud storage rm -R gs://b", "sudo terraform destroy",
+    "bash -c 'kubectl delete ns prod'", "strace -f aws s3 rb s3://b", "timeout 60 pulumi destroy --yes",
+    "terragrunt apply-all -destroy", "terragrunt run --working-dir apply -- apply -destroy",
+    "terraform apply --$(printf auto-approve) -destroy",
+])
+def test_infrastructure_teardown_asks(decide, command):
+    result = decide(command)
+    assert result.effect == "ask" and result.rule_id == "infra.teardown", (command, result.to_dict())
+
+
+def test_strict_denies_a_teardown_that_also_sends_data_out(home, project):
+    strict = model.merge([model.parse_layer('version = 1\npreset = "strict"\n', "user")])
+    call = engine.ToolCall("shell", command="scp terraform destroy host:/tmp/", cwd=str(project),
+                           project_dir=str(project))
+    result = engine.evaluate(strict, call)
+    assert (result.effect, result.rule_id) == ("deny", "net.exfil"), result.to_dict()
+
+
+@pytest.mark.parametrize("command", [
+    "terraform plan", "terraform apply", "terraform init", "pulumi up", "aws s3 ls", "aws s3 rm s3://b/one.txt",
+    "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
+    "terraform apply -chdir=envs/prod -refresh-only -auto-approve",
+    "tofu apply -chdir=infra -refresh-only -auto-approve",
+    "terraform apply -target=module.analytics -auto-approve", "gcloud config configurations delete default",
+    "terraform apply -destroy=false", "kubectl delete -f $DIR/ns/prod.yaml",
+    "kubectl delete -f ns/prod.yaml", "kubectl delete -k ns/prod", "kubectl delete pod -n ns web-1",
+    "gcloud storage rm gs://b/one.txt", "terraform apply -destroy=", "terraform apply -- -destroy=true",
+])
+def test_infrastructure_commands_that_do_not_tear_down_are_allowed(decide, command):
+    assert decide(command).effect == "allow", command
+
+
+@pytest.mark.parametrize("command", [
     "curl https://example.com", "curl -sSfL https://example.com -o out.html", "wget https://example.com/x.tar.gz",
     "rsync -a src/ build/", "aws s3 ls", "curl -I https://example.com",
 ])

@@ -7,7 +7,9 @@ rule with its id.
 
 - ``observe``: no rules. Every decision is logged and nothing is blocked.
 - ``guarded``: deny reading secret files and running destructive commands;
-  ask before package installs and commands that can send data out.
+  ask before common infrastructure teardown commands (a fixed list, not every
+  delete), package installs and commands that can
+  send data out.
 - ``strict``: ``guarded``, with the asks for sending data out turned into
   denies, plus: ask before ``sudo``, before writing outside the project,
   before any MCP tool and before any web fetch.
@@ -133,6 +135,8 @@ def rules(preset, settings):
                   "aws s3 cp|sync|mv", "gsutil cp|rsync|mv", "az storage",
                   "gh gist create",
               )),
+        _rule("infra.teardown", "shell", "ask",
+              "Deletes cloud infrastructure or stored data, which cannot be undone.", check="infra_teardown"),
     ]
     if strict:
         out += [
@@ -390,6 +394,88 @@ def git_force(cmd, ctx):
     return "force-push to " + (", ".join(named) if named else "a branch that could not be determined")
 
 
+# Parsed with briefcase.policy.shell.compile_pattern: flags anywhere, words in order with
+# anything between, so a global option's value in the middle does not hide the command.
+_TEARDOWN = (
+    "terraform|tofu|terragrunt destroy", "terragrunt destroy-all", "pulumi destroy|down", "cdk destroy",
+    "aws s3 rb", "aws s3 rm --recursive", "aws s3api delete-bucket",
+    "aws cloudformation delete-stack|delete-stack-set|delete-stack-instances",
+    "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
+    "aws dynamodb delete-table", "aws eks delete-cluster",
+    "gsutil rb", "gsutil rm -r|-R", "gcloud storage rm --recursive|-r|-R", "gcloud storage buckets delete",
+    "gcloud compute instances delete", "gcloud sql instances delete", "gcloud projects delete",
+    "gcloud container clusters delete", "az group delete",
+)
+_teardown_compiled: list = []
+_GO_TRUE = ("1", "t", "T", "true", "TRUE", "True")
+# kubectl flags whose value is the next word.
+_KUBECTL_VALUE_FLAGS = ("-n", "--namespace", "-f", "--filename", "-k", "--kustomize", "-l", "--selector",
+                        "--context", "--cluster", "--user", "--kubeconfig", "-o", "--output",
+                        "--field-selector", "--grace-period", "--timeout")
+
+
+def _kubectl_deletes_namespace(cmd):
+    argv, dyn = cmd.argv, cmd.dyn
+    words = []
+    skip = False
+    for arg, dynamic in zip(argv[1:], dyn[1:]):
+        if skip:
+            skip = False
+        elif arg.startswith("-") and not dynamic:
+            skip = arg in _KUBECTL_VALUE_FLAGS
+        else:
+            words.append(arg)
+    if "delete" not in words:
+        return False
+    # Any word after the verb: a global flag this list does not know may leave its value in front.
+    for word in words[words.index("delete") + 1:]:
+        for part in word.split(","):
+            # `ns/x`, `namespaces.v1./x`: the kind is the part before `/`, then before `.`.
+            if part.split("/", 1)[0].split(".", 1)[0].lower() in ("namespace", "namespaces", "ns"):
+                return True
+    return False
+
+
+def _recursive_wildcard_rm(cmd):
+    """``gsutil rm 'gs://b/**'`` and ``gcloud storage rm 'gs://b/**'``: ``**`` deletes every object."""
+    from briefcase.policy import shell
+    words = [text for text, _ in shell._positionals(cmd)]
+    # A global flag's value may sit in front of the verb, so the verb is looked for anywhere.
+    if cmd.name == "gsutil":
+        verb = "rm" in words
+    else:
+        verb = cmd.name == "gcloud" and "storage" in words and "rm" in words[words.index("storage") + 1:]
+    return verb and any("**" in word for word in words)
+
+
+def infra_teardown(cmd, ctx):
+    """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
+    from briefcase.policy import shell
+    if cmd.name in ("terraform", "tofu", "terragrunt"):
+        # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
+        # `terragrunt run -- apply -destroy` puts `--` before apply, so `--` resets the scan.
+        seen_apply = False
+        for arg, dynamic in zip(cmd.argv[1:], cmd.dyn[1:]):
+            if arg in ("apply", "apply-all") and not dynamic:
+                seen_apply = True
+            elif arg == "--" and not dynamic:
+                seen_apply = False      # what follows `--` is not apply's flags unless apply comes again
+            elif seen_apply and arg.startswith("-"):
+                name, eq, value = arg.lstrip("-").partition("=")
+                if name == "destroy" and (not eq or dynamic or value in _GO_TRUE):
+                    return f"{cmd.name} apply -destroy"
+    if cmd.name == "kubectl" and _kubectl_deletes_namespace(cmd):
+        return "kubectl delete namespace"
+    if _recursive_wildcard_rm(cmd):
+        return "recursive wildcard delete of a bucket"
+    if not _teardown_compiled:
+        _teardown_compiled.extend(shell.compile_pattern(text) for text in _TEARDOWN)
+    for pattern in _teardown_compiled:
+        if shell.stage_matches(cmd, pattern.stages[0]):
+            return f"matches `{pattern.text}`"
+    return None
+
+
 def self_command(cmd, ctx):
     """``briefcase-ai policy off|init`` and ``briefcase-ai connect --undo|--managed``, however briefcase is started."""
     argv = [a for a, d in zip(cmd.argv, cmd.dyn) if not d]
@@ -426,4 +512,5 @@ def self_command(cmd, ctx):
 CHECKS = {
     "rm_root": rm_root, "disk_destroy": disk_destroy, "pipe_to_shell": pipe_to_shell,
     "git_force_protected": git_force_protected, "git_force": git_force, "self_command": self_command,
+    "infra_teardown": infra_teardown,
 }
