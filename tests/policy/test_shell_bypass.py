@@ -408,6 +408,7 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "gcloud storage rm -r gs://b", "gcloud storage rm -R gs://b", "sudo terraform destroy",
     "bash -c 'kubectl delete ns prod'", "strace -f aws s3 rb s3://b", "timeout 60 pulumi destroy --yes",
     "terragrunt apply-all -destroy", "terragrunt run --working-dir apply -- apply -destroy",
+    "terraform apply --$(printf auto-approve) -destroy",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)

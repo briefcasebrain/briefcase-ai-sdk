@@ -457,7 +457,7 @@ def infra_teardown(cmd, ctx):
         for arg, dynamic in zip(cmd.argv[1:], cmd.dyn[1:]):
             if arg in ("apply", "apply-all") and not dynamic:
                 seen_apply = True
-            elif arg == "--":
+            elif arg == "--" and not dynamic:
                 seen_apply = False      # what follows `--` is not apply's flags unless apply comes again
             elif seen_apply and arg.startswith("-"):
                 name, eq, value = arg.lstrip("-").partition("=")
