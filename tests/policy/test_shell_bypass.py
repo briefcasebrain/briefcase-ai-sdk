@@ -407,10 +407,19 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "aws rds delete-db-cluster --db-cluster-identifier prod", "gcloud container clusters delete prod",
     "gcloud storage rm -r gs://b", "gcloud storage rm -R gs://b", "sudo terraform destroy",
     "bash -c 'kubectl delete ns prod'", "strace -f aws s3 rb s3://b", "timeout 60 pulumi destroy --yes",
+    "terragrunt apply-all -destroy", "terragrunt run --working-dir apply -- apply -destroy",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
     assert result.effect == "ask" and result.rule_id == "infra.teardown", (command, result.to_dict())
+
+
+def test_strict_denies_a_teardown_that_also_sends_data_out(home, project):
+    strict = model.merge([model.parse_layer('version = 1\npreset = "strict"\n', "user")])
+    call = engine.ToolCall("shell", command="scp terraform destroy host:/tmp/", cwd=str(project),
+                           project_dir=str(project))
+    result = engine.evaluate(strict, call)
+    assert (result.effect, result.rule_id) == ("deny", "net.exfil"), result.to_dict()
 
 
 @pytest.mark.parametrize("command", [

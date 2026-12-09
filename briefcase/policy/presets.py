@@ -452,13 +452,13 @@ def infra_teardown(cmd, ctx):
     from briefcase.policy import shell
     if cmd.name in ("terraform", "tofu", "terragrunt"):
         # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
-        # `terragrunt run -- apply -destroy` puts `--` before apply, so `--` only ends the scan after it.
+        # `terragrunt run -- apply -destroy` puts `--` before apply, so `--` resets the scan.
         seen_apply = False
         for arg, dynamic in zip(cmd.argv[1:], cmd.dyn[1:]):
-            if arg == "apply" and not dynamic:
+            if arg in ("apply", "apply-all") and not dynamic:
                 seen_apply = True
-            elif arg == "--" and seen_apply:
-                break
+            elif arg == "--":
+                seen_apply = False      # what follows `--` is not apply's flags unless apply comes again
             elif seen_apply and arg.startswith("-"):
                 name, eq, value = arg.lstrip("-").partition("=")
                 if name == "destroy" and (not eq or dynamic or value in _GO_TRUE):
