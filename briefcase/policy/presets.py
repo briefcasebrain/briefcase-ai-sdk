@@ -393,19 +393,60 @@ def git_force(cmd, ctx):
     return "force-push to " + (", ".join(named) if named else "a branch that could not be determined")
 
 
-# Read by the pattern matcher in briefcase.policy.shell: positionals in order, flags anywhere.
+# Parsed with briefcase.policy.shell.compile_pattern. Flags may appear anywhere; the
+# subcommand words must be adjacent, so `az group lock delete` is not `az group delete`.
 _TEARDOWN = (
     "terraform|tofu|terragrunt destroy", "pulumi destroy", "cdk destroy",
     "aws s3 rb", "aws s3 rm --recursive", "aws s3api delete-bucket",
     "aws cloudformation delete-stack|delete-stack-set|delete-stack-instances",
     "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
     "aws dynamodb delete-table", "aws eks delete-cluster",
-    "gsutil rb", "gsutil rm -r|-R", "gcloud storage rm --recursive|-r|-R", "gcloud storage buckets delete",
+    "gsutil rb", "gsutil rm -r|-R", "gsutil rm *[*][*]*",
+    "gcloud storage rm --recursive|-r|-R", "gcloud storage rm *[*][*]*", "gcloud storage buckets delete",
     "gcloud compute instances delete", "gcloud sql instances delete", "gcloud projects delete",
     "gcloud container clusters delete", "az group delete",
-    "kubectl delete namespace|namespaces|ns|namespace/*|namespaces/*|ns/*",
 )
 _teardown_compiled: list = []
+_GO_TRUE = ("", "1", "t", "T", "true", "TRUE", "True")
+# kubectl flags whose value is the next word.
+_KUBECTL_VALUE_FLAGS = ("-n", "--namespace", "-f", "--filename", "-k", "--kustomize", "-l", "--selector",
+                        "--context", "--cluster", "--user", "--kubeconfig", "-o", "--output",
+                        "--field-selector", "--grace-period", "--timeout", "--cascade")
+
+
+def _adjacent(cmd, stage):
+    from briefcase.policy import shell
+    names, flags, words = stage
+    if not shell._name_matches(cmd, names):
+        return False
+    if not all(shell._flag_present(cmd.argv[1:], cmd.dyn[1:], alternatives) for alternatives in flags):
+        return False
+    have = shell._positionals(cmd)
+    if have[:1] == [("help", False)]:
+        return False
+    for i in range(len(have) - len(words) + 1):
+        if all(shell._positional_matches(cmd, have[i + j][0], have[i + j][1], words[j]) for j in range(len(words))):
+            return True
+    return False
+
+
+def _kubectl_deletes_namespace(cmd):
+    argv, dyn = cmd.argv, cmd.dyn
+    words = []
+    skip = False
+    for arg, dynamic in zip(argv[1:], dyn[1:]):
+        if skip:
+            skip = False
+        elif dynamic:
+            words.append(None)
+        elif arg.startswith("-"):
+            skip = arg in _KUBECTL_VALUE_FLAGS
+        else:
+            words.append(arg)
+    if words[:1] != ["delete"] or len(words) < 2 or words[1] is None:
+        return False
+    kind = words[1].split("/", 1)[0]
+    return any(k in ("namespace", "namespaces", "ns") for k in kind.split(","))
 
 
 def infra_teardown(cmd, ctx):
@@ -413,13 +454,17 @@ def infra_teardown(cmd, ctx):
     from briefcase.policy import shell
     if cmd.name in ("terraform", "tofu", "terragrunt"):
         args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
-        # `-destroy` is one Go-style flag; the pattern matcher would read it as a cluster of letters.
-        if "apply" in args and ("-destroy" in args or "--destroy" in args):
-            return f"{cmd.name} apply -destroy"
+        # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
+        for arg in args:
+            name, _, value = arg.lstrip("-").partition("=")
+            if "apply" in args and arg.startswith("-") and name == "destroy" and value in _GO_TRUE:
+                return f"{cmd.name} apply -destroy"
+    if cmd.name == "kubectl" and _kubectl_deletes_namespace(cmd):
+        return "kubectl delete namespace"
     if not _teardown_compiled:
         _teardown_compiled.extend(shell.compile_pattern(text) for text in _TEARDOWN)
     for pattern in _teardown_compiled:
-        if shell.stage_matches(cmd, pattern.stages[0]):
+        if _adjacent(cmd, pattern.stages[0]):
             return f"matches `{pattern.text}`"
     return None
 

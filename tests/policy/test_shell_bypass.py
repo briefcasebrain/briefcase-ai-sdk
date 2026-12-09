@@ -386,6 +386,9 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "gcloud storage buckets delete gs://b", "gcloud sql instances delete prod", "gcloud projects delete p",
     "aws s3api delete-bucket --bucket b", "aws cloudformation delete-stack-set --stack-set-name s",
     "aws cloudformation delete-stack-instances --stack-set-name s", "tofu apply --destroy",
+    "terraform apply -destroy=true", "terraform apply -destroy=1", "tofu apply --destroy=true",
+    "gcloud storage rm 'gs://b/**'", "gsutil -m rm 'gs://b/**'", "kubectl -n prod delete ns staging",
+    "kubectl delete --wait=false namespace prod", "gcloud --project p compute instances delete vm-1",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
@@ -397,6 +400,10 @@ def test_infrastructure_teardown_asks(decide, command):
     "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
     "terraform apply -chdir=envs/prod -refresh-only -auto-approve", "tofu apply -chdir=infra -refresh-only -auto-approve",
     "terraform apply -target=module.analytics -auto-approve", "gcloud config configurations delete default",
+    "terraform apply -destroy=false", "az group lock delete -n x -g prod",
+    "gcloud storage buckets notifications delete gs://b", "gcloud help compute instances delete",
+    "kubectl delete -f ns/prod.yaml", "kubectl delete -k ns/prod", "kubectl delete pod -n ns web-1",
+    "gcloud storage rm gs://b/one.txt",
 ])
 def test_infrastructure_commands_that_do_not_tear_down_are_allowed(decide, command):
     assert decide(command).effect == "allow", command
