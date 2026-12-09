@@ -112,8 +112,6 @@ def rules(preset, settings):
               "Force-push (or delete) of a protected branch.", check="git_force_protected"),
         _rule("git.force-push", "shell", "ask",
               "Force-push rewrites history on the remote.", check="git_force"),
-        _rule("infra.teardown", "shell", "ask",
-              "Deletes cloud infrastructure or stored data, which cannot be undone.", check="infra_teardown"),
         _rule("pkg.install", "shell", "ask",
               "Installs packages, which runs code from the internet on this machine.",
               command=(
@@ -136,6 +134,8 @@ def rules(preset, settings):
                   "aws s3 cp|sync|mv", "gsutil cp|rsync|mv", "az storage",
                   "gh gist create",
               )),
+        _rule("infra.teardown", "shell", "ask",
+              "Deletes cloud infrastructure or stored data, which cannot be undone.", check="infra_teardown"),
     ]
     if strict:
         out += [
@@ -396,7 +396,7 @@ def git_force(cmd, ctx):
 # Parsed with briefcase.policy.shell.compile_pattern: flags anywhere, words in order with
 # anything between, so a global option's value in the middle does not hide the command.
 _TEARDOWN = (
-    "terraform|tofu|terragrunt destroy", "pulumi destroy", "cdk destroy",
+    "terraform|tofu|terragrunt destroy", "terragrunt destroy-all", "pulumi destroy|down", "cdk destroy",
     "aws s3 rb", "aws s3 rm --recursive", "aws s3api delete-bucket",
     "aws cloudformation delete-stack|delete-stack-set|delete-stack-instances",
     "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
@@ -420,9 +420,7 @@ def _kubectl_deletes_namespace(cmd):
     for arg, dynamic in zip(argv[1:], dyn[1:]):
         if skip:
             skip = False
-        elif dynamic:
-            words.append(None)
-        elif arg.startswith("-"):
+        elif arg.startswith("-") and not dynamic:
             skip = arg in _KUBECTL_VALUE_FLAGS
         else:
             words.append(arg)
@@ -430,8 +428,9 @@ def _kubectl_deletes_namespace(cmd):
         return False
     # Any word after the verb: a global flag this list does not know may leave its value in front.
     for word in words[words.index("delete") + 1:]:
-        for part in (word or "").split(","):
-            if part.split("/", 1)[0].lower() in ("namespace", "namespaces", "ns"):
+        for part in word.split(","):
+            # `ns/x`, `namespaces.v1./x`: the kind is the part before `/`, then before `.`.
+            if part.split("/", 1)[0].split(".", 1)[0].lower() in ("namespace", "namespaces", "ns"):
                 return True
     return False
 
@@ -451,15 +450,19 @@ def _recursive_wildcard_rm(cmd):
 def infra_teardown(cmd, ctx):
     """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
     from briefcase.policy import shell
-    args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
-    if cmd.name in ("terraform", "tofu", "terragrunt") and "apply" in args:
+    if cmd.name in ("terraform", "tofu", "terragrunt"):
         # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
-        for arg in args:
-            if arg == "--":
+        # `terragrunt run -- apply -destroy` puts `--` before apply, so `--` only ends the scan after it.
+        seen_apply = False
+        for arg, dynamic in zip(cmd.argv[1:], cmd.dyn[1:]):
+            if arg == "apply" and not dynamic:
+                seen_apply = True
+            elif arg == "--" and seen_apply:
                 break
-            name, eq, value = arg.lstrip("-").partition("=")
-            if arg.startswith("-") and name == "destroy" and (not eq or value in _GO_TRUE):
-                return f"{cmd.name} apply -destroy"
+            elif seen_apply and arg.startswith("-"):
+                name, eq, value = arg.lstrip("-").partition("=")
+                if name == "destroy" and (not eq or dynamic or value in _GO_TRUE):
+                    return f"{cmd.name} apply -destroy"
     if cmd.name == "kubectl" and _kubectl_deletes_namespace(cmd):
         return "kubectl delete namespace"
     if _recursive_wildcard_rm(cmd):

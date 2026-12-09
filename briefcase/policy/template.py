@@ -14,7 +14,8 @@ version = 1
 # The built-in rules this policy starts from:
 #   "observe"  no rules; every tool call is logged and nothing is blocked
 #   "guarded"  deny reading credential files and destructive commands;
-#              ask before package installs and commands that can send data out
+#              ask before infrastructure teardown, package installs and
+#              commands that can send data out
 #   "strict"   guarded, plus: ask before sudo, writes outside the project,
 #              any MCP tool and any web request; sending data out is denied
 preset = "{preset}"

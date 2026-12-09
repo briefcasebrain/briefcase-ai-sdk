@@ -399,7 +399,14 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "aws s3 --region us-east-1 rm s3://b --recursive", "aws dynamodb --region r delete-table --table-name t",
     "gcloud storage --project p rm 'gs://b/**'", "gcloud compute --project p instances delete vm-1",
     "gsutil rm gs://$BUCKET/**", "gcloud storage rm \"gs://$BUCKET/**\"", "kubectl delete Namespace prod",
-    "kubectl delete NS prod",
+    "kubectl delete NS prod", "kubectl delete ns/$NS", "kubectl delete \"namespace/$NS\"",
+    "kubectl delete pod/$P,ns/prod", "kubectl delete ns/prod-{1..3}", "kubectl delete namespaces.v1. prod",
+    "kubectl delete ns./prod", "terragrunt run -- apply -destroy", "terragrunt run --all -- apply -destroy",
+    "terraform apply -destroy=$D", "tofu apply --destroy=${DESTROY:-true}", "pulumi down --yes",
+    "terragrunt destroy-all", "terragrunt apply -destroy", "aws eks delete-cluster --name prod",
+    "aws rds delete-db-cluster --db-cluster-identifier prod", "gcloud container clusters delete prod",
+    "gcloud storage rm -r gs://b", "gcloud storage rm -R gs://b", "sudo terraform destroy",
+    "bash -c 'kubectl delete ns prod'", "strace -f aws s3 rb s3://b", "timeout 60 pulumi destroy --yes",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
@@ -411,7 +418,7 @@ def test_infrastructure_teardown_asks(decide, command):
     "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
     "terraform apply -chdir=envs/prod -refresh-only -auto-approve", "tofu apply -chdir=infra -refresh-only -auto-approve",
     "terraform apply -target=module.analytics -auto-approve", "gcloud config configurations delete default",
-    "terraform apply -destroy=false",
+    "terraform apply -destroy=false", "kubectl delete -f $DIR/ns/prod.yaml",
     "kubectl delete -f ns/prod.yaml", "kubectl delete -k ns/prod", "kubectl delete pod -n ns web-1",
     "gcloud storage rm gs://b/one.txt", "terraform apply -destroy=", "terraform apply -- -destroy=true",
 ])
