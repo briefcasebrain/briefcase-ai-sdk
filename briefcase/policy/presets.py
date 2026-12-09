@@ -446,9 +446,9 @@ def _kubectl_deletes_namespace(cmd):
         return False
     # Any word after the verb: a global flag this list does not know may leave its value in front.
     for word in words[words.index("delete") + 1:]:
-        kind = (word or "").split("/", 1)[0]
-        if any(k in ("namespace", "namespaces", "ns") for k in kind.split(",")):
-            return True
+        for part in (word or "").split(","):
+            if part.split("/", 1)[0] in ("namespace", "namespaces", "ns"):
+                return True
     return False
 
 
@@ -456,10 +456,11 @@ def _recursive_wildcard_rm(cmd):
     """``gsutil rm 'gs://b/**'`` and ``gcloud storage rm 'gs://b/**'``: ``**`` deletes every object."""
     from briefcase.policy import shell
     words = [text for text, dynamic in shell._positionals(cmd) if not dynamic]
+    # A global flag's value may sit in front of the verb, so the verb is looked for anywhere.
     if cmd.name == "gsutil":
-        verb = words[:1] == ["rm"]
+        verb = "rm" in words
     else:
-        verb = cmd.name == "gcloud" and words[:2] == ["storage", "rm"]
+        verb = cmd.name == "gcloud" and any(words[i:i + 2] == ["storage", "rm"] for i in range(len(words)))
     return verb and any("**" in word for word in words)
 
 
@@ -467,9 +468,6 @@ def infra_teardown(cmd, ctx):
     """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
     from briefcase.policy import shell
     args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
-    options = args[:args.index("--")] if "--" in args else args
-    if "--help" in options or "-help" in options:
-        return None
     if cmd.name in ("terraform", "tofu", "terragrunt") and "apply" in args:
         # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
         for arg in args:

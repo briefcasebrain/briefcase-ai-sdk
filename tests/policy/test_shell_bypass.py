@@ -392,6 +392,10 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "kubectl -v 2 delete ns prod", "kubectl --as admin delete namespace prod", "kubectl delete --cascade namespace prod",
     "gcloud storage rm gs://b/one.txt 'gs://b/**'", "gsutil rm gs://safe/x 'gs://b/**'",
     "kubectl delete ns prod -- --help", "terragrunt run-all destroy -- --help",
+    "aws s3 rb s3://prod --profile --help", "kubectl delete namespace prod --token --help",
+    "terraform apply -destroy -var-file --help", "gcloud compute instances delete --help",
+    "gcloud --project p storage rm 'gs://b/**'", "gsutil -o GSUtil:x=1 rm 'gs://b/**'",
+    "kubectl delete pod/web,ns/prod",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
@@ -407,7 +411,6 @@ def test_infrastructure_teardown_asks(decide, command):
     "gcloud storage buckets notifications delete gs://b", "gcloud help compute instances delete",
     "kubectl delete -f ns/prod.yaml", "kubectl delete -k ns/prod", "kubectl delete pod -n ns web-1",
     "gcloud storage rm gs://b/one.txt", "terraform apply -destroy=", "terraform apply -- -destroy=true",
-    "gcloud compute instances delete --help", "terraform destroy -help",
 ])
 def test_infrastructure_commands_that_do_not_tear_down_are_allowed(decide, command):
     assert decide(command).effect == "allow", command
