@@ -391,6 +391,7 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "kubectl delete --wait=false namespace prod", "gcloud --project p compute instances delete vm-1",
     "kubectl -v 2 delete ns prod", "kubectl --as admin delete namespace prod", "kubectl delete --cascade namespace prod",
     "gcloud storage rm gs://b/one.txt 'gs://b/**'", "gsutil rm gs://safe/x 'gs://b/**'",
+    "kubectl delete ns prod -- --help", "terragrunt run-all destroy -- --help",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)

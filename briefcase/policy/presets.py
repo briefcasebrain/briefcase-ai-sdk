@@ -467,7 +467,8 @@ def infra_teardown(cmd, ctx):
     """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
     from briefcase.policy import shell
     args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
-    if "--help" in args or "-help" in args:
+    options = args[:args.index("--")] if "--" in args else args
+    if "--help" in options or "-help" in options:
         return None
     if cmd.name in ("terraform", "tofu", "terragrunt") and "apply" in args:
         # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
