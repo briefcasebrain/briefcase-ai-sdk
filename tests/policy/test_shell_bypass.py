@@ -395,7 +395,11 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "aws s3 rb s3://prod --profile --help", "kubectl delete namespace prod --token --help",
     "terraform apply -destroy -var-file --help", "gcloud compute instances delete --help",
     "gcloud --project p storage rm 'gs://b/**'", "gsutil -o GSUtil:x=1 rm 'gs://b/**'",
-    "kubectl delete pod/web,ns/prod",
+    "kubectl delete pod/web,ns/prod", "aws s3 --profile prod rb s3://b --force",
+    "aws s3 --region us-east-1 rm s3://b --recursive", "aws dynamodb --region r delete-table --table-name t",
+    "gcloud storage --project p rm 'gs://b/**'", "gcloud compute --project p instances delete vm-1",
+    "gsutil rm gs://$BUCKET/**", "gcloud storage rm \"gs://$BUCKET/**\"", "kubectl delete Namespace prod",
+    "kubectl delete NS prod",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
@@ -407,8 +411,7 @@ def test_infrastructure_teardown_asks(decide, command):
     "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
     "terraform apply -chdir=envs/prod -refresh-only -auto-approve", "tofu apply -chdir=infra -refresh-only -auto-approve",
     "terraform apply -target=module.analytics -auto-approve", "gcloud config configurations delete default",
-    "terraform apply -destroy=false", "az group lock delete -n x -g prod",
-    "gcloud storage buckets notifications delete gs://b", "gcloud help compute instances delete",
+    "terraform apply -destroy=false",
     "kubectl delete -f ns/prod.yaml", "kubectl delete -k ns/prod", "kubectl delete pod -n ns web-1",
     "gcloud storage rm gs://b/one.txt", "terraform apply -destroy=", "terraform apply -- -destroy=true",
 ])

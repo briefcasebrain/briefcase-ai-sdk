@@ -393,8 +393,8 @@ def git_force(cmd, ctx):
     return "force-push to " + (", ".join(named) if named else "a branch that could not be determined")
 
 
-# Parsed with briefcase.policy.shell.compile_pattern. Flags may appear anywhere; the
-# subcommand words must be adjacent, so `az group lock delete` is not `az group delete`.
+# Parsed with briefcase.policy.shell.compile_pattern: flags anywhere, words in order with
+# anything between, so a global option's value in the middle does not hide the command.
 _TEARDOWN = (
     "terraform|tofu|terragrunt destroy", "pulumi destroy", "cdk destroy",
     "aws s3 rb", "aws s3 rm --recursive", "aws s3api delete-bucket",
@@ -411,22 +411,6 @@ _GO_TRUE = ("1", "t", "T", "true", "TRUE", "True")
 _KUBECTL_VALUE_FLAGS = ("-n", "--namespace", "-f", "--filename", "-k", "--kustomize", "-l", "--selector",
                         "--context", "--cluster", "--user", "--kubeconfig", "-o", "--output",
                         "--field-selector", "--grace-period", "--timeout")
-
-
-def _adjacent(cmd, stage):
-    from briefcase.policy import shell
-    names, flags, words = stage
-    if not shell._name_matches(cmd, names):
-        return False
-    if not all(shell._flag_present(cmd.argv[1:], cmd.dyn[1:], alternatives) for alternatives in flags):
-        return False
-    have = shell._positionals(cmd)
-    if have[:1] == [("help", False)]:
-        return False
-    for i in range(len(have) - len(words) + 1):
-        if all(shell._positional_matches(cmd, have[i + j][0], have[i + j][1], words[j]) for j in range(len(words))):
-            return True
-    return False
 
 
 def _kubectl_deletes_namespace(cmd):
@@ -447,7 +431,7 @@ def _kubectl_deletes_namespace(cmd):
     # Any word after the verb: a global flag this list does not know may leave its value in front.
     for word in words[words.index("delete") + 1:]:
         for part in (word or "").split(","):
-            if part.split("/", 1)[0] in ("namespace", "namespaces", "ns"):
+            if part.split("/", 1)[0].lower() in ("namespace", "namespaces", "ns"):
                 return True
     return False
 
@@ -455,12 +439,12 @@ def _kubectl_deletes_namespace(cmd):
 def _recursive_wildcard_rm(cmd):
     """``gsutil rm 'gs://b/**'`` and ``gcloud storage rm 'gs://b/**'``: ``**`` deletes every object."""
     from briefcase.policy import shell
-    words = [text for text, dynamic in shell._positionals(cmd) if not dynamic]
+    words = [text for text, _ in shell._positionals(cmd)]
     # A global flag's value may sit in front of the verb, so the verb is looked for anywhere.
     if cmd.name == "gsutil":
         verb = "rm" in words
     else:
-        verb = cmd.name == "gcloud" and any(words[i:i + 2] == ["storage", "rm"] for i in range(len(words)))
+        verb = cmd.name == "gcloud" and "storage" in words and "rm" in words[words.index("storage") + 1:]
     return verb and any("**" in word for word in words)
 
 
@@ -483,7 +467,7 @@ def infra_teardown(cmd, ctx):
     if not _teardown_compiled:
         _teardown_compiled.extend(shell.compile_pattern(text) for text in _TEARDOWN)
     for pattern in _teardown_compiled:
-        if _adjacent(cmd, pattern.stages[0]):
+        if shell.stage_matches(cmd, pattern.stages[0]):
             return f"matches `{pattern.text}`"
     return None
 
