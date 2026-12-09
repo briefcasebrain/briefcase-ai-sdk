@@ -7,7 +7,8 @@ rule with its id.
 
 - ``observe``: no rules. Every decision is logged and nothing is blocked.
 - ``guarded``: deny reading secret files and running destructive commands;
-  ask before package installs and commands that can send data out.
+  ask before infrastructure teardown, package installs and commands that can
+  send data out.
 - ``strict``: ``guarded``, with the asks for sending data out turned into
   denies, plus: ask before ``sudo``, before writing outside the project,
   before any MCP tool and before any web fetch.
@@ -111,6 +112,17 @@ def rules(preset, settings):
               "Force-push (or delete) of a protected branch.", check="git_force_protected"),
         _rule("git.force-push", "shell", "ask",
               "Force-push rewrites history on the remote.", check="git_force"),
+        _rule("infra.teardown", "shell", "ask",
+              "Deletes cloud infrastructure or stored data, which cannot be undone.",
+              command=(
+                  "terraform|tofu|terragrunt destroy", "terraform|tofu|terragrunt apply --destroy|-destroy",
+                  "pulumi destroy", "cdk destroy",
+                  "aws s3 rb", "aws s3 rm --recursive", "aws cloudformation delete-stack",
+                  "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
+                  "aws dynamodb delete-table", "aws eks delete-cluster",
+                  "gsutil rb", "gsutil rm -r", "gcloud * delete", "az group delete",
+                  "kubectl delete namespace|namespaces|ns",
+              )),
         _rule("pkg.install", "shell", "ask",
               "Installs packages, which runs code from the internet on this machine.",
               command=(

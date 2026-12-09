@@ -374,6 +374,28 @@ def test_commands_that_can_send_data_out_ask(decide, command):
 
 
 @pytest.mark.parametrize("command", [
+    "terraform destroy -auto-approve", "terraform -chdir=infra destroy", "tofu destroy",
+    "terraform apply -destroy -auto-approve", "terragrunt run-all destroy", "pulumi destroy --yes",
+    "cdk destroy --force", "aws s3 rb s3://prod-backups --force", "aws s3 rm s3://prod-backups --recursive",
+    "aws cloudformation delete-stack --stack-name prod", "aws ec2 terminate-instances --instance-ids i-1",
+    "aws rds delete-db-instance --db-instance-identifier prod", "aws dynamodb delete-table --table-name t",
+    "gsutil rb gs://prod-backups", "gsutil -m rm -r gs://prod-backups", "gcloud compute instances delete vm-1",
+    "az group delete --name prod --yes", "kubectl delete namespace prod", "AWS_PROFILE=prod aws s3 rb s3://b",
+])
+def test_infrastructure_teardown_asks(decide, command):
+    result = decide(command)
+    assert result.effect == "ask" and result.rule_id == "infra.teardown", (command, result.to_dict())
+
+
+@pytest.mark.parametrize("command", [
+    "terraform plan", "terraform apply", "terraform init", "pulumi up", "aws s3 ls", "aws s3 rm s3://b/one.txt",
+    "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
+])
+def test_infrastructure_commands_that_do_not_tear_down_are_allowed(decide, command):
+    assert decide(command).effect == "allow", command
+
+
+@pytest.mark.parametrize("command", [
     "curl https://example.com", "curl -sSfL https://example.com -o out.html", "wget https://example.com/x.tar.gz",
     "rsync -a src/ build/", "aws s3 ls", "curl -I https://example.com",
 ])

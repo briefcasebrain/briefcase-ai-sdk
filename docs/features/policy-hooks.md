@@ -166,7 +166,7 @@ The file `policy init` writes is commented; the important settings:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `preset` | `guarded` | `observe`: no rules, log only. `guarded`: deny secret files, recursive deletes of `/`, `~` or system directories, disk writes, `curl \| sh`, force-push to protected branches; ask for package installs, force-push elsewhere and commands that can send data out. `strict`: guarded, plus deny instead of ask for sending data out, and ask for `sudo`, writes outside the project, every MCP tool and every web request. |
+| `preset` | `guarded` | `observe`: no rules, log only. `guarded`: deny secret files, recursive deletes of `/`, `~` or system directories, disk writes, `curl \| sh`, force-push to protected branches; ask for infrastructure teardown (`terraform destroy`, `aws s3 rb`, `kubectl delete namespace` and similar), package installs, force-push elsewhere and commands that can send data out. `strict`: guarded, plus deny instead of ask for sending data out, and ask for `sudo`, writes outside the project, every MCP tool and every web request. |
 | `mode` | `enforce` (`observe` for that preset) | `observe` logs what would happen and blocks nothing |
 | `fail_closed` | `false` | see [Failure modes](#limits-and-failure-modes) |
 | `on_unparseable` | `ask` (`allow` observe, `deny` strict) | a shell line that cannot be analysed (eval of a variable, text piped into a shell, a computed command name) |
