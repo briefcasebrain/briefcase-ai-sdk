@@ -381,6 +381,11 @@ def test_commands_that_can_send_data_out_ask(decide, command):
     "aws rds delete-db-instance --db-instance-identifier prod", "aws dynamodb delete-table --table-name t",
     "gsutil rb gs://prod-backups", "gsutil -m rm -r gs://prod-backups", "gcloud compute instances delete vm-1",
     "az group delete --name prod --yes", "kubectl delete namespace prod", "AWS_PROFILE=prod aws s3 rb s3://b",
+    "aws --profile prod s3 rb s3://b", "kubectl delete ns/prod", "kubectl delete namespace/prod",
+    "gsutil rm -R gs://prod", "gsutil -m rm -R gs://prod", "gcloud storage rm --recursive gs://b",
+    "gcloud storage buckets delete gs://b", "gcloud sql instances delete prod", "gcloud projects delete p",
+    "aws s3api delete-bucket --bucket b", "aws cloudformation delete-stack-set --stack-set-name s",
+    "aws cloudformation delete-stack-instances --stack-set-name s", "tofu apply --destroy",
 ])
 def test_infrastructure_teardown_asks(decide, command):
     result = decide(command)
@@ -390,6 +395,8 @@ def test_infrastructure_teardown_asks(decide, command):
 @pytest.mark.parametrize("command", [
     "terraform plan", "terraform apply", "terraform init", "pulumi up", "aws s3 ls", "aws s3 rm s3://b/one.txt",
     "gsutil ls gs://b", "gcloud compute instances list", "kubectl delete pod web-1", "kubectl get ns",
+    "terraform apply -chdir=envs/prod -refresh-only -auto-approve", "tofu apply -chdir=infra -refresh-only -auto-approve",
+    "terraform apply -target=module.analytics -auto-approve", "gcloud config configurations delete default",
 ])
 def test_infrastructure_commands_that_do_not_tear_down_are_allowed(decide, command):
     assert decide(command).effect == "allow", command

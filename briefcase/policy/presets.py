@@ -113,16 +113,7 @@ def rules(preset, settings):
         _rule("git.force-push", "shell", "ask",
               "Force-push rewrites history on the remote.", check="git_force"),
         _rule("infra.teardown", "shell", "ask",
-              "Deletes cloud infrastructure or stored data, which cannot be undone.",
-              command=(
-                  "terraform|tofu|terragrunt destroy", "terraform|tofu|terragrunt apply --destroy|-destroy",
-                  "pulumi destroy", "cdk destroy",
-                  "aws s3 rb", "aws s3 rm --recursive", "aws cloudformation delete-stack",
-                  "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
-                  "aws dynamodb delete-table", "aws eks delete-cluster",
-                  "gsutil rb", "gsutil rm -r", "gcloud * delete", "az group delete",
-                  "kubectl delete namespace|namespaces|ns",
-              )),
+              "Deletes cloud infrastructure or stored data, which cannot be undone.", check="infra_teardown"),
         _rule("pkg.install", "shell", "ask",
               "Installs packages, which runs code from the internet on this machine.",
               command=(
@@ -402,6 +393,37 @@ def git_force(cmd, ctx):
     return "force-push to " + (", ".join(named) if named else "a branch that could not be determined")
 
 
+# Read by the pattern matcher in briefcase.policy.shell: positionals in order, flags anywhere.
+_TEARDOWN = (
+    "terraform|tofu|terragrunt destroy", "pulumi destroy", "cdk destroy",
+    "aws s3 rb", "aws s3 rm --recursive", "aws s3api delete-bucket",
+    "aws cloudformation delete-stack|delete-stack-set|delete-stack-instances",
+    "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
+    "aws dynamodb delete-table", "aws eks delete-cluster",
+    "gsutil rb", "gsutil rm -r|-R", "gcloud storage rm --recursive|-r|-R", "gcloud storage buckets delete",
+    "gcloud compute instances delete", "gcloud sql instances delete", "gcloud projects delete",
+    "gcloud container clusters delete", "az group delete",
+    "kubectl delete namespace|namespaces|ns|namespace/*|namespaces/*|ns/*",
+)
+_teardown_compiled: list = []
+
+
+def infra_teardown(cmd, ctx):
+    """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
+    from briefcase.policy import shell
+    if cmd.name in ("terraform", "tofu", "terragrunt"):
+        args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
+        # `-destroy` is one Go-style flag; the pattern matcher would read it as a cluster of letters.
+        if "apply" in args and ("-destroy" in args or "--destroy" in args):
+            return f"{cmd.name} apply -destroy"
+    if not _teardown_compiled:
+        _teardown_compiled.extend(shell.compile_pattern(text) for text in _TEARDOWN)
+    for pattern in _teardown_compiled:
+        if shell.stage_matches(cmd, pattern.stages[0]):
+            return f"matches `{pattern.text}`"
+    return None
+
+
 def self_command(cmd, ctx):
     """``briefcase-ai policy off|init`` and ``briefcase-ai connect --undo|--managed``, however briefcase is started."""
     argv = [a for a, d in zip(cmd.argv, cmd.dyn) if not d]
@@ -438,4 +460,5 @@ def self_command(cmd, ctx):
 CHECKS = {
     "rm_root": rm_root, "disk_destroy": disk_destroy, "pipe_to_shell": pipe_to_shell,
     "git_force_protected": git_force_protected, "git_force": git_force, "self_command": self_command,
+    "infra_teardown": infra_teardown,
 }
