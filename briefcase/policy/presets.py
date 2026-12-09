@@ -7,7 +7,8 @@ rule with its id.
 
 - ``observe``: no rules. Every decision is logged and nothing is blocked.
 - ``guarded``: deny reading secret files and running destructive commands;
-  ask before infrastructure teardown, package installs and commands that can
+  ask before common infrastructure teardown commands (a fixed list, not every
+  delete), package installs and commands that can
   send data out.
 - ``strict``: ``guarded``, with the asks for sending data out turned into
   denies, plus: ask before ``sudo``, before writing outside the project,
