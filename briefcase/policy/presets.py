@@ -401,17 +401,16 @@ _TEARDOWN = (
     "aws cloudformation delete-stack|delete-stack-set|delete-stack-instances",
     "aws ec2 terminate-instances", "aws rds delete-db-instance|delete-db-cluster",
     "aws dynamodb delete-table", "aws eks delete-cluster",
-    "gsutil rb", "gsutil rm -r|-R", "gsutil rm *[*][*]*",
-    "gcloud storage rm --recursive|-r|-R", "gcloud storage rm *[*][*]*", "gcloud storage buckets delete",
+    "gsutil rb", "gsutil rm -r|-R", "gcloud storage rm --recursive|-r|-R", "gcloud storage buckets delete",
     "gcloud compute instances delete", "gcloud sql instances delete", "gcloud projects delete",
     "gcloud container clusters delete", "az group delete",
 )
 _teardown_compiled: list = []
-_GO_TRUE = ("", "1", "t", "T", "true", "TRUE", "True")
+_GO_TRUE = ("1", "t", "T", "true", "TRUE", "True")
 # kubectl flags whose value is the next word.
 _KUBECTL_VALUE_FLAGS = ("-n", "--namespace", "-f", "--filename", "-k", "--kustomize", "-l", "--selector",
                         "--context", "--cluster", "--user", "--kubeconfig", "-o", "--output",
-                        "--field-selector", "--grace-period", "--timeout", "--cascade")
+                        "--field-selector", "--grace-period", "--timeout")
 
 
 def _adjacent(cmd, stage):
@@ -443,24 +442,45 @@ def _kubectl_deletes_namespace(cmd):
             skip = arg in _KUBECTL_VALUE_FLAGS
         else:
             words.append(arg)
-    if words[:1] != ["delete"] or len(words) < 2 or words[1] is None:
+    if "delete" not in words:
         return False
-    kind = words[1].split("/", 1)[0]
-    return any(k in ("namespace", "namespaces", "ns") for k in kind.split(","))
+    # Any word after the verb: a global flag this list does not know may leave its value in front.
+    for word in words[words.index("delete") + 1:]:
+        kind = (word or "").split("/", 1)[0]
+        if any(k in ("namespace", "namespaces", "ns") for k in kind.split(",")):
+            return True
+    return False
+
+
+def _recursive_wildcard_rm(cmd):
+    """``gsutil rm 'gs://b/**'`` and ``gcloud storage rm 'gs://b/**'``: ``**`` deletes every object."""
+    from briefcase.policy import shell
+    words = [text for text, dynamic in shell._positionals(cmd) if not dynamic]
+    if cmd.name == "gsutil":
+        verb = words[:1] == ["rm"]
+    else:
+        verb = cmd.name == "gcloud" and words[:2] == ["storage", "rm"]
+    return verb and any("**" in word for word in words)
 
 
 def infra_teardown(cmd, ctx):
     """IaC destroys and cloud deletes of stacks, buckets, databases, clusters and namespaces."""
     from briefcase.policy import shell
-    if cmd.name in ("terraform", "tofu", "terragrunt"):
-        args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
+    args = [a for a, d in zip(cmd.argv[1:], cmd.dyn[1:]) if not d]
+    if "--help" in args or "-help" in args:
+        return None
+    if cmd.name in ("terraform", "tofu", "terragrunt") and "apply" in args:
         # `-destroy` is one Go flag (`-destroy=true` too); the pattern matcher would read it as letters.
         for arg in args:
-            name, _, value = arg.lstrip("-").partition("=")
-            if "apply" in args and arg.startswith("-") and name == "destroy" and value in _GO_TRUE:
+            if arg == "--":
+                break
+            name, eq, value = arg.lstrip("-").partition("=")
+            if arg.startswith("-") and name == "destroy" and (not eq or value in _GO_TRUE):
                 return f"{cmd.name} apply -destroy"
     if cmd.name == "kubectl" and _kubectl_deletes_namespace(cmd):
         return "kubectl delete namespace"
+    if _recursive_wildcard_rm(cmd):
+        return "recursive wildcard delete of a bucket"
     if not _teardown_compiled:
         _teardown_compiled.extend(shell.compile_pattern(text) for text in _TEARDOWN)
     for pattern in _teardown_compiled:
