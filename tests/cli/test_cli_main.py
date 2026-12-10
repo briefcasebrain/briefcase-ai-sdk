@@ -132,7 +132,6 @@ def test_secret_list_output_is_unchanged_when_piped_or_json(tmp_path, monkeypatc
     assert json.loads(capsys.readouterr().out) == []
 
 
-
 def test_run_submit_revision_is_noted_as_local_only(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
     monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
