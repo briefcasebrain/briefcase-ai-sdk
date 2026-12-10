@@ -239,6 +239,11 @@ def _metric_cases(version, args) -> "tuple[Optional[str], list, list]":
             if meta.get(key) is None:
                 return (f"--cluster-by: case {case['id']} has no value for metadata key {key!r}", [], [])
             clusters.append(json.dumps(meta[key], sort_keys=True, default=str))
+    if getattr(args, "compare", None):
+        try:
+            _metrics.check_design(labels, args.metric[0], clusters if key else None)
+        except ValueError as exc:
+            return f"--compare: {exc}", [], []
     return None, labels, clusters
 
 

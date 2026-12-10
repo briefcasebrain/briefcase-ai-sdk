@@ -43,7 +43,7 @@ def test_snapshot_record_is_a_capture_shaped_record():
     assert rec["schema_version"] == "1.2"
     assert rec["decision_type"] == rec["function_name"] == "score_customer"
     assert rec["inputs"] == {"features": {"tenure_months": 12, "segment": "retail"}}
-    assert rec["outputs"] == {"result": "high"} and rec["named_outputs"]["band"] == "high"
+    assert rec["outputs"] == {"result": "'high'"} and rec["named_outputs"]["band"] == "high"
     assert rec["status"] == "ok" and rec["execution_time_ms"] == 1.5
     assert rec["model_parameters"]["model_name"] == "logreg-v2"
     assert snapshot_record(_decision(0).with_error("x", None))["status"] == "error"

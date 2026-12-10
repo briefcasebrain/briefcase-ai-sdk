@@ -28,6 +28,8 @@ def _cli(argv):
 
 def test_require_glob_accepts_a_cosine_skipped_for_centred_embeddings(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(sys, "path", list(sys.path))  # the resolver adds the cwd; undo it afterwards
+    monkeypatch.setattr(sys, "modules", dict(sys.modules))
     (tmp_path / "centred_emb.py").write_text(
         "from test_drift_require import _vector\n\n"
         "def embed(texts):\n"
@@ -42,4 +44,6 @@ def test_require_glob_accepts_a_cosine_skipped_for_centred_embeddings(tmp_path, 
     assert _cli([*args, "--require", "output_embedding*"]) == 0, capsys.readouterr().err
     capsys.readouterr()
     assert _cli([*args, "--require", "output_embedding"]) == 1
+    assert "sampling noise" in capsys.readouterr().err
+    assert _cli([*args, "--require", "*_embedding"]) == 1  # a glob matching only the skipped signal
     assert "sampling noise" in capsys.readouterr().err

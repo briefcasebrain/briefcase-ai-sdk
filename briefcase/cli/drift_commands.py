@@ -323,9 +323,9 @@ def cmd_check(args, store=None, engine=None, stack=None) -> int:
 
 def _unscored_requirements(patterns: List[str], signals: List[Dict[str, Any]]) -> List[str]:
     """For each --require pattern, the signals it names that were not scored (with the
-    reason), or the pattern itself when it names no signal. A glob skips signals
-    marked ``not_applicable`` (computed, but meaningless for this data); an exact
-    name does not."""
+    reason), or the pattern itself when it names no signal. A glob that matched at
+    least one scored signal skips signals marked ``not_applicable`` (computed, but
+    meaningless for this data); an exact name never does."""
     import fnmatch
 
     out = []
@@ -334,8 +334,10 @@ def _unscored_requirements(patterns: List[str], signals: List[Dict[str, Any]]) -
         matched = [s for s in signals if fnmatch.fnmatchcase(s["signal"], pattern)]
         if not matched:
             out.append(f"{pattern} (no such signal in this check)")
-        out.extend(f"{s['signal']} ({s['state']}: {s['reading']})" for s in matched
-                   if s["state"] not in ("ok", "attention") and (exact or not s.get("not_applicable")))
+        unscored = [s for s in matched if s["state"] not in ("ok", "attention")]
+        if not exact and matched and len(unscored) < len(matched):
+            unscored = [s for s in unscored if not s.get("not_applicable")]
+        out.extend(f"{s['signal']} ({s['state']}: {s['reading']})" for s in unscored)
     return out
 
 

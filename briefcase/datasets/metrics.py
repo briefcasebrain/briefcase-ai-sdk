@@ -121,6 +121,23 @@ def _quantile(sorted_values: List[float], q: float) -> float:
     return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * (pos - lo)
 
 
+def check_design(labels: Sequence[int], metric: str, clusters: Optional[Sequence[Any]] = None) -> None:
+    """Raise ``ValueError`` when the cases cannot give a bootstrap interval:
+    fewer than 2 resampling units (cases, or clusters), or for AUC fewer than
+    2 units holding each class."""
+    groups: Dict[Any, List[int]] = {}
+    for i, key in enumerate(clusters if clusters is not None else range(len(labels))):
+        groups.setdefault(key, []).append(i)
+    unit = "clusters" if clusters is not None else "cases"
+    if len(groups) < 2:
+        raise ValueError(f"the bootstrap needs at least 2 {unit}, got {len(groups)}")
+    if METRICS[metric][1]:
+        for cls in (0, 1):
+            holding = sum(1 for g in groups.values() if any(labels[i] == cls for i in g))
+            if holding < 2:
+                raise ValueError(f"{metric} needs at least 2 {unit} holding label {cls}, got {holding}")
+
+
 def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labels: Sequence[int],
                      metric: str, *, resamples: int = 1000, seed: int = 0, ci: float = 0.95,
                      clusters: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
@@ -163,14 +180,7 @@ def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labe
             members.setdefault(key, []).append(i)
         groups = list(members.values())
     m = len(groups)
-    unit = "clusters" if clusters is not None else "cases"
-    if m < 2:
-        raise ValueError(f"the bootstrap needs at least 2 {unit}, got {m}")
-    if higher:
-        for cls in (0, 1):
-            holding = sum(1 for g in groups if any(labels[i] == cls for i in g))
-            if holding < 2:
-                raise ValueError(f"{metric} needs at least 2 {unit} holding label {cls}, got {holding}")
+    check_design(labels, metric, clusters)
     rng = random.Random(seed)
     deltas: List[float] = []
     for _ in range(resamples):
@@ -181,8 +191,9 @@ def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labe
         d = gain(weights)
         if d is not None:
             deltas.append(d)
-    if not deltas:
-        raise ValueError(f"every bootstrap resample left {metric} undefined; add cases of both classes")
+    if len(deltas) < 2:
+        raise ValueError(f"only {len(deltas)} of {resamples} resamples had both classes; an interval needs "
+                         f"at least 2. Add resamples or cases of the rarer class")
     deltas.sort()
     tail = (1 - ci) / 2
     return {"metric": metric, "gain": point, "lo": _quantile(deltas, tail), "hi": _quantile(deltas, 1 - tail),

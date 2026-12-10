@@ -216,7 +216,9 @@ class PipelineGuardrail(BaseGuardrailEnv):
     stage's index (``None`` for a result made by the pipeline). ``explain``
     asks that stage. ``request_space`` takes agents, actions and resources from
     every stage, and for each context attribute the tightest bound any stage
-    declares, since every stage evaluates the request.
+    declares, since every stage evaluates the request. When stages declare
+    bounds that do not overlap, the attribute spans all of them. The bound is
+    ``int`` only when every stage declaring it says ``int``.
     """
 
     def __init__(self, pipeline: GuardrailPipeline):
@@ -296,11 +298,15 @@ def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
         return PolicySpace()
     merged = reduce(SpaceAlgebra.union, spaces)
     schema: Dict[str, SpaceBound] = {}
+    declared: Dict[str, List[SpaceBound]] = {}
     for space in spaces:
         for attr, bound in space.context_schema.items():
-            held = schema.get(attr)
-            schema[attr] = bound if held is None else SpaceBound(
-                low=max(held.low, bound.low), high=min(held.high, bound.high),
-                dtype="int" if "int" in (held.dtype, bound.dtype) else bound.dtype)
+            declared.setdefault(attr, []).append(bound)
+    for attr, bounds in declared.items():
+        low, high = max(b.low for b in bounds), min(b.high for b in bounds)
+        if low > high:  # no value satisfies every stage: describe the values any stage looks at
+            low, high = min(b.low for b in bounds), max(b.high for b in bounds)
+        schema[attr] = SpaceBound(low=low, high=high,
+                                  dtype="int" if all(b.dtype == "int" for b in bounds) else "float")
     merged.context_schema = schema
     return merged

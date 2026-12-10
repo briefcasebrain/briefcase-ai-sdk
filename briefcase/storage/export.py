@@ -1,8 +1,8 @@
 """Stored ``DecisionSnapshot`` objects as decision records (JSONL).
 
 The records follow the decision record schema 1.2. With ``result_output``,
-``outputs`` is ``{"result": value}`` as ``@briefcase.capture`` writes it, so
-``drift baseline`` and ``dataset from-records`` read that output as the answer.
+``outputs`` is ``{"result": repr(value)}`` as ``@briefcase.capture`` writes it,
+so ``drift baseline`` and ``dataset from-records`` read that output as the answer.
 """
 
 from __future__ import annotations
@@ -16,16 +16,18 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 SCHEMA_VERSION = "1.2"
-_FRACTION = re.compile(r"(\.\d{6})\d+")
+_FRACTION = re.compile(r"\.(\d+)")
 
 
 def _parse_timestamp(value: Any) -> Optional[datetime]:
-    """An RFC 3339 timestamp; fractions past microseconds are dropped, since
-    Python before 3.11 rejects them."""
+    """An RFC 3339 timestamp. The fraction is padded or cut to six digits and a
+    ``Z`` becomes ``+00:00``, the only forms Python before 3.11 parses."""
     if not isinstance(value, str):
         return None
+    text = re.sub(r"[Zz]$", "+00:00", value)
+    text = _FRACTION.sub(lambda m: "." + m.group(1)[:6].ljust(6, "0"), text, count=1)
     try:
-        return datetime.fromisoformat(_FRACTION.sub(r"\1", value.replace("Z", "+00:00")))
+        return datetime.fromisoformat(text)
     except ValueError:
         return None
 
@@ -33,8 +35,8 @@ def _parse_timestamp(value: Any) -> Optional[datetime]:
 def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Dict[str, Any]:
     """One decision as a schema-1.2 record. ``inputs`` maps each input name to
     its value. ``outputs`` maps each output name to its value, or, with
-    ``result_output``, is ``{"result": <that output>}`` and the named outputs
-    move to ``named_outputs``. A decision that recorded an error and lacks
+    ``result_output``, is ``{"result": repr(<that output>)}`` (what ``@capture``
+    writes) and the named outputs move to ``named_outputs``. A decision that recorded an error and lacks
     that output is exported with empty ``outputs``."""
     d = decision.to_dict()
     meta = d.get("metadata") or {}
@@ -46,7 +48,7 @@ def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Di
             raise KeyError(f"decision {meta.get('snapshot_id')} has no output named {result_output!r}; "
                            f"it has {sorted(outputs)}")
         named = outputs
-        outputs = {"result": named[result_output]} if result_output in named else {}
+        outputs = {"result": repr(named[result_output])} if result_output in named else {}
     begin = _parse_timestamp(meta.get("timestamp"))
     started = begin.isoformat() if begin else meta.get("timestamp")
     ms = d.get("execution_time_ms")
@@ -79,8 +81,8 @@ def export_jsonl(backend: Any, path: Union[str, "os.PathLike[str]"], query: Any 
                  result_output: Optional[str] = None) -> int:
     """Write every decision ``backend.query(query)`` returns to ``path``, one
     record per line, and return how many were written. ``query`` defaults to
-    all snapshots. The file is created with mode 0600 (parent directories
-    too) and replaced only once every record has been built."""
+    all snapshots. Missing parent directories are created with mode 0700, the
+    file with mode 0600, and it is replaced only once every record is built."""
     if query is None:
         from briefcase._native import SnapshotQuery
         query = SnapshotQuery()
@@ -88,7 +90,7 @@ def export_jsonl(backend: Any, path: Union[str, "os.PathLike[str]"], query: Any 
                         sort_keys=True) + "\n"
              for snapshot in backend.query(query) for decision in snapshot.decisions]
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

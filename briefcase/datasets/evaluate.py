@@ -95,6 +95,8 @@ def resolve_scorer(spec: str) -> Tuple[str, Callable[..., Any], bool]:
 
 
 def normalize_score(value: Any) -> Tuple[float, bool, Optional[str]]:
+    if getattr(value, "shape", None) == () and callable(getattr(value, "item", None)):
+        value = value.item()  # a NumPy scalar, such as the np.bool_ from comparing an np.float32
     if isinstance(value, bool):
         return (1.0 if value else 0.0), value, None
     if isinstance(value, (int, float)):

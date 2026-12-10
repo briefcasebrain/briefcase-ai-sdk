@@ -108,6 +108,9 @@ def test_a_degenerate_resampling_design_is_refused():
                            clusters=["neg", "neg", "pos", "pos"])
     with pytest.raises(ValueError, match="resamples"):
         m.paired_bootstrap([0.1, 0.9], [0.2, 0.8], [0, 1], "brier", resamples=1)
+    with pytest.raises(ValueError, match="at least 2"):
+        m.paired_bootstrap([0.1, 0.3, 0.7, 0.9], [0.4, 0.2, 0.35, 0.8], [0, 0, 1, 1], "auc",
+                           resamples=2, seed=4)
 
 
 def test_numpy_scalars_are_read_as_numbers():

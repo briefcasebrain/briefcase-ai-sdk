@@ -846,3 +846,50 @@ def test_compare_refuses_a_target_that_raised_on_some_cases(tmp_path, probs, mon
     rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
                              "--target", "probapp_ds:picky", "--metric", "auc", "--compare", "probapp_ds:base")
     assert rc == 2 and "probapp_ds:picky raised on" in err
+
+
+def test_a_degenerate_compare_design_stops_before_any_target_runs(tmp_path, probs, monkeypatch, capsys):
+    rows = [json.loads(line) for line in probs.read_text().splitlines()]
+    for r in rows:
+        r["metadata"]["group"] = f"class-{r['reference']}"  # one cluster per class
+    probs.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:same", "--metric", "auc", "--compare", "probapp_ds:base",
+                             "--cluster-by", "group")
+    assert rc == 2 and "at least 2 clusters holding label" in err
+    assert not (tmp_path / "m.jsonl").exists()
+
+
+def test_numpy_outputs_and_scores_are_read_as_numbers(tmp_path, probs, monkeypatch, capsys):
+    pytest.importorskip("numpy")
+    (tmp_path / "npapp_ds.py").write_text(textwrap.dedent("""\
+        import numpy as np
+        from probapp_ds import base
+
+        def np_base(inp):
+            return np.float32(base(inp))
+
+        def np_half(output, reference, case):
+            return (output >= 0.5) == bool(reference)
+        """))
+    monkeypatch.delitem(sys.modules, "npapp_ds", raising=False)
+    rc, _, err = run(["dataset", "import", str(probs), "--name", "p", "--allow-unsanitized"],
+                     tmp_path, monkeypatch, capsys)
+    rc, out, err = run(["eval", "run", "--dataset", "p", "--scorer", "npapp_ds:np_half", "--target",
+                        "npapp_ds:np_base", "--metric", "auc", "--json", "--to", str(tmp_path / "n.jsonl")],
+                       tmp_path, monkeypatch, capsys)
+    sys.modules.pop("npapp_ds", None)
+    assert rc == 0, err
+    target = json.loads(out)["targets"][0]
+    assert target["errors"] == 0 and target["metric_cases"] == 300
+
+
+def test_metrics_text_names_each_targets_case_count_and_the_interval_level(
+        tmp_path, probs, monkeypatch, capsys):
+    rc, out, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                               "--target", "probapp_ds:better", "--metric", "auc", "--compare", "probapp_ds:base",
+                               "--ci", "0.995", "--resamples", "200", as_json=False)
+    assert rc == 0, err
+    assert "Metrics (cases with a probability):" in out
+    assert out.count("(300 cases)") == 2
+    assert "[99.5% CI " in out
