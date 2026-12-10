@@ -252,14 +252,14 @@ A flag says the blank pattern separates the classes; it does not say why. Confir
 data's documentation before changing anything, then run the check again on the data the model will
 train on.
 
-The check is a screen, not a proof: passing says only that no field's blanks separate the classes.
-It reads blanks, so it cannot see:
+The check is a screen, not a proof. Passing says only that no field met both rules: a difference
+smaller than the threshold, or one too uncertain at the corrected level, can remain. It reads blanks,
+so it cannot see:
 
 - a feature derived before masking that turns the blank pattern into a number, such as a count of
   observed months, a zero-quarter count or a smoothed ratio;
 - a blank filled, scaled or recoded before the check: a median fill, a standardized count where 0
-  became -1.19, or a text encoding such as `"band_0"`;
-- a field renamed or recoded so it looks like an ordinary one.
+  became -1.19, or a text encoding such as `"band_0"`.
 
 So order the work: select the source fields, mask or drop the leaking blocks, run the check, and
 only then derive features. A field the check never saw is not covered by it.

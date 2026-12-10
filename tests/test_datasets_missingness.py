@@ -86,13 +86,14 @@ def test_a_tiny_gap_on_many_cases_is_below_the_threshold():
 
 
 def test_the_significance_level_is_shared_across_fields():
-    # f0 is blank on 8 of 40 positives and no negatives: Fisher p 0.0053, below 0.01, above 0.01 / 20
+    # f0 is blank on 10 of 40 positives and no negatives: Fisher p 0.00103, flagged alone or with a
+    # divisor up to 9, not with the 20 fields scored here (three distinct blank patterns among them)
     labels = [int(i < 40) for i in range(80)]
-    rows = [{"f0": None if i < 8 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 20)}}
+    rows = [{"f0": None if i < 10 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 20)}}
             for i in range(80)]
     one = mz.missingness_report([{"f0": r["f0"]} for r in rows], labels)["columns"][0]
     many = {c["column"]: c for c in mz.missingness_report(rows, labels)["columns"]}["f0"]
-    assert one["p_value"] == many["p_value"] and 0.01 / 20 <= one["p_value"] < 0.01
+    assert one["p_value"] == many["p_value"] and 0.01 / 20 <= one["p_value"] < 0.01 / 9
     assert one["flagged"] and not many["flagged"]
 
 
@@ -145,3 +146,16 @@ def test_labels_must_be_two_class_and_line_up(labels, message):
 def test_threshold_must_be_in_range():
     with pytest.raises(ValueError, match="threshold"):
         mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], threshold=0.6)
+
+
+@pytest.mark.parametrize("alpha", [0, -0.1, 1.5])
+def test_alpha_must_be_in_range(alpha):
+    with pytest.raises(ValueError, match="alpha"):
+        mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], alpha=alpha)
+
+
+def test_keys_that_read_the_same_are_refused():
+    with pytest.raises(ValueError, match="both named '1'"):
+        mz.missingness_report([{1: None, "1": 1}, {1: 0, "1": 1}], [1, 0])
+    with pytest.raises(ValueError, match="both named '1'"):
+        mz.missingness_report({1: [None, 0], "1": [1, 1]}, [1, 0])

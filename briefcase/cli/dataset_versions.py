@@ -147,8 +147,8 @@ def extend_dataset_parser(ds: argparse._SubParsersAction) -> None:
         description="Compares each input field's blank rate (None, NaN, blank string, absent key) "
                     "between cases with reference 1 and 0. A field is flagged when the AUC of its "
                     "blank indicator is more than --threshold from 0.5 and the Fisher exact p-value "
-                    "is below --alpha divided by the number of fields scored. Fields blank on the "
-                    "same cases are grouped. Exit 0 clean, 1 flagged, 2 usage.",
+                    "is below --alpha divided by the number of fields scored. Scored fields blank on "
+                    "the same cases are grouped. Exit 0 clean, 1 flagged, 2 usage.",
         epilog="example:\n  briefcase-ai dataset missingness churn@v1",
     )
     p.add_argument("ref", metavar="NAME[@VERSION]")
@@ -600,5 +600,6 @@ def cmd_missingness(args, store, engine=None, stack=None) -> int:
     unscored = len(report["columns"]) - len(scored)
     if unscored:
         print(f"  {unscored} field(s) never or always blank, not scored")
-    print("flagged: " + (", ".join(report["flagged"]) or "none") if code else "no field's blanks predict the reference")
+    clean = "no field flagged: no gap above the threshold at p below alpha / fields scored"
+    print("flagged: " + ", ".join(report["flagged"]) if code else clean)
     return code

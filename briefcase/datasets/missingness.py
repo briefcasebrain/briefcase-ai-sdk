@@ -47,7 +47,11 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
     """Column name to 0/1 missing indicator. ``data`` is a sequence of record
     mappings, or a mapping (or DataFrame) of column name to values."""
     if hasattr(data, "items") and not isinstance(data, Sequence):
-        columns = {str(k): list(v) for k, v in data.items()}
+        columns: Dict[str, List[Any]] = {}
+        for k, v in data.items():
+            if str(k) in columns:
+                raise ValueError(f"two columns are both named {str(k)!r}")
+            columns[str(k)] = list(v)
         lengths = {len(v) for v in columns.values()}
         if len(lengths) > 1:
             raise ValueError(f"columns have different lengths: {sorted(lengths)}")
@@ -59,6 +63,8 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         if not isinstance(row, Mapping):
             raise ValueError(f"row {i} is a {type(row).__name__}, not a mapping of column to value")
         for k in row:
+            if k not in keys and str(k) in keys.values():
+                raise ValueError(f"two columns are both named {str(k)!r}")
             keys.setdefault(k, str(k))
     return {name: [int(is_missing(row.get(k))) for row in rows] for k, name in keys.items()}, len(rows)
 
