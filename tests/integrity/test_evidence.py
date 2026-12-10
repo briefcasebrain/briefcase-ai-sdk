@@ -391,6 +391,6 @@ def test_verify_does_not_suggest_bundling_a_hash_chain_file(tmp_path, capsys):
     code, out, _ = run_cli(["verify", str(path)], capsys)
     assert code == 0
     next_line = [line for line in out.splitlines() if line.startswith("Next:")]
-    assert len(next_line) == 1 and "--from %s" % path not in next_line[0]
+    assert len(next_line) == 1 and "bundle create" not in next_line[0] and "chain:" in next_line[0]
     with pytest.raises(BundleError, match="without the records"):
         create_bundle(path, tmp_path / "b.zip")

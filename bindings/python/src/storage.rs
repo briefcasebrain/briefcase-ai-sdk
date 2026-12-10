@@ -38,7 +38,7 @@ impl PyBufferedBackend {
     }
 
     /// Buffer a decision and return its id. The write lands when the batch
-    /// fills or `flush()` is called, whichever comes first.
+    /// fills, `flush()` is called, or a `load` or `query` writes pending decisions through.
     fn save_decision(&self, decision: PyRef<PyDecisionSnapshot>) -> PyResult<String> {
         let backend = self.inner.clone();
         let decision_inner = decision.inner.clone();
@@ -60,6 +60,7 @@ impl PyBufferedBackend {
         self.inner.pending()
     }
 
+    /// Load a snapshot from the wrapped backend, after writing pending decisions through.
     fn load(&self, snapshot_id: String) -> PyResult<PySnapshot> {
         self.inner
             .load(&snapshot_id)

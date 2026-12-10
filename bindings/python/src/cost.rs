@@ -412,8 +412,8 @@ impl PyBudgetStatus {
     #[getter]
     fn alert_message(&self) -> String {
         format!(
-            "Budget is {:.0}% used - {}",
-            self.inner.percent_used,
+            "Budget is {}% used - {}",
+            self.inner.percent_used as i32, // truncated, so 79.9% reads 79% like its "ok" status
             self.status()
         )
     }
