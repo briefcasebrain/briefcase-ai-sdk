@@ -171,9 +171,16 @@ def test_an_empty_revision_still_gets_the_note_and_inspect_shows_it(tmp_path, mo
     assert REVISION_NOTE in capsys.readouterr().err
     assert main(["--dry-run", "run", "submit", "pinned", "--repository", "cand", "--dataset", "xor",
                  "--revision", "abc123"]) == 0
+    assert main(["--dry-run", "run", "submit", "plain", "--repository", "cand", "--dataset", "xor"]) == 0
     capsys.readouterr()
-    main(["--dry-run", "run", "inspect", "pinned"])
+    for name in ("OCI_JJ_SERVER", "BRIEFCASE_ENGINE_ADDR"):  # inspect stops at the engine gate
+        monkeypatch.delenv(name, raising=False)
+    assert main(["run", "inspect", "pinned"]) == 0
     assert "revision: abc123 (not sent to the engine)" in capsys.readouterr().out
+    assert main(["run", "inspect", "demo"]) == 0
+    assert "revision:  (not sent to the engine)" in capsys.readouterr().out
+    assert main(["run", "inspect", "plain"]) == 0
+    assert "revision:" not in capsys.readouterr().out
 
 
 def test_no_revision_note_when_the_engine_gate_stops_the_run(tmp_path, monkeypatch, capsys):
@@ -184,15 +191,25 @@ def test_no_revision_note_when_the_engine_gate_stops_the_run(tmp_path, monkeypat
     assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
     capsys.readouterr()
     assert main(["run", "submit", "demo", "--repository", "cand", "--dataset", "xor", "--revision", "abc"]) == 3
-    assert "--revision is not sent" not in capsys.readouterr().err
+    assert "--revision" not in capsys.readouterr().err
 
 
-def test_the_repository_value_is_the_ref_the_engine_runs_and_revision_is_not(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("mode, verb", [("gate", "attach-bench"), ("hunt", "hunt")])
+def test_the_repository_value_is_the_ref_the_engine_runs_and_revision_is_not(tmp_path, monkeypatch, capsys,
+                                                                             mode, verb):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
     monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
     assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
     capsys.readouterr()
     assert main(["--dry-run", "run", "submit", "demo", "--repository", "c0ffee1", "--dataset", "xor",
-                 "--revision", "deadbee"]) == 0
+                 "--revision", "deadbee", "--mode", mode]) == 0
     call = [line for line in capsys.readouterr().out.splitlines() if line.startswith("DRY RUN:")]
-    assert call and "attach-bench c0ffee1" in call[0] and "deadbee" not in call[0]
+    assert call and f"{verb} c0ffee1" in call[0] and "deadbee" not in call[0]
+
+
+def test_the_grpc_engine_sends_the_candidate_as_the_ref():
+    from briefcase.cli.grpc_engine import GrpcEngine
+
+    engine = GrpcEngine(server="s", repo="R", transport=object())
+    assert engine.call_attach_bench("c0ffee1", None, "synthetic://xor").request["ref"] == "c0ffee1"
+    assert engine.call_hunt("c0ffee1", "synthetic://xor").request["env_ref"] == "c0ffee1"
