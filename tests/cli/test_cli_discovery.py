@@ -22,7 +22,7 @@ SHELL_COMMANDS = {"setup", "status", "features", "completion"}
 #   path -> (new flags/dests allowed, new subcommands allowed, defaults that may change)
 ALLOWED_ADDITIONS = {
     # datasets package: versioned datasets (`dataset_versions.extend_dataset_parser`).
-    "dataset": (set(), {"from-records", "show", "diff", "export", "import", "publish"}, set()),
+    "dataset": (set(), {"from-records", "show", "diff", "export", "import", "publish", "missingness"}, set()),
     # `dataset list` gained --json and a handler (dataset_versions.cmd_list) that prints
     # the registered datasets exactly as before, then local versions
     # (see test_old_dataset_list_output_unchanged in test_cli_dataset.py).
