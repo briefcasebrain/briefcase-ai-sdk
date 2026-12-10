@@ -66,7 +66,7 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
     "category_jsd": 0.1,
     "lexical_jsd": 0.1,       # flagged only above max(this, 1.5 x baseline noise floor)
     "embedding_distance": 0.05,  # 1 - cosine(centroid_baseline, centroid_window)
-    "embedding_centroid_snr": 4.0,   # cosine is scored only when n*|centroid|^2 / total variance exceeds this
+    "embedding_centroid_snr": 4.0,   # cosine is scored only when (n-1)*|centroid|^2 / spread exceeds this
     "embedding_alpha": 0.01,     # level for the embedding spread and shift tests
     "embedding_spread_change": 0.25,  # and at least +-25% change in total variance
     "embedding_shift_ratio": 1.5,     # and a shift 1.5 x what sampling noise explains
@@ -321,16 +321,17 @@ def _embed_all(embed: Embed, texts: List[str]) -> List[List[float]]:
 
 
 def _centroid_snr(vectors: Sequence[Sequence[float]], centroid: Sequence[float]) -> Optional[float]:
-    """``n * |centroid|^2 / total variance``: how far the centroid sits from zero in
-    units of its own sampling noise. ``None`` when the vectors do not vary (the
-    centroid is exact). Values are scaled by the largest magnitude first, so
-    squaring cannot overflow."""
+    """``(n - 1) * |centroid|^2 / spread``, spread being the mean squared
+    distance from the centroid: how far the centroid sits from zero in units of
+    its own sampling noise. ``None`` when the vectors do not vary (the centroid
+    is exact); 0 for a single vector, whose noise is unknown. Values are scaled
+    by the largest magnitude first, so squaring cannot overflow."""
     scale = max((abs(x) for v in vectors for x in v), default=0.0)
     if scale == 0 or not math.isfinite(scale):
         return None
     n = len(vectors)
     if n < 2:
-        return None
+        return 0.0  # one vector says nothing about the noise: treat its centroid as within it
     c2 = math.fsum((x / scale) ** 2 for x in centroid)
     msq = math.fsum(math.fsum((x / scale) ** 2 for x in v) for v in vectors) / n
     spread = msq - c2

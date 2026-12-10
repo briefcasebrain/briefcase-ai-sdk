@@ -335,11 +335,25 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
     invocation = str(uuid.uuid4())
     rows: List[ev.GroupStats] = []
     per_target = []
+    results_by_target = [(spec, ev.run_cases(version.cases, fn, scorer, needs_reference=needs_ref,
+                                             concurrency=max(1, args.concurrency)))
+                         for spec, fn in targets]
+    preds: dict = {}
+    compared: dict = {}
+    if metric_names:  # decided before anything is exported, so a usage error leaves no records
+        problem, preds = _metric_predictions([(spec, results, None) for spec, results in results_by_target])
+        if problem is None and getattr(args, "compare", None):
+            try:
+                compared = {spec: _compare_clause(spec, args, preds, labels, clusters)
+                            for spec, _ in results_by_target if spec != args.compare}
+            except ValueError as exc:
+                problem = f"--compare: {exc}"
+        if problem:
+            print(f"error: {problem}", file=sys.stderr)
+            return 2
     ran = []
     try:
-        for spec, fn in targets:
-            results = ev.run_cases(version.cases, fn, scorer, needs_reference=needs_ref,
-                                   concurrency=max(1, args.concurrency))
+        for spec, results in results_by_target:
             run_record = ev.log_results(
                 version, spec, scorer_name, results, exporter, capture_content=args.capture_content,
                 metrics=getattr(args, "metric", None))
@@ -348,19 +362,6 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
         ev.flush_exporter(exporter)
 
     rates = {spec: (rr["outputs"].get("pass_rate") or 0.0) for spec, _, rr in ran}
-    preds: dict = {}
-    compared: dict = {}
-    if metric_names:
-        problem, preds = _metric_predictions(ran)
-        if problem is None and getattr(args, "compare", None):
-            try:
-                compared = {spec: _compare_clause(spec, args, preds, labels, clusters)
-                            for spec, _, _ in ran if spec != args.compare}
-            except ValueError as exc:
-                problem = f"--compare: {exc}"
-        if problem:
-            print(f"error: {problem}", file=sys.stderr)
-            return 2
     ok = True
     for spec, results, run_record in ran:
         summary = run_record["outputs"]

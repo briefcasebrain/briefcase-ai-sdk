@@ -199,10 +199,11 @@ The first `--metric` is the one compared. Gain is higher AUC, or lower Brier or 
 interval is a percentile bootstrap (`--ci 0.95`, `--resamples 1000`, `--seed 0`); the same seed
 gives the same interval. A metric needs both classes: a draw with one class is skipped and
 `resamples_used` in `--json` says how many counted. The design needs at least 2 resampling units
-(cases, or clusters with `--cluster-by`), and for AUC 2 units holding each class. A target that
+(cases, or clusters with `--cluster-by`), and for AUC the classes must not each sit in a single unit. A target that
 raised on a case has no prediction for it: its metrics skip that case, and `--compare` exits 2,
 since both targets must be scored on every case. Problems the dataset shows (references that are
-not 0/1, a `--cluster-by` value missing or null) exit 2 before any target runs.
+not 0/1, a `--cluster-by` value missing or null, a degenerate design) exit 2 before any target runs;
+problems in the outputs exit 2 after the run, before any record is exported.
 
 ### What the sanitizer redacts
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from enum import Enum
-from functools import reduce
 from typing import (
     Any,
     Dict,
@@ -296,7 +295,11 @@ class PipelineGuardrail(BaseGuardrailEnv):
 def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
     if not spaces:
         return PolicySpace()
-    merged = reduce(SpaceAlgebra.union, spaces)
+
+    def either(lists: List[List[str]]) -> List[str]:
+        # An empty list means "any"; one unrestricted stage leaves the pipeline unrestricted.
+        return [] if any(not items for items in lists) else sorted({x for items in lists for x in items})
+
     schema: Dict[str, SpaceBound] = {}
     declared: Dict[str, List[SpaceBound]] = {}
     for space in spaces:
@@ -306,7 +309,7 @@ def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
         low, high = max(b.low for b in bounds), min(b.high for b in bounds)
         if low > high:  # no value satisfies every stage: describe the values any stage looks at
             low, high = min(b.low for b in bounds), max(b.high for b in bounds)
-        schema[attr] = SpaceBound(low=low, high=high,
+        schema[attr] = SpaceBound(low=low, high=high,  # a new bound, never a stage's own object
                                   dtype="int" if all(b.dtype == "int" for b in bounds) else "float")
-    merged.context_schema = schema
-    return merged
+    return PolicySpace(agents=either([s.agents for s in spaces]), actions=either([s.actions for s in spaces]),
+                       resources=either([s.resources for s in spaces]), context_schema=schema)

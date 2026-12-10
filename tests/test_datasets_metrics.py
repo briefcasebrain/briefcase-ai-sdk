@@ -113,6 +113,15 @@ def test_a_degenerate_resampling_design_is_refused():
                            resamples=2, seed=4)
 
 
+def test_auc_allows_a_class_in_one_unit_when_the_other_spans_several():
+    r = random.Random(1)
+    labels = [1] + [0] * 39
+    cand = [0.55] + [r.random() for _ in range(39)]
+    base = [0.40] + [r.random() for _ in range(39)]
+    out = m.paired_bootstrap(cand, base, labels, "auc", resamples=400, seed=1)
+    assert out["hi"] - out["lo"] > 0.1
+
+
 def test_numpy_scalars_are_read_as_numbers():
     np = pytest.importorskip("numpy")
     assert m.as_probability(np.float32(0.75)) == pytest.approx(0.75)

@@ -123,8 +123,8 @@ def _quantile(sorted_values: List[float], q: float) -> float:
 
 def check_design(labels: Sequence[int], metric: str, clusters: Optional[Sequence[Any]] = None) -> None:
     """Raise ``ValueError`` when the cases cannot give a bootstrap interval:
-    fewer than 2 resampling units (cases, or clusters), or for AUC fewer than
-    2 units holding each class."""
+    fewer than 2 resampling units (cases, or clusters), or for AUC each class
+    confined to a single unit, which fixes the ranking in every draw."""
     groups: Dict[Any, List[int]] = {}
     for i, key in enumerate(clusters if clusters is not None else range(len(labels))):
         groups.setdefault(key, []).append(i)
@@ -132,10 +132,10 @@ def check_design(labels: Sequence[int], metric: str, clusters: Optional[Sequence
     if len(groups) < 2:
         raise ValueError(f"the bootstrap needs at least 2 {unit}, got {len(groups)}")
     if METRICS[metric][1]:
-        for cls in (0, 1):
-            holding = sum(1 for g in groups.values() if any(labels[i] == cls for i in g))
-            if holding < 2:
-                raise ValueError(f"{metric} needs at least 2 {unit} holding label {cls}, got {holding}")
+        holding = [sum(1 for g in groups.values() if any(labels[i] == cls for i in g)) for cls in (0, 1)]
+        if max(holding) < 2:
+            raise ValueError(f"{metric} needs at least 2 {unit} holding one of the classes; each class sits "
+                             f"in a single {unit[:-1]}, so every draw ranks the same")
 
 
 def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labels: Sequence[int],
@@ -148,8 +148,8 @@ def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labe
     targets on the same draw. Draws where the metric is undefined (one class
     only) are skipped and counted out of ``resamples_used``. Raises
     ``ValueError`` when the design cannot give an interval: fewer than 2
-    units (cases or clusters), for AUC fewer than 2 units holding each class,
-    or fewer than 2 resamples."""
+    units (cases or clusters), for AUC each class in a single unit, fewer than
+    2 resamples, or fewer than 2 usable draws."""
     if not (len(candidate) == len(baseline) == len(labels)):
         raise ValueError("candidate, baseline and labels must have one entry per case")
     if clusters is not None and len(clusters) != len(labels):

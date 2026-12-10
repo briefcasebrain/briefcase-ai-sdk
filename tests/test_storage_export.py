@@ -42,6 +42,11 @@ def test_short_fractions_and_lowercase_z_are_parsed():
         assert rec["started_at"] == start and "ended_at" in rec
 
 
+def test_a_non_finite_duration_omits_the_end_time():
+    rec = snapshot_record(Decision(execution_time_ms=float("nan")))
+    assert "ended_at" not in rec and rec["started_at"]
+
+
 def test_an_empty_error_message_without_a_type_is_still_an_error():
     rec = snapshot_record(Decision(error="", error_type=None))
     assert rec["status"] == "error"

@@ -856,7 +856,7 @@ def test_a_degenerate_compare_design_stops_before_any_target_runs(tmp_path, prob
     rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
                              "--target", "probapp_ds:same", "--metric", "auc", "--compare", "probapp_ds:base",
                              "--cluster-by", "group")
-    assert rc == 2 and "at least 2 clusters holding label" in err
+    assert rc == 2 and "each class sits in a single cluster" in err
     assert not (tmp_path / "m.jsonl").exists()
 
 
@@ -893,3 +893,17 @@ def test_metrics_text_names_each_targets_case_count_and_the_interval_level(
     assert "Metrics (cases with a probability):" in out
     assert out.count("(300 cases)") == 2
     assert "[99.5% CI " in out
+
+
+def test_a_non_probability_output_exports_no_records(tmp_path, probs, monkeypatch, capsys):
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:text", "--metric", "auc")
+    assert rc == 2 and "probability" in err
+    assert not (tmp_path / "m.jsonl").exists()
+
+
+def test_a_compare_refused_after_the_run_exports_no_records(tmp_path, probs, monkeypatch, capsys):
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:picky", "--metric", "auc", "--compare", "probapp_ds:base")
+    assert rc == 2 and "raised on" in err
+    assert not (tmp_path / "m.jsonl").exists()

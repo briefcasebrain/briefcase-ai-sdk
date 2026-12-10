@@ -354,6 +354,7 @@ def test_cosine_does_not_depend_on_record_order():
     rotated = base[2:] + base[:2]
     by = {x["signal"]: x for x in bl.check(profile, rotated, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
     assert by["output_embedding"]["state"] == "unavailable"
+    assert by["output_embedding"]["reading"] == "embedding centroids could not be compared"
 
 
 def test_a_window_without_output_text_lists_every_embedding_signal():
@@ -382,6 +383,7 @@ def test_exactly_cancelling_centroids_are_not_compared():
     by = {s["signal"]: s for s in bl.check(
         profile, window, embed=lambda texts: [vecs[i % 3] for i in range(len(texts))])["signals"]}
     assert by["output_embedding"]["state"] == "unavailable"
+    assert by["output_embedding"]["reading"] == "embedding centroids could not be compared"
 
 
 def test_largest_float_embeddings_do_not_raise():
@@ -479,3 +481,7 @@ def test_one_centred_side_is_enough_to_skip_the_cosine():
     assert profile["embedding"]["centroid_snr"] > 4
     by = {s["signal"]: s for s in bl.check(profile, window, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
     assert by["output_embedding"]["state"] == "unavailable"
+
+
+def test_a_single_vector_counts_as_within_noise():
+    assert bl._centroid_snr([[1.0, 2.0]], [1.0, 2.0]) == 0.0

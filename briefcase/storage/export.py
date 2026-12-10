@@ -8,6 +8,7 @@ so ``drift baseline`` and ``dataset from-records`` read that output as the answe
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import tempfile
@@ -36,8 +37,10 @@ def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Di
     """One decision as a schema-1.2 record. ``inputs`` maps each input name to
     its value. ``outputs`` maps each output name to its value, or, with
     ``result_output``, is ``{"result": repr(<that output>)}`` (what ``@capture``
-    writes) and the named outputs move to ``named_outputs``. A decision that recorded an error and lacks
-    that output is exported with empty ``outputs``."""
+    writes) and the named outputs move to ``named_outputs``. A decision that
+    recorded an error and lacks that output is exported with empty
+    ``outputs``. Replay reads ``outputs["content"]``: export chat decisions
+    without ``result_output``."""
     d = decision.to_dict()
     meta = d.get("metadata") or {}
     outputs = {o["name"]: o.get("value") for o in d.get("outputs") or []}
@@ -66,7 +69,7 @@ def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Di
         "error_type": d.get("error_type"),
         "tags": d.get("tags") or {},
     }
-    if begin and isinstance(ms, (int, float)):
+    if begin and isinstance(ms, (int, float)) and math.isfinite(ms):
         record["ended_at"] = (begin + timedelta(milliseconds=ms)).isoformat()
     if named is not None:
         record["named_outputs"] = named

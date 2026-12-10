@@ -449,3 +449,20 @@ def test_pipeline_close_reaches_every_stage_when_one_raises():
     with pytest.raises(RuntimeError, match="close failed"):
         GuardrailPipeline(stages).as_guardrail().close()
     assert [s.closed for s in stages] == [1, 1]
+
+
+def test_pipeline_space_is_a_new_object_and_an_open_stage_stays_open():
+    from briefcase.guardrails.framework.spaces import PolicySpace, SpaceBound
+
+    class Spaced(Env):
+        def __init__(self, name, space):
+            super().__init__(name=name)
+            self._request_space = space
+
+    own = PolicySpace(agents=["x"], context_schema={"n": SpaceBound(0, 5)})
+    single = GuardrailPipeline([Spaced("one", own)]).as_guardrail()
+    assert single.request_space is not own
+    single.request_space.context_schema["n"].high = 99
+    assert own.context_schema["n"].high == 5
+    mixed = GuardrailPipeline([Spaced("any", PolicySpace(agents=[])), Spaced("x", own)]).as_guardrail()
+    assert mixed.request_space.agents == []
