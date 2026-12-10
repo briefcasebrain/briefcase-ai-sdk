@@ -13,7 +13,7 @@ the blank pattern before the check, or a blank filled, scaled or recoded into
 a value, is not seen. Run it on source fields, before deriving features.
 
 Pure Python. A value is missing when it is ``None``, a float NaN, pandas
-``NA``/``NaT``, a blank string, or (for records) an absent key.
+``NA``/``NaT``, ``numpy.ma.masked``, a blank string, or (for records) an absent key.
 """
 
 from __future__ import annotations
@@ -36,34 +36,42 @@ def is_missing(value: Any) -> bool:
         return math.isnan(value)
     if isinstance(value, str):
         return not value.strip()
-    if type(value).__name__ in ("NAType", "NaTType"):  # pandas, without importing it
+    if type(value).__name__ in ("NAType", "NaTType", "MaskedConstant"):  # pandas NA/NaT, numpy.ma.masked
         return True
     if isinstance(value, Decimal):  # a signalling NaN cannot be compared
         return value.is_nan()
+    if getattr(value, "ndim", 0) != 0:  # an array held in a cell is a value, even of one NaN
+        return False
     try:  # NumPy scalars and NaT
         return bool(value != value)
     except (TypeError, ValueError, ArithmeticError):
         return False
 
 
+def _values(v: Any, what: str) -> List[Any]:
+    """The values of one column (or of the labels), refusing text, buffers, mappings, sets, 2-D
+    tables and non-iterables; an error raised while iterating propagates."""
+    shape = getattr(v, "shape", None)
+    ndim = getattr(v, "ndim", len(shape) if isinstance(shape, tuple) else 1)
+    not_column = ValueError(f"{what} is a {type(v).__name__}, not a list of values")
+    if isinstance(v, (str, bytes, bytearray, memoryview, Mapping, AbstractSet)) or ndim != 1:
+        raise not_column
+    try:
+        values = iter(v)
+    except TypeError:
+        raise not_column from None
+    return list(values)
+
+
 def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
     """Column name to 0/1 missing indicator. ``data`` is a sequence of record
     mappings, or a mapping (or DataFrame) of column name to values."""
-    if hasattr(data, "items") and not isinstance(data, Sequence):
+    if callable(getattr(data, "items", None)) and not isinstance(data, Sequence):
         columns: Dict[str, List[Any]] = {}
         for k, v in data.items():
             if str(k) in columns:
                 raise ValueError(f"two columns are both named {str(k)!r}")
-            shape = getattr(v, "shape", None)
-            ndim = getattr(v, "ndim", len(shape) if isinstance(shape, tuple) else 1)
-            not_column = ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values")
-            if isinstance(v, (str, bytes, bytearray, memoryview, Mapping, AbstractSet)) or ndim != 1:
-                raise not_column  # text, buffers, mappings, sets and 2-D tables are not one column
-            try:
-                values = iter(v)
-            except TypeError:
-                raise not_column from None
-            columns[str(k)] = list(values)
+            columns[str(k)] = _values(v, f"column {str(k)!r}")
         lengths = {len(v) for v in columns.values()}
         if len(lengths) > 1:
             raise ValueError(f"columns have different lengths: {sorted(lengths)}")
@@ -71,16 +79,16 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         n = lengths.pop() if lengths else (int(shape[0]) if shape else 0)
         return {k: [int(is_missing(x)) for x in v] for k, v in columns.items()}, n
     rows = list(data)
-    keys: Dict[Tuple[str, type, Hashable], str] = {}  # name and type too: 1 == True and (1,) == (True,)
+    keys: Dict[Tuple[str, Hashable], str] = {}  # the name too: 1 == True and (1,) == (True,)
     for i, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(f"row {i} is a {type(row).__name__}, not a mapping of column to value")
         for k in row:
-            key = (str(k), type(k), k)
+            key = (str(k), k)
             if key not in keys and str(k) in keys.values():
                 raise ValueError(f"two columns are both named {str(k)!r}")
             keys.setdefault(key, str(k))
-    typed = [{(str(k), type(k), k): v for k, v in row.items()} for row in rows]
+    typed = [{(str(k), k): v for k, v in row.items()} for row in rows]
     return {name: [int(is_missing(row.get(key))) for row in typed] for key, name in keys.items()}, len(rows)
 
 
@@ -141,7 +149,7 @@ def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = D
     if isinstance(alpha, bool) or not (isinstance(alpha, (int, float)) and 0 < alpha <= 1):
         raise ValueError(f"alpha must be in (0, 1], got {alpha!r}")
     masks, n = _masks(data)
-    raw = list(labels)
+    raw = _values(labels, "labels")
     if len(raw) != n:
         raise ValueError(f"{len(raw)} labels for {n} rows")
     ys: List[int] = []

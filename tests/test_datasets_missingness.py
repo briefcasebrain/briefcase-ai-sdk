@@ -156,7 +156,9 @@ def test_alpha_must_be_in_range(alpha):
 
 
 def test_alpha_of_one_is_accepted():
-    assert mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], alpha=1)["alpha"] == 1
+    report = mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], alpha=1)
+    assert report["alpha"] == 1
+    assert report["columns"][0]["p_value"] == 1.0 and report["flagged"] == []  # p must be below alpha
 
 
 def test_keys_that_read_the_same_are_refused():
@@ -328,3 +330,93 @@ def test_tuple_keys_with_true_and_one_stay_separate():
 def test_equal_gaps_are_ordered_by_name():
     report = mz.missingness_report([{"b": None, "a": None}] * 10 + [{"b": 1, "a": 1}] * 10, [1] * 10 + [0] * 10)
     assert [c["column"] for c in report["columns"]] == ["a", "b"]
+
+
+def test_keys_equal_in_name_and_value_are_one_column_whatever_their_type():
+    from decimal import Decimal
+
+    class Field(str):
+        pass
+
+    assert mz.missingness_report([{Field("a"): 1}, {"a": None}], [0, 1])["columns"][0]["missing"] == 1
+    assert mz.missingness_report([{Decimal("1"): 1}, {1: None}], [0, 1])["columns"][0]["missing"] == 1
+
+
+@pytest.mark.parametrize("labels", [{0: 1, 1: 0}, {0, 1}, b"\x01\x00", bytearray(b"\x01\x00"), "10"])
+def test_labels_that_are_not_a_list_of_values_are_refused(labels):
+    with pytest.raises(ValueError, match="labels is a"):
+        mz.missingness_report({"a": [None, 1]}, labels)
+
+
+def test_a_two_dimensional_table_of_labels_is_refused():
+    class _Table:
+        shape = (2, 2)
+
+        def __iter__(self):
+            return iter([0, 1])
+
+    with pytest.raises(ValueError, match="labels is a _Table"):
+        mz.missingness_report({"a": [None, 1]}, _Table())
+
+
+def test_a_masked_value_is_blank_and_an_array_in_a_cell_is_not():
+    class MaskedConstant:  # stands in for numpy.ma.masked, whose != is masked and so falsy
+        def __ne__(self, other):
+            return self
+
+        def __bool__(self):
+            return False
+
+    class _Cell:  # a one-element array holding NaN
+        ndim = 1
+
+        def __ne__(self, other):
+            return True
+
+    assert mz.is_missing(MaskedConstant())
+    assert not mz.is_missing(_Cell())
+
+
+def test_a_value_whose_comparison_cannot_be_read_as_true_or_false_is_not_blank():
+    class _Ambiguous:
+        def __ne__(self, other):
+            return self
+
+        def __bool__(self):
+            raise ValueError("ambiguous")
+
+    assert mz.is_missing(_Ambiguous()) is False
+
+
+def test_records_in_an_object_with_an_items_attribute_are_read_as_records():
+    class Batch:
+        def __init__(self, items):
+            self.items = items
+
+        def __iter__(self):
+            return iter(self.items)
+
+    assert mz.missingness_report(Batch([{"a": None}, {"a": 1}]), [1, 0])["cases"] == 2
+
+
+def test_a_one_dimensional_shape_only_column_is_read():
+    class _Series:
+        shape = (2,)
+
+        def __iter__(self):
+            return iter([None, 1])
+
+    assert mz.missingness_report({"a": _Series()}, [1, 0])["columns"][0]["missing"] == 1
+
+
+def test_groups_with_equal_gaps_are_ordered_by_first_name():
+    rows = [{"b1": None, "b2": None, "a1": 1, "a2": 1}] * 10 + [{"b1": 1, "b2": 1, "a1": None, "a2": None}] * 10
+    report = mz.missingness_report(rows, [1] * 10 + [0] * 10)
+    assert [g["columns"] for g in report["groups"]] == [["a1", "a2"], ["b1", "b2"]]
+
+
+def test_flagged_names_are_sorted_even_when_gaps_differ():
+    rows = [{"z": None, "a": None}] * 10 + [{"z": None, "a": 1}] * 10 + [{"z": 1, "a": 1}] * 20
+    report = mz.missingness_report(rows, [1] * 20 + [0] * 20)
+    assert [c["column"] for c in report["columns"]][:2] == ["z", "a"]
+    assert report["flagged"] == ["a", "z"]
