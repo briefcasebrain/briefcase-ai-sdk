@@ -909,3 +909,52 @@ def test_a_compare_refused_after_the_run_exports_no_records(tmp_path, probs, mon
                              "--target", "probapp_ds:picky", "--metric", "auc", "--compare", "probapp_ds:base")
     assert rc == 2 and "raised on" in err
     assert not (tmp_path / "m.jsonl").exists()
+
+
+# -- dataset missingness -----------------------------------------------------------
+
+def _missing_dataset(tmp_path, leak):
+    import random
+    r = random.Random(5)
+    lines = []
+    for i in range(400):
+        y = int(r.random() < 0.3)
+        blank = (y == 0 and r.random() < 0.9) if leak else r.random() < 0.5
+        case_input = {"age": r.randint(18, 80), "hist_count": None if blank else r.randint(0, 3)}
+        if not blank:
+            case_input["hist_balance"] = round(r.random() * 1000, 2)
+        lines.append({"id": f"m{i}", "input": case_input, "reference": y})
+    path = tmp_path / ("leak.jsonl" if leak else "clean.jsonl")
+    path.write_text("".join(json.dumps(c) + "\n" for c in lines))
+    return path
+
+
+@pytest.mark.parametrize("leak, code", [(True, 1), (False, 0)])
+def test_dataset_missingness_flags_blanks_that_encode_the_reference(tmp_path, monkeypatch, capsys, leak, code):
+    data = _missing_dataset(tmp_path, leak)
+    rc, _, err = run(["dataset", "import", str(data), "--name", "m", "--allow-unsanitized"],
+                     tmp_path, monkeypatch, capsys)
+    assert rc == 0, err
+    rc, out, err = run(["dataset", "missingness", "m", "--json"], tmp_path, monkeypatch, capsys)
+    assert rc == code, err
+    report = json.loads(out)
+    assert report["ok"] is (code == 0) and report["cases"] == 400
+    assert report["flagged"] == (["hist_balance", "hist_count"] if leak else [])
+    assert [g["columns"] for g in report["groups"]] == [["hist_balance", "hist_count"]]
+    rc, out, _ = run(["dataset", "missingness", "m"], tmp_path, monkeypatch, capsys)
+    assert rc == code and ("FLAG hist_count" in out) is leak and "blank together: hist_balance, hist_count" in out
+
+
+def test_dataset_missingness_refuses_non_binary_references_and_text_inputs(tmp_path, monkeypatch, capsys):
+    cases = [{"id": f"t{i}", "input": {"a": None if i % 2 else 1}, "reference": "yes"} for i in range(4)]
+    (tmp_path / "t.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
+    run(["dataset", "import", str(tmp_path / "t.jsonl"), "--name", "t", "--allow-unsanitized"],
+        tmp_path, monkeypatch, capsys)
+    rc, _, err = run(["dataset", "missingness", "t"], tmp_path, monkeypatch, capsys)
+    assert rc == 2 and "0 or 1" in err
+    (tmp_path / "s.jsonl").write_text("".join(json.dumps({"id": f"s{i}", "input": "text", "reference": i % 2}) + "\n"
+                                              for i in range(4)))
+    run(["dataset", "import", str(tmp_path / "s.jsonl"), "--name", "s", "--allow-unsanitized"],
+        tmp_path, monkeypatch, capsys)
+    rc, _, err = run(["dataset", "missingness", "s"], tmp_path, monkeypatch, capsys)
+    assert rc == 2 and "not an object of fields" in err

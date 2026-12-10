@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, List, Optional
 
-from briefcase.datasets import core
+from briefcase.datasets import core, missingness
 from briefcase.datasets.core import DatasetError, DatasetStore, DatasetVersion
 from briefcase.datasets.formats import EXPORT_FORMATS, export_inspect, export_jsonl, export_lm_eval
 
@@ -141,6 +141,20 @@ def extend_dataset_parser(ds: argparse._SubParsersAction) -> None:
                    help="Proceed when the native sanitizer is unavailable.")
     p.add_argument("--json", action="store_true", help="Machine-readable output.")
     p.set_defaults(func=cmd_import)
+
+    p = ds.add_parser(
+        "missingness", formatter_class=_RAW, help="Flag input fields whose blanks predict the reference.",
+        description="Scores each input field's blank indicator (None, NaN, blank string, absent key) "
+                    "against 0/1 references with AUC. A field is flagged when |AUC - 0.5| exceeds "
+                    "--threshold and twice its standard error; fields that go blank together are "
+                    "grouped. Exit 0 clean, 1 flagged, 2 usage.",
+        epilog="example:\n  briefcase-ai dataset missingness churn@v1",
+    )
+    p.add_argument("ref", metavar="NAME[@VERSION]")
+    p.add_argument("--threshold", type=float, default=missingness.DEFAULT_THRESHOLD, metavar="G",
+                   help="Flag when |AUC - 0.5| exceeds this (default 0.05).")
+    p.add_argument("--json", action="store_true", help="Machine-readable output.")
+    p.set_defaults(func=cmd_missingness)
 
 
 # -- helpers ------------------------------------------------------------------
@@ -549,3 +563,39 @@ def _status_row() -> dict:
                            + ", ".join(str(r.get("target")) for r in failing)),
                 "next": again}
     return {"id": STATUS_ID, "state": "on", "detail": detail, "next": again}
+
+
+def cmd_missingness(args, store, engine=None, stack=None) -> int:
+    try:
+        version = _get(store, args.ref)
+    except DatasetError as exc:
+        return _err(str(exc))
+    inputs = [case.get("input") for case in version.cases]
+    bad = next((i for i, x in enumerate(inputs) if not isinstance(x, dict)), None)
+    if bad is not None:
+        return _err(f"case {version.cases[bad].get('id')} input is not an object of fields; "
+                    "missingness needs field-shaped inputs")
+    try:
+        report = missingness.missingness_report(inputs, [case.get("reference") for case in version.cases],
+                                                threshold=args.threshold)
+    except ValueError as exc:
+        return _err(str(exc))
+    code = 1 if report["flagged"] else 0  # a group shares its members' indicator, so they carry its flag
+    if args.json:
+        print(json.dumps({"dataset": version.ref, "ok": code == 0, **report}, indent=2))
+        return code
+    print(f"{version.ref}: {report['cases']} cases, {report['positives']} with reference 1, "
+          f"{len(report['columns'])} fields, threshold {report['threshold']:g}")
+    scored = [c for c in report["columns"] if c["auc"] is not None]
+    for c in scored:
+        mark = "FLAG" if c["flagged"] else "ok  "
+        print(f"  {mark} {c['column']:<32} blank {c['missing']:>6}  AUC {c['auc']:.3f} "
+              f"(se {c['se']:.3f})  {c['direction']}")
+    for g in report["groups"]:
+        mark = "FLAG" if g["flagged"] else "ok  "
+        print(f"  {mark} blank together: {', '.join(g['columns'])}  blank {g['missing']}  AUC {g['auc']:.3f}")
+    unscored = len(report["columns"]) - len(scored)
+    if unscored:
+        print(f"  {unscored} field(s) never or always blank, not scored")
+    print("flagged: " + (", ".join(report["flagged"]) or "none") if code else "no field's blanks predict the reference")
+    return code
