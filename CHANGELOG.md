@@ -10,26 +10,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 - `briefcase-ai eval run --metric auc|brier|logloss` scores probability outputs
-  against 0/1 references, per target, in the table, the JSON and the `eval.run`
-  record.
+  against 0/1 references, per target, in a metrics section after the table, the
+  JSON and the `eval.run` record.
 - `briefcase-ai eval run --compare BASELINE --min-gain G` gates every other
   target on a paired bootstrap interval of its metric gain over BASELINE
   (`--ci`, `--resamples`, `--seed`, and `--cluster-by KEY` to resample whole
   groups of correlated cases). Usage errors (exit 2) stop the run before any
   target runs when the dataset shows them: references that are not 0/1, a
   `--cluster-by` key missing or null on a case, fewer than 2 resampling units,
-  or for AUC each class in a single unit. An output that is not a probability, a
+  or for AUC a single class or each class in a single unit. An output that is not a probability, a
   target that raised on any case under `--compare`, or a bootstrap with fewer
   than 2 usable draws exits 2 after the targets ran and before any record is
-  exported. Pass rate cannot tell a real gain from noise, or a leaky target from
-  a sound one; this gate can.
+  exported. Pass rate cannot tell a real gain from noise; this gate can. It does
+  not detect leakage: a target that reads the label passes it.
 - `EvalRun(metrics=...)` adds `metrics` and `metric_cases` to the run summary;
   `log_case` takes `prediction=` and `label=` when outputs are digests.
 - `GuardrailPipeline.as_guardrail()` returns a `PipelineGuardrail`, a single
-  guardrail whose `evaluate` returns the deciding stage's `EvalResult` with
-  `metadata["pipeline"]` (mode, short-circuit, each stage's effect, the deciding
-  stage's index). `explain` asks that stage, nested pipelines included;
-  `request_space` keeps the tightest bound each stage declares. A pipeline can
+  guardrail whose `evaluate` returns the denying stage's `EvalResult`, or an
+  allow named after the pipeline, with `metadata["pipeline"]` (mode,
+  short-circuit, the effect of each stage that ran, the deciding stage's index).
+  `explain` asks that stage, nested pipelines included. `request_space`
+  intersects overlapping stage bounds and spans disjoint ones. A pipeline can
   now go where one guardrail is expected, such as `GuardrailGymEnv`, which
   raised `AttributeError` on a `PipelineResult`.
 - `DecisionSnapshot.to_dict()` and the getters `snapshot_id`, `timestamp`,
