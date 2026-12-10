@@ -10,7 +10,10 @@ import time
 from dataclasses import dataclass
 from enum import Enum
 from typing import (
+    Any,
+    Dict,
     List,
+    Optional,
 )
 
 from briefcase._logging import get_logger
@@ -18,12 +21,16 @@ from briefcase.guardrails._types import (
     Effect,
     EvalRequest,
     EvalResult,
+    Explanation,
 )
 from briefcase.guardrails.framework.env import (
+    BaseGuardrailEnv,
     GuardrailEnv,
 )
 from briefcase.guardrails.framework.spaces import (
+    PolicySpace,
     SpaceAlgebra,
+    SpaceBound,
 )
 
 logger = get_logger(__name__)
@@ -177,6 +184,12 @@ class GuardrailPipeline:
             eval_time_ms=elapsed,
         )
 
+    def as_guardrail(self) -> "PipelineGuardrail":
+        """This pipeline as a single guardrail whose ``evaluate`` returns an
+        :class:`EvalResult`, for anything that takes one guardrail, such as
+        :class:`~briefcase.integrations.gym.GuardrailGymEnv`."""
+        return PipelineGuardrail(self)
+
     def check_compatibility(self) -> bool:
         """Verify all pipeline stages have compatible request spaces."""
         if len(self._stages) < 2:
@@ -188,3 +201,115 @@ class GuardrailPipeline:
             ):
                 return False
         return True
+
+
+class PipelineGuardrail(BaseGuardrailEnv):
+    """A :class:`GuardrailPipeline` behind the single-guardrail interface.
+
+    ``evaluate`` returns the result of the stage that decided: the first DENY
+    when the pipeline denies (the stage's own result, error results included),
+    otherwise an ALLOW named after the pipeline. A MAJORITY deny with no
+    denying stage gets a DENY named after the pipeline. Every result carries
+    ``metadata["pipeline"]`` with the mode, whether it short-circuited and each
+    evaluated stage's ``[name, effect]`` and ``decided_by``, the deciding
+    stage's index (``None`` for a result made by the pipeline). ``explain``
+    asks that stage. ``request_space`` takes agents, actions and resources from
+    every stage, and for each context attribute the tightest bound any stage
+    declares, since every stage evaluates the request. When stages declare
+    bounds that do not overlap, the attribute spans all of them. The bound is
+    ``int`` only when every stage declaring it says ``int``.
+    """
+
+    def __init__(self, pipeline: GuardrailPipeline):
+        self.pipeline = pipeline
+        self._name = pipeline.name
+        self._request_space = _pipeline_space([stage.request_space for stage in pipeline.stages])
+
+    def evaluate(self, request: EvalRequest) -> EvalResult:
+        outcome = self.pipeline.evaluate(request)
+        summary: Dict[str, Any] = {
+            "name": self.pipeline.name,
+            "mode": PipelineMode(self.pipeline._mode).value,
+            "short_circuited": outcome.short_circuited,
+            "stages": [[r.guardrail_name, r.effect.value] for r in outcome.individual_results],
+        }
+        decider: Optional[EvalResult] = None
+        decided_by: Optional[int] = None
+        if outcome.final_effect == Effect.DENY:
+            decided_by = next((i for i, r in enumerate(outcome.individual_results) if r.effect == Effect.DENY),
+                              None)
+            if decided_by is not None:
+                decider = outcome.individual_results[decided_by]
+        summary["decided_by"] = decided_by
+        if decider is None:
+            reason = ("majority of stages did not allow" if outcome.final_effect == Effect.DENY
+                      else f"all {len(outcome.individual_results)} stages allowed"
+                      if self.pipeline._mode != PipelineMode.MAJORITY else "majority of stages allowed")
+            decider = EvalResult(effect=outcome.final_effect, guardrail_name=self.pipeline.name,
+                                 reason=reason, eval_time_ms=outcome.eval_time_ms)
+        metadata = dict(decider.metadata)
+        if "pipeline" in metadata:  # a nested pipeline decided: keep its own summary for its explain
+            summary["stage_pipeline"] = metadata["pipeline"]
+        metadata["pipeline"] = summary
+        return EvalResult(
+            effect=decider.effect, guardrail_name=decider.guardrail_name, reason=decider.reason,
+            policy_id=decider.policy_id, lakefs_sha=decider.lakefs_sha,
+            eval_time_ms=outcome.eval_time_ms, metadata=metadata,
+        )
+
+    def explain(self, result: EvalResult) -> Explanation:
+        summary = result.metadata.get("pipeline") or {}
+        index = summary.get("decided_by")
+        if isinstance(index, int) and 0 <= index < len(self.pipeline.stages):
+            stage = self.pipeline.stages[index]
+            if hasattr(stage, "explain"):
+                metadata = {k: v for k, v in result.metadata.items() if k != "pipeline"}
+                if "stage_pipeline" in summary:
+                    metadata["pipeline"] = summary["stage_pipeline"]
+                return stage.explain(EvalResult(
+                    effect=result.effect, guardrail_name=result.guardrail_name, reason=result.reason,
+                    policy_id=result.policy_id, lakefs_sha=result.lakefs_sha,
+                    eval_time_ms=result.eval_time_ms, metadata=metadata))
+        return super().explain(result)
+
+    def _each_stage(self, method: str, *args: Any) -> None:
+        """Call ``method`` on every stage that has it; raise the first error after all ran."""
+        first: Optional[BaseException] = None
+        for stage in self.pipeline.stages:
+            fn = getattr(stage, method, None)
+            if callable(fn):
+                try:
+                    fn(*args)
+                except Exception as exc:  # noqa: BLE001 - re-raised below once every stage ran
+                    first = first or exc
+        if first is not None:
+            raise first
+
+    def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        self._each_stage("reset", config)
+
+    def close(self) -> None:
+        self._each_stage("close")
+
+
+def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
+    if not spaces:
+        return PolicySpace()
+
+    def either(lists: List[List[str]]) -> List[str]:
+        # Every stage's listed values, so samplers and gym vocabularies keep them all.
+        return sorted({x for items in lists for x in items})
+
+    schema: Dict[str, SpaceBound] = {}
+    declared: Dict[str, List[SpaceBound]] = {}
+    for space in spaces:
+        for attr, bound in space.context_schema.items():
+            declared.setdefault(attr, []).append(bound)
+    for attr, bounds in declared.items():
+        low, high = max(b.low for b in bounds), min(b.high for b in bounds)
+        if low > high:  # no value satisfies every stage: describe the values any stage looks at
+            low, high = min(b.low for b in bounds), max(b.high for b in bounds)
+        schema[attr] = SpaceBound(low=low, high=high,  # a new bound, never a stage's own object
+                                  dtype="int" if all(b.dtype == "int" for b in bounds) else "float")
+    return PolicySpace(agents=either([s.agents for s in spaces]), actions=either([s.actions for s in spaces]),
+                       resources=either([s.resources for s in spaces]), context_schema=schema)

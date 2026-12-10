@@ -271,6 +271,8 @@ from briefcase.integrations.evals import EvalRun, from_inspect_log, replay
 with EvalRun("gsm8k", model="claude-opus-5") as run:      # -> eval.case records
     run.log_case("q1", inputs=q, outputs=a, passed=a == target)
 run.summary()                                            # pass_rate, scores, cost
+# EvalRun(..., metrics=("auc", "brier")) adds summary()["metrics"] from probability outputs
+# and 0/1 targets; CLI: briefcase-ai eval run ... --metric auc --compare BASELINE [--cluster-by KEY]
 
 replay(from_inspect_log("logs/run.eval"))                # inspect-ai .json/.eval
 replay(from_lm_eval_results("results.json", "samples.jsonl"))   # lm-eval-harness
@@ -282,6 +284,7 @@ replay(from_lm_eval_results("results.json", "samples.jsonl"))   # lm-eval-harnes
 from briefcase.integrations.gym import GuardrailGymEnv, capture_episodes
 
 env = GuardrailGymEnv(guardrail, tasks, injections)  # single-step bandit
+# a GuardrailPipeline goes in as one guardrail: GuardrailGymEnv(pipeline.as_guardrail(), tasks)
 obs, info = env.reset(seed=0)
 obs, reward, terminated, truncated, info = env.step(0)   # 0 = clean request
 

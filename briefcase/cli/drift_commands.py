@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import json
 import os
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from briefcase._callables import resolve_callable
 
 GROUP = "review"
 
@@ -176,10 +177,7 @@ def _pairs(values: List[str], flag: str) -> Dict[str, str]:
 def _embed(spec: Optional[str]) -> Optional[Callable[[List[str]], Any]]:
     if not spec:
         return None
-    module, _, name = spec.partition(":")
-    if not module or not name:
-        raise ValueError(f"--embed expects MODULE:FUNC, got {spec!r}")
-    return getattr(importlib.import_module(module), name)
+    return resolve_callable(spec, "--embed")
 
 
 def _select(args) -> List[Dict[str, Any]]:
@@ -325,16 +323,21 @@ def cmd_check(args, store=None, engine=None, stack=None) -> int:
 
 def _unscored_requirements(patterns: List[str], signals: List[Dict[str, Any]]) -> List[str]:
     """For each --require pattern, the signals it names that were not scored (with the
-    reason), or the pattern itself when it names no signal."""
+    reason), or the pattern itself when it names no signal. A glob that matched at
+    least one scored signal skips signals marked ``not_applicable`` (computed, but
+    meaningless for this data); an exact name never does."""
     import fnmatch
 
     out = []
     for pattern in patterns:
+        exact = not any(ch in pattern for ch in "*?[")
         matched = [s for s in signals if fnmatch.fnmatchcase(s["signal"], pattern)]
         if not matched:
             out.append(f"{pattern} (no such signal in this check)")
-        out.extend(f"{s['signal']} ({s['state']}: {s['reading']})" for s in matched
-                   if s["state"] not in ("ok", "attention"))
+        unscored = [s for s in matched if s["state"] not in ("ok", "attention")]
+        if not exact and matched and len(unscored) < len(matched):
+            unscored = [s for s in unscored if not s.get("not_applicable")]
+        out.extend(f"{s['signal']} ({s['state']}: {s['reading']})" for s in unscored)
     return out
 
 

@@ -9,4 +9,6 @@ except ImportError as exc:  # pragma: no cover
         "or rebuild from source with 'maturin develop'."
     ) from exc
 
-__all__ = ["BufferedBackend", "SqliteBackend"]
+from briefcase.storage.export import export_jsonl, snapshot_record  # noqa: E402
+
+__all__ = ["BufferedBackend", "SqliteBackend", "export_jsonl", "snapshot_record"]

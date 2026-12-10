@@ -536,6 +536,41 @@ impl PyDecisionSnapshot {
         })
     }
 
+    #[getter]
+    fn snapshot_id(&self) -> String {
+        self.inner.metadata.snapshot_id.to_string()
+    }
+
+    /// Creation time, RFC 3339 in UTC, as `to_dict()` writes it.
+    #[getter]
+    fn timestamp(&self) -> String {
+        match serde_json::to_value(self.inner.metadata.timestamp) {
+            Ok(serde_json::Value::String(text)) => text,
+            _ => self.inner.metadata.timestamp.to_rfc3339(),
+        }
+    }
+
+    #[getter]
+    fn error(&self) -> Option<&str> {
+        self.inner.error.as_deref()
+    }
+
+    #[getter]
+    fn error_type(&self) -> Option<&str> {
+        self.inner.error_type.as_deref()
+    }
+
+    /// Every field as plain Python values (dicts, lists, strings, numbers),
+    /// in the same shape as the stored JSON.
+    fn to_dict(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let value = serde_json::to_value(&self.inner).map_err(|e| {
+            PyErr::new::<pyo3::exceptions::PyValueError, _>(format!(
+                "cannot serialize DecisionSnapshot: {e}"
+            ))
+        })?;
+        json_value_to_python(value, py)
+    }
+
     /// Hash of the inputs and model name. Identifies the same question asked
     /// again; does not change when the answer changes.
     fn fingerprint(&self) -> String {

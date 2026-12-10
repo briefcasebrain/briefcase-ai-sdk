@@ -42,7 +42,7 @@ Layout:
     adversarial  GuardrailTask, GuardrailInjection and built-in injections
     benchmark    GuardrailBenchmark and its reports
     registry     GuardrailRegistry, register(), make(), list_registered()
-    pipeline     GuardrailPipeline
+    pipeline     GuardrailPipeline, PipelineGuardrail
     async_env    AsyncGuardrailEnv, SyncAdapter
     rendering    Renderable
     curriculum   GuardrailCurriculum
@@ -108,6 +108,7 @@ from briefcase.guardrails.framework.pipeline import (
     PipelineMode,
     PipelineResult,
     GuardrailPipeline,
+    PipelineGuardrail,
 )
 from briefcase.guardrails.framework.async_env import (
     AsyncGuardrailEnv,
@@ -161,6 +162,7 @@ __all__ = [
     "PipelineMode",
     "PipelineResult",
     "GuardrailPipeline",
+    "PipelineGuardrail",
     "AsyncGuardrailEnv",
     "SyncAdapter",
     "Renderable",

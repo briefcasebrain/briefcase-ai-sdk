@@ -26,6 +26,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Programming Language :: Rust",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
@@ -69,7 +70,7 @@ webhook = []
 gcp-logging = ["google-cloud-logging>=3.9"]
 routing = []
 opa = ["httpx>=0.24"]
-lakefs = ["lakefs>=0.1"]
+lakefs = ["lakefs>=0.14.0"]
 vcs = []
 # Per-provider VCS adapter clients; git-LFS, Nessie, and ArtiVC adapters are
 # HTTP/subprocess based and need no extra.

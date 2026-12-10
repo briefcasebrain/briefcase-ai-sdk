@@ -11,7 +11,6 @@ A separate top-level command: ``briefcase-ai run ...`` is the evaluation-job gro
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import os
 import shlex
@@ -20,6 +19,8 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from briefcase._callables import resolve_callable
 
 GROUP = "verify"
 
@@ -151,13 +152,7 @@ def _parse_params(pairs: List[str]) -> Dict[str, Any]:
 def _load_scorer(spec: Optional[str]) -> Optional[Callable[[str, str], float]]:
     if not spec:
         return None
-    module, _, name = spec.partition(":")
-    if not module or not name:
-        raise ValueError(f"--scorer expects MODULE:FUNC, got {spec!r}")
-    fn = getattr(importlib.import_module(module), name)
-    if not callable(fn):
-        raise ValueError(f"--scorer {spec} is not callable")
-    return fn
+    return resolve_callable(spec, "--scorer")
 
 
 def _confirm(question: str, ask: Optional[Callable[[str], str]] = None) -> Optional[bool]:

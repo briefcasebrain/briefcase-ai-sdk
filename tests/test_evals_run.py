@@ -319,3 +319,31 @@ class TestGlobalExporterFallback:
         with EvalRun("e") as run:
             run.log_case("a", passed=True)
         assert [r["decision_type"] for r in collected.records] == ["eval.case", "eval.run"]
+
+
+class TestMetrics:
+    def test_metrics_accept_a_one_pass_iterable(self):
+        run = EvalRun("e", metrics=iter(["auc"]))
+        for case_id, p, y in [("a", 0.1, 0), ("b", 0.9, 1)]:
+            run.log_case(case_id, outputs=p, target=y)
+        assert run.summary()["metrics"] == {"auc": 1.0}
+
+    def test_summary_adds_requested_metrics(self, mem):
+        run = EvalRun("e", exporter=mem, metrics=("auc", "brier"))
+        for i, (p, y) in enumerate([(0.1, 0), (0.4, 0), (0.35, 1), (0.8, 1)]):
+            run.log_case(f"c{i}", outputs=p, target=y)
+        run.log_case("digest", outputs="sha256:ab", target="sha256:cd", prediction=0.9, label=True)
+        run.log_case("no-label", outputs=0.5, target="maybe")
+        summary = run.finish()["outputs"]
+        assert summary["metric_cases"] == 5
+        assert summary["metrics"]["auc"] == pytest.approx(5 / 6)
+        assert summary["metrics"]["brier"] == pytest.approx((0.01 + 0.16 + 0.4225 + 0.04 + 0.01) / 5)
+
+    def test_summary_shape_is_unchanged_without_metrics(self, mem):
+        run = EvalRun("e", exporter=mem)
+        run.log_case("a", outputs=0.3, target=1)
+        assert "metrics" not in run.summary()
+
+    def test_unknown_metric_is_rejected(self, mem):
+        with pytest.raises(ValueError, match="unknown metric"):
+            EvalRun("e", exporter=mem, metrics=("f1",))

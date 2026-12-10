@@ -1,37 +1,25 @@
 """
-lakeFS integration for automatic commit SHA capture.
-
-This module provides automatic versioning for AI agents that access
-knowledge bases stored in lakeFS.
+lakeFS integration: read objects from a lakeFS repository and record the
+commit SHA each read came from. Needs the ``lakefs`` extra, a lakeFS endpoint
+and credentials (parameters, or ``LAKEFS_ENDPOINT``, ``LAKEFS_ACCESS_KEY`` and
+``LAKEFS_PRIVATE_KEY``). ``mock=True`` runs offline with a fixed commit.
 
 Usage:
-    # Context manager (recommended)
-    from briefcase import BriefcaseClient
-    from briefcase.integrations.lakefs import versioned_context
+    from briefcase.integrations.lakefs import VersionedClient, versioned_context
 
-    client = BriefcaseClient(config)
-
-    with versioned_context(client, "acme-workspace", "main") as versioned:
-        policy = versioned.read_object("policies/policy.pdf")
-        # Automatically tracked with commit SHA
-
-    # Decorator
-    from briefcase.integrations.lakefs import versioned
-
-    @versioned(repository="acme-workspace")
-    def evaluate_claim(claim_data, versioned_client):
-        policy = versioned_client.read_object("policies/policy.pdf")
-        return evaluate(claim_data, policy)
+    # Context manager; the first argument is reserved and may be None
+    with versioned_context(None, "acme-workspace", "main", mock=True) as lakefs:
+        policy = lakefs.read_object("policies/policy.pdf")
+        sha = lakefs.get_commit()
 
     # Direct client
-    from briefcase.integrations.lakefs import VersionedClient
+    client = VersionedClient(repository="acme-workspace", branch="main", mock=True)
+    policy = client.read_object("policies/policy.pdf")
 
-    versioned_client = VersionedClient(
-        repository="acme-workspace",
-        branch="main",
-        briefcase_client=client
-    )
-    policy = versioned_client.read_object("policies/policy.pdf")
+The ``versioned`` decorator injects a client only when a client object is
+passed as ``briefcase_client=`` or set with
+``briefcase.integrations.lakefs.decorators.set_briefcase_client``; without
+one it calls the function unversioned.
 """
 
 try:

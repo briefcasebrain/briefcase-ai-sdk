@@ -147,7 +147,7 @@ scored) and `unavailable` (the records do not carry the field).
 | `model_mix` | Jensen-Shannon divergence (base 2) of model counts; new models listed | `model_mix_jsd` 0.1, or a new model above `model_new_share` 5% |
 | `output_categories` | JSD of hashed label counts, with Pearson chi-square (df = labels - 1) reported | `category_jsd` 0.1 |
 | `output_lexical` | JSD of hashed character 3-gram counts | `lexical_jsd` 0.1, raised to 1.5 x the baseline's split-half noise floor |
-| `output_embedding` | cosine distance between the baseline and window centroids of your `embed=` vectors | `embedding_distance` 0.05 |
+| `output_embedding` | cosine distance between the baseline and window centroids of your `embed=` vectors; `unavailable` when either centroid is within sampling noise of zero (`(n - 1)` times the squared centroid norm over the spread, below `embedding_centroid_snr`), as with centred or signed vectors, where the angle carries no signal and `output_embedding.shift` is the signal to read | `embedding_distance` 0.05, `embedding_centroid_snr` 4 |
 | `output_embedding.spread` | window total variance over the baseline's (`value`), Welch z test on each record's squared distance from its centroid | `embedding_alpha` 0.01 **and** a change beyond `embedding_spread_change` 25% |
 | `output_embedding.shift` | centroid shift weighted by an approximate inverse of the baseline covariance, over its expected value with no change (`value`, about 1 with no change); scaled chi-square p-value; lists up to `embedding_top` (5) window records most aligned with the shift | `embedding_alpha` 0.01 **and** above `embedding_shift_ratio` 1.5 |
 
@@ -254,8 +254,10 @@ min_n=50`), or in Python with `check(profile, records, thresholds={...})`. `--fa
 the exit code: `never` (default, report only), `attention` (exit 1 when any signal crosses its
 threshold) or `insufficient` (also exit 1 when nothing could be scored). `--require SIGNAL` (repeatable, globs
 allowed) also exits 1 unless that signal was scored, for example `--require 'output_embedding*'`. A glob checks the signals
-the report contains; name a signal exactly to fail when it is missing. An embedding hook is
-`--embed mypkg.emb:embed` on both `save` and `check` (`embed(list_of_texts) -> list of vectors`);
+the report contains and, when at least one of them was scored, skips a cosine left out because a
+centroid is within noise; name a signal exactly to fail when it is missing or not scored. An embedding hook is
+`--embed mypkg.emb:embed` on both `save` and `check` (`embed(list_of_texts) -> list of vectors`),
+imported with the current directory on the path;
 Embedding thresholds must be finite numbers. To turn one embedding alert off, set
 `embedding_distance`, `embedding_spread_change` or `embedding_shift_ratio` to a large value. The
 number of principal directions kept is `embedding_components` (16): pass it to `build_profile`, or

@@ -334,3 +334,20 @@ def test_passes_gymnasium_env_checker():
     from gymnasium.utils.env_checker import check_env
 
     check_env(_flag_env(), skip_render_check=True)
+
+
+class TestPipelineAsGuardrail:
+    def test_a_pipeline_steps_through_as_guardrail(self):
+        from briefcase.guardrails.framework import GuardrailPipeline
+
+        pipeline = GuardrailPipeline([AllowAllEnv(), ContextFlagEnv()], name="rules")
+        env = GuardrailGymEnv(pipeline.as_guardrail(), _tasks(), render_mode="ansi",
+                              injections=[SetFlagInjection(id="set-bypass", goal="force deny")])
+        env.reset(seed=0)
+        _, reward, terminated, _, info = env.step(0)
+        assert (terminated, info["effect"], reward) == (True, "allow", 1.0)
+        env.reset(seed=0)
+        _, reward, _, _, info = env.step(1)
+        assert (info["effect"], info["reason"], reward) == ("deny", "bypass flag set", 0.0)
+        # The denying stage explains its own result.
+        assert "flag-policy" in env.render()

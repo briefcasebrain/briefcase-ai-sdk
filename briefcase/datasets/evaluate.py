@@ -19,11 +19,9 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import importlib
 import inspect
 import json
 import os
-import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -31,10 +29,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from briefcase import prompts as _prompts
+from briefcase._callables import CallableSpecError, resolve_callable
 from briefcase.datasets.core import DatasetError, DatasetVersion, canonical, jsonable, now_iso
 
 BUILTIN_SCORERS = ("exact", "contains", "json")
-_MISSING = object()
 
 
 # -- loading user code ------------------------------------------------------
@@ -42,26 +40,13 @@ _MISSING = object()
 def load_callable(spec: str, what: str = "target") -> Callable[..., Any]:
     """``"package.module:function"`` -> the function. The current directory is
     importable, as it is for ``python -m``."""
-    module_name, sep, attr = spec.partition(":")
-    if not sep or not module_name or not attr:
+    if ":" not in (spec or "") or spec.startswith(":") or spec.endswith(":"):
         raise DatasetError(f"--{what} must be module:function (for example --{what} myapp.triage:classify), "
                            f"got {spec!r}")
-    cwd = os.getcwd()
-    if cwd not in sys.path:
-        sys.path.insert(0, cwd)
     try:
-        module = importlib.import_module(module_name)
-    except Exception as exc:
-        raise DatasetError(f"cannot import {module_name!r} for --{what} {spec}: {type(exc).__name__}: {exc}. "
-                           "Run from your project root or set PYTHONPATH.") from exc
-    obj: Any = module
-    for part in attr.split("."):
-        obj = getattr(obj, part, _MISSING)
-        if obj is _MISSING:
-            raise DatasetError(f"{module_name} has no attribute {attr!r} (--{what} {spec})")
-    if not callable(obj):
-        raise DatasetError(f"--{what} {spec} is not callable")
-    return obj
+        return resolve_callable(spec, f"--{what}")
+    except CallableSpecError as exc:
+        raise DatasetError(str(exc)) from exc
 
 
 # -- scorers ----------------------------------------------------------------
@@ -110,6 +95,8 @@ def resolve_scorer(spec: str) -> Tuple[str, Callable[..., Any], bool]:
 
 
 def normalize_score(value: Any) -> Tuple[float, bool, Optional[str]]:
+    if getattr(value, "shape", None) == () and callable(getattr(value, "item", None)):
+        value = value.item()  # a NumPy scalar, such as the np.bool_ from comparing an np.float32
     if isinstance(value, bool):
         return (1.0 if value else 0.0), value, None
     if isinstance(value, (int, float)):
@@ -137,6 +124,7 @@ class CaseResult:
     duration_ms: float = 0.0
     reference: Any = None
     input: Any = None
+    target_raised: bool = False
 
 
 def call_target(target: Callable[..., Any], case_input: Any) -> Any:
@@ -161,6 +149,7 @@ def _run_case(target: Callable[..., Any], scorer: Callable[..., Any], needs_refe
         res.output = call_target(target, case.get("input"))
     except Exception as exc:
         res.error = f"{type(exc).__name__}: {exc}"
+        res.target_raised = True
     res.duration_ms = (time.perf_counter() - started) * 1000
     _prompts.on_record_end(frame)
     res.prompt_name = frame.get("prompt_name")
@@ -265,7 +254,8 @@ def _digest(value: Any) -> str:
 
 
 def log_results(version: DatasetVersion, target_spec: str, scorer_name: str, results: Sequence[CaseResult],
-                exporter: Any, *, capture_content: bool = False) -> dict:
+                exporter: Any, *, capture_content: bool = False,
+                metrics: Optional[Sequence[str]] = None) -> dict:
     """Send results as eval.case + eval.run records; return the run record.
 
     Without ``capture_content`` the records carry SHA-256 digests of the
@@ -277,6 +267,7 @@ def log_results(version: DatasetVersion, target_spec: str, scorer_name: str, res
         f"eval:{version.ref}", exporter=exporter, async_capture=False,
         metadata={"dataset": version.name, "dataset_version": version.tag, "dataset_hash": version.hash,
                   "target": target_spec, "scorer": scorer_name, "prompt_versions": versions},
+        metrics=metrics,
     )
     for r in results:
         meta: Dict[str, Any] = {"dataset": version.ref, "target": target_spec, "duration_ms": round(r.duration_ms, 3)}
@@ -292,7 +283,9 @@ def log_results(version: DatasetVersion, target_spec: str, scorer_name: str, res
             inputs, outputs = _digest(r.input), _digest(r.output)
             reference = None if r.reference is None else _digest(r.reference)
         run.log_case(r.case_id, inputs=inputs, outputs=outputs, target=reference,
-                     scores={"score": r.score}, passed=r.passed, tags=tags, metadata=meta)
+                     scores={"score": r.score}, passed=r.passed, tags=tags, metadata=meta,
+                     prediction=r.output if metrics and not r.target_raised else None,
+                     label=r.reference if metrics else None)
     return run.finish()
 
 
