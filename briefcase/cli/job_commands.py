@@ -69,7 +69,7 @@ def register(sub) -> None:
     submit = run.add_parser("submit", help="Submit a verdict run (candidate vs checkpoint).")
     submit.add_argument("name", help="Job name — the run's handle.")
     submit.add_argument("--repository", required=True, help="Candidate environment ref/family.")
-    submit.add_argument("--revision", help="Pin a specific commit/ref.")
+    submit.add_argument("--revision", help="Kept in the local run record; not sent to the engine.")
     submit.add_argument("--dataset", required=True, help="Registered dataset name.")
     submit.add_argument("--checkpoint", help="Baseline ref to score against.")
     submit.add_argument("--metric", default="f1", help="Verdict metric (default f1).")

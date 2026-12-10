@@ -178,6 +178,11 @@ impl Sanitizer {
         self.enabled = enabled;
     }
 
+    /// Whether sanitization is on, as last set by `set_enabled`
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Choose whether `sanitize_json` redacts PII found in object keys
     /// (on by default). When on, a key such as `"jane@example.com"` becomes
     /// `"[REDACTED_EMAIL]_1"`: the redacted text plus an index that keeps
@@ -1131,6 +1136,15 @@ mod tests {
         sanitizer.set_enabled(true);
         let result = sanitizer.sanitize("Email: test@example.com");
         assert_eq!(result.sanitized, "Email: [REDACTED_EMAIL]");
+    }
+
+    #[test]
+    fn test_is_enabled_follows_set_enabled_not_patterns() {
+        let mut sanitizer = Sanitizer::new();
+        assert!(sanitizer.remove_pattern(&PiiType::Email));
+        assert!(sanitizer.is_enabled());
+        sanitizer.set_enabled(false);
+        assert!(!sanitizer.is_enabled());
     }
 
     #[test]

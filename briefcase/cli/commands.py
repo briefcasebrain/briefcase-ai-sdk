@@ -153,6 +153,9 @@ def cmd_run_submit(args, store, engine, stack=None) -> int:
         return 2
     uri = dataset["uri"]
     mode = getattr(args, "mode", "gate")
+    if getattr(args, "revision", None):
+        print("note: --revision is kept in the local run record only; the engine runs --repository as given",
+              file=sys.stderr)
     if mode == "hunt":
         call = engine.call_hunt(args.repository, uri)
     else:

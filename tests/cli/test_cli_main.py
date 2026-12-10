@@ -130,3 +130,24 @@ def test_secret_list_output_is_unchanged_when_piped_or_json(tmp_path, monkeypatc
     _tty(monkeypatch)
     assert main(["secret", "list", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == []
+
+
+
+def test_run_submit_revision_is_noted_as_local_only(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
+    monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
+    assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
+    capsys.readouterr()
+    assert main(["--dry-run", "run", "submit", "demo", "--repository", "cand", "--dataset", "xor",
+                 "--revision", "abc123"]) == 0
+    captured = capsys.readouterr()
+    assert "abc123" not in captured.out  # the engine call does not carry it
+    assert "--revision is kept in the local run record only" in captured.err
+
+
+def test_run_submit_without_revision_prints_no_note(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
+    monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
+    assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
+    assert main(["--dry-run", "run", "submit", "demo", "--repository", "cand", "--dataset", "xor"]) == 0
+    assert "--revision" not in capsys.readouterr().err
