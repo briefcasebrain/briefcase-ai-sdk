@@ -144,15 +144,18 @@ def extend_dataset_parser(ds: argparse._SubParsersAction) -> None:
 
     p = ds.add_parser(
         "missingness", formatter_class=_RAW, help="Flag input fields whose blanks predict the reference.",
-        description="Scores each input field's blank indicator (None, NaN, blank string, absent key) "
-                    "against 0/1 references with AUC. A field is flagged when |AUC - 0.5| exceeds "
-                    "--threshold and twice its standard error; fields that go blank together are "
-                    "grouped. Exit 0 clean, 1 flagged, 2 usage.",
+        description="Compares each input field's blank rate (None, NaN, blank string, absent key) "
+                    "between cases with reference 1 and 0. A field is flagged when the AUC of its "
+                    "blank indicator is more than --threshold from 0.5 and the Fisher exact p-value "
+                    "is below --alpha divided by the number of fields scored. Fields blank on the "
+                    "same cases are grouped. Exit 0 clean, 1 flagged, 2 usage.",
         epilog="example:\n  briefcase-ai dataset missingness churn@v1",
     )
     p.add_argument("ref", metavar="NAME[@VERSION]")
     p.add_argument("--threshold", type=float, default=missingness.DEFAULT_THRESHOLD, metavar="G",
-                   help="Flag when |AUC - 0.5| exceeds this (default 0.05).")
+                   help="Smallest |AUC - 0.5| to flag (default 0.05).")
+    p.add_argument("--alpha", type=float, default=missingness.DEFAULT_ALPHA, metavar="A",
+                   help="Family-wide significance level, split across the fields scored (default 0.01).")
     p.add_argument("--json", action="store_true", help="Machine-readable output.")
     p.set_defaults(func=cmd_missingness)
 
@@ -577,7 +580,7 @@ def cmd_missingness(args, store, engine=None, stack=None) -> int:
                     "missingness needs field-shaped inputs")
     try:
         report = missingness.missingness_report(inputs, [case.get("reference") for case in version.cases],
-                                                threshold=args.threshold)
+                                                threshold=args.threshold, alpha=args.alpha)
     except ValueError as exc:
         return _err(str(exc))
     code = 1 if report["flagged"] else 0  # a group shares its members' indicator, so they carry its flag
@@ -585,12 +588,12 @@ def cmd_missingness(args, store, engine=None, stack=None) -> int:
         print(json.dumps({"dataset": version.ref, "ok": code == 0, **report}, indent=2))
         return code
     print(f"{version.ref}: {report['cases']} cases, {report['positives']} with reference 1, "
-          f"{len(report['columns'])} fields, threshold {report['threshold']:g}")
+          f"{len(report['columns'])} fields, threshold {report['threshold']:g}, alpha {report['alpha']:g}")
     scored = [c for c in report["columns"] if c["auc"] is not None]
     for c in scored:
         mark = "FLAG" if c["flagged"] else "ok  "
-        print(f"  {mark} {c['column']:<32} blank {c['missing']:>6}  AUC {c['auc']:.3f} "
-              f"(se {c['se']:.3f})  {c['direction']}")
+        print(f"  {mark} {c['column']:<32} blank {c['blank_rate_1']:6.1%} of 1, {c['blank_rate_0']:6.1%} of 0  "
+              f"AUC {c['auc']:.3f}  p {c['p_value']:.2g}  {c['direction']}")
     for g in report["groups"]:
         mark = "FLAG" if g["flagged"] else "ok  "
         print(f"  {mark} blank together: {', '.join(g['columns'])}  blank {g['missing']}  AUC {g['auc']:.3f}")

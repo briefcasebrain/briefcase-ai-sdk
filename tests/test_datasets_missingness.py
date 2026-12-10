@@ -11,9 +11,10 @@ from briefcase.datasets import missingness as mz
 def _frame(n=600, seed=3, leak=True):
     """Synthetic accounts. ``hist_count`` and ``hist_balance`` are history as of a
     cutoff, but come from a later snapshot that leaves a block blank when the
-    account had no product of that family then. With ``leak`` the block is
-    blank for accounts that opened one after the cutoff (the label); without
-    it, blank means no product at the cutoff, independent of the label."""
+    account held no product of that family at snapshot time. With ``leak`` the
+    block is blank for most accounts that did not open one after the cutoff
+    (label 0), since an account that opened one has a block; without it, the
+    blanks are independent of the label."""
     r = random.Random(seed)
     rows, labels = [], []
     for _ in range(n):
@@ -33,6 +34,7 @@ def test_a_blank_block_that_encodes_the_label_is_flagged():
     assert report["flagged"] == ["hist_balance", "hist_count"]
     col = {c["column"]: c for c in report["columns"]}["hist_count"]
     assert col["missing"] > 0 and col["auc"] < 0.2 and col["direction"] == "blank means label 0"
+    assert col["blank_rate_0"] > 0.8 and col["blank_rate_1"] == 0
     assert [g["columns"] for g in report["groups"]] == [["hist_balance", "hist_count"]]
     assert report["groups"][0]["flagged"]
 
@@ -64,11 +66,73 @@ def test_a_column_never_or_always_blank_is_not_scored():
     assert report["flagged"] == []
 
 
-def test_a_small_gap_on_few_cases_is_within_noise():
-    rows = [{"a": None if i % 4 == 0 else 1} for i in range(40)]
-    labels = [int(i % 4 == 0 and i < 20) if i % 4 == 0 else i % 2 for i in range(40)]
-    col = mz.missingness_report(rows, labels)["columns"][0]
-    assert abs(col["auc"] - 0.5) > 0.05 and not col["flagged"]
+def test_a_large_gap_on_few_cases_is_within_noise():
+    rows = [{"a": 1}] * 4 + [{"a": None}] * 3 + [{"a": 1}]
+    col = mz.missingness_report(rows, [1, 1, 1, 1, 0, 0, 0, 0])["columns"][0]
+    assert col["gap"] == 0.375 and col["p_value"] > 0.1 and not col["flagged"]
+
+
+def test_a_blank_on_the_rare_class_is_flagged():
+    rows = [{"a": None}] * 5 + [{"a": 1}] * 215
+    col = mz.missingness_report(rows, [1] * 20 + [0] * 200)["columns"][0]
+    assert col["auc"] == 0.625 and col["p_value"] < 1e-5 and col["flagged"]
+    assert col["direction"] == "blank means label 1"
+
+
+def test_a_tiny_gap_on_many_cases_is_below_the_threshold():
+    rows = [{"a": None}] * 2200 + [{"a": 1}] * 1800 + [{"a": None}] * 2000 + [{"a": 1}] * 2000
+    col = mz.missingness_report(rows, [1] * 4000 + [0] * 4000)["columns"][0]
+    assert col["gap"] == pytest.approx(0.025) and col["p_value"] < 0.001 and not col["flagged"]
+
+
+def test_the_significance_level_is_shared_across_fields():
+    # f0 is blank on 8 of 40 positives and no negatives: Fisher p 0.0053, below 0.01, above 0.01 / 20
+    labels = [int(i < 40) for i in range(80)]
+    rows = [{"f0": None if i < 8 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 20)}}
+            for i in range(80)]
+    one = mz.missingness_report([{"f0": r["f0"]} for r in rows], labels)["columns"][0]
+    many = {c["column"]: c for c in mz.missingness_report(rows, labels)["columns"]}["f0"]
+    assert one["p_value"] == many["p_value"] and 0.01 / 20 <= one["p_value"] < 0.01
+    assert one["flagged"] and not many["flagged"]
+
+
+class NAType:
+    """Behaves like pandas.NA: comparisons return itself and truth testing raises."""
+
+    def __eq__(self, other):
+        return self
+
+    __ne__ = __eq__
+
+    def __bool__(self):
+        raise TypeError("boolean value of NA is ambiguous")
+
+    __hash__ = object.__hash__
+
+
+def test_an_na_scalar_whose_truth_is_ambiguous_counts_as_missing():
+    na = NAType()
+    labels = [i % 2 for i in range(40)]
+    assert mz.is_missing(na)
+    assert mz.missingness_report({"hist": [na if y == 0 else 1 for y in labels]}, labels)["flagged"] == ["hist"]
+
+
+def test_pandas_na_and_dataframes_are_read():
+    pd = pytest.importorskip("pandas")
+    assert mz.is_missing(pd.NA) and mz.is_missing(pd.NaT)
+    labels = [i % 2 for i in range(200)]
+    frame = pd.DataFrame({"hist": pd.array([None if y == 0 else 1 for y in labels], dtype="Int64"),
+                          "age": [30] * 200})
+    report = mz.missingness_report(frame, labels)
+    assert report["flagged"] == ["hist"]
+
+
+def test_odd_keys_and_equal_rates_are_reported():
+    assert mz.missingness_report([{"": None}, {"": 1}] * 10, [0, 1] * 10)["flagged"] == [""]
+    keyed = mz.missingness_report([{1: 0}, {1: None}, {1: 0}, {1: None}], [0, 1, 0, 1])["columns"][0]
+    assert keyed["column"] == "1" and keyed["missing"] == 2
+    even = mz.missingness_report([{"a": None}, {"a": 1}, {"a": None}, {"a": 1}], [1, 1, 0, 0])["columns"][0]
+    assert even["auc"] == 0.5 and even["direction"] == "none"
 
 
 @pytest.mark.parametrize("labels, message", [([0, 2], "0 or 1"), ([1, 1], "both classes"),

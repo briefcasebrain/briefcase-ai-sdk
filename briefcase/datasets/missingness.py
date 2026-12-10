@@ -2,35 +2,38 @@
 
 A feature can carry the outcome through *whether* it is blank, not through the
 value it holds: history columns built from a snapshot taken after the outcome
-window are often blank exactly for the records whose state changed. Each column
-looks historic, so a check on column names or timestamps cannot see it. This
-module scores each column's blank indicator against 0/1 labels with AUC and
-flags the columns, and the groups of columns that go blank together, whose
-indicator separates the classes.
+window are often blank for exactly the records whose state did or did not
+change. Each column looks historic, so a check on column names or timestamps
+cannot see it. This module compares each column's blank rate between the two
+label classes and flags the columns, and the groups of columns that go blank
+together, whose blanks separate the classes.
 
-Pure Python. A value is missing when it is ``None``, a float NaN, a blank
-string, or (for records) an absent key.
+Pure Python. A value is missing when it is ``None``, a float NaN, pandas
+``NA``/``NaT``, a blank string, or (for records) an absent key.
 """
 
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from briefcase.datasets.metrics import as_label, auc
+from briefcase.datasets.metrics import as_label
 
 DEFAULT_THRESHOLD = 0.05
+DEFAULT_ALPHA = 0.01
 
 
 def is_missing(value: Any) -> bool:
-    """``None``, a float NaN, or a string that is empty after stripping."""
+    """``None``, a NaN, pandas ``NA``/``NaT``, or a string empty after stripping."""
     if value is None:
         return True
     if isinstance(value, float):
         return math.isnan(value)
     if isinstance(value, str):
         return not value.strip()
-    try:  # NumPy and pandas scalars
+    if type(value).__name__ in ("NAType", "NaTType"):  # pandas, without importing it
+        return True
+    try:  # NumPy scalars and NaT
         return bool(value != value)
     except (TypeError, ValueError):
         return False
@@ -47,49 +50,71 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         n = lengths.pop() if lengths else 0
         return {k: [int(is_missing(x)) for x in v] for k, v in columns.items()}, n
     rows = list(data)
-    names: Dict[str, None] = {}
+    keys: Dict[Hashable, str] = {}
     for i, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(f"row {i} is a {type(row).__name__}, not a mapping of column to value")
-        names.update(dict.fromkeys(str(k) for k in row))
-    return {k: [int(is_missing(row.get(k))) for row in rows] for k in names}, len(rows)
+        for k in row:
+            keys.setdefault(k, str(k))
+    return {name: [int(is_missing(row.get(k))) for row in rows] for k, name in keys.items()}, len(rows)
 
 
-def _auc_se(a: float, n_pos: int, n_neg: int) -> float:
-    """Hanley and McNeil's standard error of an AUC; approximate for a binary score."""
-    q1, q2 = a / (2 - a), 2 * a * a / (1 + a)
-    var = (a * (1 - a) + (n_pos - 1) * (q1 - a * a) + (n_neg - 1) * (q2 - a * a)) / (n_pos * n_neg)
-    return math.sqrt(max(var, 0.0))
+def _log_comb(n: int, k: int) -> float:
+    return math.lgamma(n + 1) - math.lgamma(k + 1) - math.lgamma(n - k + 1)
 
 
-def _score(mask: List[int], labels: List[int], n_pos: int, n_neg: int, threshold: float) -> Dict[str, Any]:
+def fisher_exact(a: int, b: int, c: int, d: int) -> float:
+    """Two-sided Fisher exact p-value of the 2x2 table ``[[a, b], [c, d]]``:
+    the total probability, under fixed margins, of tables no more likely
+    than the observed one."""
+    row, col, n = a + b, a + c, a + b + c + d
+    lo, hi = max(0, col - (n - row)), min(row, col)
+
+    def logp(x: int) -> float:
+        return _log_comb(col, x) + _log_comb(n - col, row - x) - _log_comb(n, row)
+
+    cut = logp(a) + 1e-9
+    return min(1.0, sum(math.exp(lp) for lp in (logp(x) for x in range(lo, hi + 1)) if lp <= cut))
+
+
+def _score(mask: List[int], labels: List[int], n_pos: int, n_neg: int, threshold: float,
+           alpha: float) -> Dict[str, Any]:
     missing = sum(mask)
-    out: Dict[str, Any] = {"missing": missing, "auc": None, "gap": None, "se": None, "direction": None,
-                           "flagged": False}
+    out: Dict[str, Any] = {"missing": missing, "blank_rate_1": None, "blank_rate_0": None, "auc": None,
+                           "gap": None, "p_value": None, "direction": None, "flagged": False}
     if missing in (0, len(mask)):
         return out
-    a = auc([float(m) for m in mask], labels)
-    if a is None:
-        return out
-    gap, se = abs(a - 0.5), _auc_se(a, n_pos, n_neg)
-    out.update(auc=a, gap=gap, se=se, direction=f"blank means label {1 if a > 0.5 else 0}",
-               flagged=gap > threshold and gap > 2 * se)
+    blank_pos = sum(m for m, y in zip(mask, labels) if y)
+    blank_neg = missing - blank_pos
+    r1, r0 = blank_pos / n_pos, blank_neg / n_neg
+    a = 0.5 + 0.5 * (r1 - r0)  # AUC of a 0/1 score: P(blank | 1) vs P(blank | 0), ties counted half
+    gap = abs(a - 0.5)
+    p = fisher_exact(blank_pos, n_pos - blank_pos, blank_neg, n_neg - blank_neg)
+    direction = "none" if r1 == r0 else f"blank means label {1 if r1 > r0 else 0}"
+    out.update(blank_rate_1=r1, blank_rate_0=r0, auc=a, gap=gap, p_value=p, direction=direction,
+               flagged=gap > threshold and p < alpha)
     return out
 
 
-def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = DEFAULT_THRESHOLD) -> Dict[str, Any]:
-    """Score each column's blank indicator against ``labels`` (0/1).
+def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = DEFAULT_THRESHOLD,
+                       alpha: float = DEFAULT_ALPHA) -> Dict[str, Any]:
+    """Compare each column's blank rate between the 0/1 label classes.
 
-    A column is flagged when ``|AUC - 0.5|`` exceeds ``threshold`` and twice
-    its standard error, so a small gap on few cases is not. Columns whose
-    indicators are identical form a group: they go blank together, as a block
-    from one source does. Columns never or always blank are listed unscored.
+    ``auc`` is the AUC of the blank indicator, ``0.5 + (blank_rate_1 -
+    blank_rate_0) / 2``. A column is flagged when ``|auc - 0.5|`` exceeds
+    ``threshold`` and the two-sided Fisher exact p-value of its blank-by-label
+    table is below ``alpha`` divided by the number of scored columns
+    (Bonferroni), so a gap on few cases or one column among many is not
+    flagged by chance. Scored columns whose blanks fall on the same cases form
+    a group. Columns never or always blank are listed unscored.
 
-    Returns ``{"cases", "positives", "threshold", "columns", "groups",
-    "flagged"}``; ``columns`` and ``groups`` are sorted by gap, largest first,
-    and ``flagged`` is the sorted names of flagged columns."""
+    Returns ``{"cases", "positives", "threshold", "alpha", "columns",
+    "groups", "flagged"}``; ``columns`` and ``groups`` are sorted by gap,
+    largest first, and ``flagged`` is the sorted names of flagged columns."""
     if not (isinstance(threshold, (int, float)) and 0 <= threshold < 0.5):
         raise ValueError(f"threshold must be in [0, 0.5), got {threshold!r}")
+    if not (isinstance(alpha, (int, float)) and 0 < alpha <= 1):
+        raise ValueError(f"alpha must be in (0, 1], got {alpha!r}")
     masks, n = _masks(data)
     raw = list(labels)
     if len(raw) != n:
@@ -105,19 +130,23 @@ def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = D
         raise ValueError("labels need both classes")
     n_neg = n - n_pos
 
-    columns = [{"column": name, **_score(mask, ys, n_pos, n_neg, threshold)} for name, mask in masks.items()]
+    scored = sum(1 for mask in masks.values() if 0 < sum(mask) < n)
+    per_test = alpha / max(scored, 1)
+    columns = [{"column": name, **_score(mask, ys, n_pos, n_neg, threshold, per_test)}
+               for name, mask in masks.items()]
     by_mask: Dict[Tuple[int, ...], List[str]] = {}
     for name, mask in masks.items():
         if 0 < sum(mask) < n:
             by_mask.setdefault(tuple(mask), []).append(name)
-    groups = [{"columns": sorted(names), **_score(list(mask), ys, n_pos, n_neg, threshold)}
+    groups = [{"columns": sorted(names), **_score(list(mask), ys, n_pos, n_neg, threshold, per_test)}
               for mask, names in by_mask.items() if len(names) > 1]
 
     def order(item: Dict[str, Any]) -> Tuple[float, str]:
         gap: Optional[float] = item["gap"]
-        return (-(gap if gap is not None else -1.0), str(item.get("column") or item["columns"][0]))
+        name = item["column"] if "column" in item else item["columns"][0]
+        return (-(gap if gap is not None else -1.0), name)
 
     columns.sort(key=order)
     groups.sort(key=order)
-    return {"cases": n, "positives": n_pos, "threshold": threshold, "columns": columns, "groups": groups,
-            "flagged": sorted(c["column"] for c in columns if c["flagged"])}
+    return {"cases": n, "positives": n_pos, "threshold": threshold, "alpha": alpha, "columns": columns,
+            "groups": groups, "flagged": sorted(c["column"] for c in columns if c["flagged"])}

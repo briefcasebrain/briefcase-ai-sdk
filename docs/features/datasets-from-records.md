@@ -210,31 +210,36 @@ The gate measures gain; it does not detect leakage. A target that reads the labe
 ### Check whether blanks predict the reference
 
 A field can carry the outcome through whether it is blank rather than through its value. History
-fields taken from a snapshot made after the outcome window are often blank exactly for the records
-whose state changed: a product block that did not exist yet is left empty, and "empty" then means
-"opened later". Every such field looks historic, so a rule on field names or timestamps does not see
-it, and a median fill plus a missing indicator turns it into a feature.
+fields taken from a snapshot made after the outcome window can be blank for exactly the records
+whose state did or did not change. Say the snapshot holds a product block only for accounts that had
+the product when it was taken: every account that opened one after the cutoff has a block, so a
+blank history field means "did not open". Every such field looks historic, so a rule on field names
+or timestamps does not see it, and a median fill plus a missing indicator turns it into a feature.
 
-`dataset missingness` scores each input field's blank indicator (`None`, NaN, a blank string, an
-absent key) against the 0/1 references with AUC. Here `accounts` is 600 synthetic cases whose
-`hist_*` block is blank for most accounts that did not open a product after the cutoff:
+`dataset missingness` compares each input field's blank rate (`None`, NaN, pandas `NA`, a blank
+string, an absent key) between cases with reference 1 and cases with reference 0. Here `accounts` is
+600 synthetic cases whose `hist_*` block is blank for most accounts that did not open a product
+after the cutoff:
 
 ```console
 $ briefcase-ai dataset missingness accounts@v1
-accounts@v1: 600 cases, 194 with reference 1, 5 fields, threshold 0.05
-  FLAG hist_balance                     blank    364  AUC 0.052 (se 0.008)  blank means label 0
-  FLAG hist_count                       blank    364  AUC 0.052 (se 0.008)  blank means label 0
-  ok   region                           blank     66  AUC 0.529 (se 0.025)  blank means label 1
+accounts@v1: 600 cases, 194 with reference 1, 5 fields, threshold 0.05, alpha 0.01
+  FLAG hist_balance                     blank   0.0% of 1,  89.7% of 0  AUC 0.052  p 2e-116  blank means label 0
+  FLAG hist_count                       blank   0.0% of 1,  89.7% of 0  AUC 0.052  p 2e-116  blank means label 0
+  ok   region                           blank  14.9% of 1,   9.1% of 0  AUC 0.529  p 0.037  blank means label 1
   FLAG blank together: hist_balance, hist_count  blank 364  AUC 0.052
   2 field(s) never or always blank, not scored
 flagged: hist_balance, hist_count
 ```
 
-A field is flagged when `|AUC - 0.5|` exceeds `--threshold` (default 0.05) and twice its standard
-error (Hanley and McNeil, approximate for a 0/1 score), so a small gap on few cases is not. Fields
-whose blanks fall on the same cases are listed together: they usually come from one source block.
-Exit 0 clean, 1 flagged, 2 usage (references not 0/1, inputs that are not objects of fields). The
-same check runs in Python on records or columns, a DataFrame included:
+`AUC` is the AUC of the blank indicator, `0.5 + (rate of 1 - rate of 0) / 2`. A field is flagged
+when it is more than `--threshold` (default 0.05) from 0.5 and the two-sided Fisher exact p-value
+of its blank-by-reference table is below `--alpha` (default 0.01) divided by the number of fields
+scored. The first rule ignores gaps too small to matter on large data; the second ignores gaps that
+few cases or many fields produce by chance. `region` above differs by less than the threshold.
+Scored fields whose blanks fall on the same cases are listed together: they usually come from one
+source block. Exit 0 clean, 1 flagged, 2 usage (references not 0/1, inputs that are not objects of
+fields). The same check runs in Python on records or columns, a DataFrame included:
 
 ```python
 from briefcase.datasets.missingness import missingness_report
@@ -243,9 +248,9 @@ report = missingness_report(rows, labels)        # rows: list of dicts, or {colu
 report["flagged"]                                # sorted field names
 ```
 
-A flag says the blank pattern separates the classes; it does not say why. Confirm the cause in the
-data's documentation before masking: if a blank can also mean "none at the cutoff", setting the
-matching zeros to blank as well makes the two read the same, and the check should then pass.
+A flag says the blank pattern separates the classes; it does not say why, and passing says only
+that no field's blanks do. Confirm the cause in the data's documentation before changing anything,
+then run the check again on the data the model will train on.
 
 ### What the sanitizer redacts
 
