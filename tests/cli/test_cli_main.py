@@ -132,7 +132,11 @@ def test_secret_list_output_is_unchanged_when_piped_or_json(tmp_path, monkeypatc
     assert json.loads(capsys.readouterr().out) == []
 
 
-def test_run_submit_revision_is_noted_as_local_only(tmp_path, monkeypatch, capsys):
+REVISION_NOTE = "--revision is not sent to the engine; to run a specific commit, pass it as --repository"
+REVISION_HELP = "Not sent to the engine; to run a specific commit, pass it as --repository."
+
+
+def test_run_submit_revision_is_noted_as_not_sent(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
     monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
     assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
@@ -141,7 +145,7 @@ def test_run_submit_revision_is_noted_as_local_only(tmp_path, monkeypatch, capsy
                  "--revision", "abc123"]) == 0
     captured = capsys.readouterr()
     assert "abc123" not in captured.out  # the engine call does not carry it
-    assert "--revision is kept in the local run record only" in captured.err
+    assert REVISION_NOTE in captured.err
 
 
 def test_run_submit_without_revision_prints_no_note(tmp_path, monkeypatch, capsys):
@@ -150,3 +154,45 @@ def test_run_submit_without_revision_prints_no_note(tmp_path, monkeypatch, capsy
     assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
     assert main(["--dry-run", "run", "submit", "demo", "--repository", "cand", "--dataset", "xor"]) == 0
     assert "--revision" not in capsys.readouterr().err
+
+
+def test_run_submit_revision_help_points_to_repository(capsys):
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["run", "submit", "--help"])
+    assert REVISION_HELP in " ".join(capsys.readouterr().out.split())
+
+
+def test_an_empty_revision_still_gets_the_note_and_inspect_shows_it(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
+    monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
+    assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
+    assert main(["--dry-run", "run", "submit", "demo", "--repository", "cand", "--dataset", "xor",
+                 "--revision", ""]) == 0
+    assert REVISION_NOTE in capsys.readouterr().err
+    assert main(["--dry-run", "run", "submit", "pinned", "--repository", "cand", "--dataset", "xor",
+                 "--revision", "abc123"]) == 0
+    capsys.readouterr()
+    main(["--dry-run", "run", "inspect", "pinned"])
+    assert "revision: abc123 (not sent to the engine)" in capsys.readouterr().out
+
+
+def test_no_revision_note_when_the_engine_gate_stops_the_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
+    monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
+    for name in ("OCI_JJ_SERVER", "BRIEFCASE_ENGINE_ADDR"):
+        monkeypatch.delenv(name, raising=False)
+    assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
+    capsys.readouterr()
+    assert main(["run", "submit", "demo", "--repository", "cand", "--dataset", "xor", "--revision", "abc"]) == 3
+    assert "--revision is not sent" not in capsys.readouterr().err
+
+
+def test_the_repository_value_is_the_ref_the_engine_runs_and_revision_is_not(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path))
+    monkeypatch.setenv("BRIEFCASE_ENGINE", "cli")
+    assert main(["dataset", "register", "xor", "--uri", "synthetic://xor"]) == 0
+    capsys.readouterr()
+    assert main(["--dry-run", "run", "submit", "demo", "--repository", "c0ffee1", "--dataset", "xor",
+                 "--revision", "deadbee"]) == 0
+    call = [line for line in capsys.readouterr().out.splitlines() if line.startswith("DRY RUN:")]
+    assert call and "attach-bench c0ffee1" in call[0] and "deadbee" not in call[0]
