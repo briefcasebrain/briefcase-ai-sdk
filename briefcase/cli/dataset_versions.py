@@ -589,17 +589,22 @@ def cmd_missingness(args, store, engine=None, stack=None) -> int:
         return code
     print(f"{version.ref}: {report['cases']} cases, {report['positives']} with reference 1, "
           f"{len(report['columns'])} fields, threshold {report['threshold']:g}, alpha {report['alpha']:g}")
+
+    def shown(name: str) -> str:  # a blank name prints as a quoted string
+        return name if name.strip() else json.dumps(name)
+
     scored = [c for c in report["columns"] if c["auc"] is not None]
     for c in scored:
         mark = "FLAG" if c["flagged"] else "ok  "
-        print(f"  {mark} {c['column']:<32} blank {c['blank_rate_1']:6.1%} of 1, {c['blank_rate_0']:6.1%} of 0  "
+        print(f"  {mark} {shown(c['column']):<32} blank {c['blank_rate_1']:6.1%} of 1, {c['blank_rate_0']:6.1%} of 0  "
               f"AUC {c['auc']:.3f}  p {c['p_value']:.2g}  {c['direction']}")
     for g in report["groups"]:
         mark = "FLAG" if g["flagged"] else "ok  "
-        print(f"  {mark} blank together: {', '.join(g['columns'])}  blank {g['missing']}  AUC {g['auc']:.3f}")
+        names = ", ".join(shown(n) for n in g["columns"])
+        print(f"  {mark} blank together: {names}  blank {g['missing']}  AUC {g['auc']:.3f}")
     unscored = len(report["columns"]) - len(scored)
     if unscored:
         print(f"  {unscored} field(s) never or always blank, not scored")
     clean = "no field flagged: no gap above the threshold at p below alpha / fields scored"
-    print("flagged: " + ", ".join(name or '""' for name in report["flagged"]) if code else clean)
+    print("flagged: " + ", ".join(shown(n) for n in report["flagged"]) if code else clean)
     return code

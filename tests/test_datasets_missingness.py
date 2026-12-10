@@ -164,3 +164,13 @@ def test_keys_that_read_the_same_are_refused():
         mz.missingness_report([{1: None, "1": 1}, {1: 0, "1": 1}], [1, 0])
     with pytest.raises(ValueError, match="both named '1'"):
         mz.missingness_report({1: [None, 0], "1": [1, 1]}, [1, 0])
+
+
+@pytest.mark.parametrize("fields, flagged", [(20, False), (19, True)])
+def test_a_field_is_compared_with_alpha_over_the_number_of_fields_scored(fields, flagged):
+    # f0 is blank on 10 of 22 positives and no negatives: Fisher p 0.000521, between 0.01/20 and 0.01/19
+    labels = [int(i < 22) for i in range(44)]
+    rows = [{"f0": None if i < 10 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, fields)}}
+            for i in range(44)]
+    f0 = {c["column"]: c for c in mz.missingness_report(rows, labels)["columns"]}["f0"]
+    assert 0.01 / 20 < f0["p_value"] < 0.01 / 19 and f0["flagged"] is flagged

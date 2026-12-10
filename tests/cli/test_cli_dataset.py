@@ -961,9 +961,11 @@ def test_dataset_missingness_refuses_non_binary_references_and_text_inputs(tmp_p
 
 
 def test_dataset_missingness_shows_an_empty_field_name(tmp_path, monkeypatch, capsys):
-    cases = [{"id": f"e{i}", "input": {"": None if i % 2 == 0 else 1}, "reference": i % 2} for i in range(20)]
+    cases = [{"id": f"e{i}", "input": {"": None if i % 2 == 0 else 1, " ": None if i % 2 == 0 else 1},
+              "reference": i % 2} for i in range(20)]
     (tmp_path / "e.jsonl").write_text("".join(json.dumps(c) + "\n" for c in cases))
     run(["dataset", "import", str(tmp_path / "e.jsonl"), "--name", "e", "--allow-unsanitized"],
         tmp_path, monkeypatch, capsys)
     rc, out, _ = run(["dataset", "missingness", "e"], tmp_path, monkeypatch, capsys)
-    assert rc == 1 and 'flagged: ""' in out
+    assert rc == 1 and 'flagged: "", " "' in out and 'blank together: "", " "' in out
+    assert '  FLAG ""  ' in out
