@@ -174,3 +174,68 @@ def test_a_field_is_compared_with_alpha_over_the_number_of_fields_scored(fields,
             for i in range(44)]
     f0 = {c["column"]: c for c in mz.missingness_report(rows, labels)["columns"]}["f0"]
     assert 0.01 / 20 < f0["p_value"] < 0.01 / 19 and f0["flagged"] is flagged
+
+
+def test_an_unscored_field_does_not_count_toward_the_alpha_split():
+    # 19 scored fields and one never blank: alpha is split 19 ways, so f0 (p 0.000521) is flagged
+    labels = [int(i < 22) for i in range(44)]
+    rows = [{"age": 30, "f0": None if i < 10 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 19)}}
+            for i in range(44)]
+    report = mz.missingness_report(rows, labels)
+    assert report["alpha_per_field"] == 0.01 / 19 and "f0" in report["flagged"]
+
+
+def test_fields_never_or_always_blank_form_no_group():
+    report = mz.missingness_report([{"a": 1, "b": 2, "c": None, "d": None}, {"a": 3, "b": 4, "c": None, "d": None}],
+                                   [0, 1])
+    assert report["groups"] == []
+
+
+def test_the_p_value_is_two_sided_fisher_not_twice_one_tail():
+    # unequal classes: exact two-sided p 0.00124, twice the one-sided tail 0.00247
+    report = mz.missingness_report([{"a": None}] * 4 + [{"a": 1}] * 96, [1] * 20 + [0] * 80, alpha=0.002)
+    (col,) = report["columns"]
+    assert 0.0012 < col["p_value"] < 0.0013 and report["flagged"] == ["a"]
+
+
+def test_the_threshold_boundary_reads_the_same_for_either_label():
+    rows = [{"a": None}] * 10 + [{"a": 1}] * 190
+    ones_first = mz.missingness_report(rows, [1] * 100 + [0] * 100)
+    zeros_first = mz.missingness_report(rows, [0] * 100 + [1] * 100)
+    assert ones_first["columns"][0]["gap"] == zeros_first["columns"][0]["gap"] == 0.05
+    assert ones_first["flagged"] == zeros_first["flagged"] == []
+
+
+@pytest.mark.parametrize("data", [{"hist": {0: None, 1: 1}}, {"a": "x "}, {"a": 1}, {"a": {None, 1}}])
+def test_a_column_that_is_not_a_list_is_refused(data):
+    with pytest.raises(ValueError, match="not a list of values"):
+        mz.missingness_report(data, [0, 1])
+
+
+def test_columns_of_different_lengths_are_refused():
+    with pytest.raises(ValueError, match="different lengths"):
+        mz.missingness_report({"a": [1, 2], "b": [1]}, [0, 1])
+
+
+@pytest.mark.parametrize("kwargs", [{"threshold": -0.1}, {"threshold": 0.5}, {"threshold": False}, {"alpha": True}])
+def test_bounds_and_booleans_are_refused(kwargs):
+    with pytest.raises(ValueError):
+        mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], **kwargs)
+
+
+def test_true_and_one_are_separate_record_keys():
+    with pytest.raises(ValueError, match="both named '1'"):
+        mz.missingness_report([{True: None}, {"1": 1}, {1: None}, {True: 1}], [1, 0, 1, 0])
+
+
+def test_decimal_and_numpy_style_nans_are_blank():
+    from decimal import Decimal
+    assert mz.is_missing(Decimal("NaN")) is True and mz.is_missing(Decimal("1")) is False
+    assert mz.is_missing(Decimal("sNaN")) is False  # comparing a signalling NaN raises; it is not read as blank
+
+
+def test_columns_are_sorted_by_gap():
+    # "half" (gap 0.25) comes first in the rows; "all" (gap 0.5) must sort ahead of it
+    rows = [{"half": None, "all": None}] * 10 + [{"half": 1, "all": None}] * 10 + [{"half": 1, "all": 1}] * 20
+    report = mz.missingness_report(rows, [1] * 20 + [0] * 20)
+    assert [c["column"] for c in report["columns"]] == ["all", "half"]

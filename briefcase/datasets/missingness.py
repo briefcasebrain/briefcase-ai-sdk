@@ -19,7 +19,7 @@ Pure Python. A value is missing when it is ``None``, a float NaN, pandas
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import AbstractSet, Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from briefcase.datasets.metrics import as_label
 
@@ -39,7 +39,7 @@ def is_missing(value: Any) -> bool:
         return True
     try:  # NumPy scalars and NaT
         return bool(value != value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, ArithmeticError):
         return False
 
 
@@ -51,22 +51,26 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         for k, v in data.items():
             if str(k) in columns:
                 raise ValueError(f"two columns are both named {str(k)!r}")
+            if isinstance(v, (str, bytes, Mapping, AbstractSet)) or not hasattr(v, "__iter__"):
+                raise ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values")
             columns[str(k)] = list(v)
         lengths = {len(v) for v in columns.values()}
         if len(lengths) > 1:
             raise ValueError(f"columns have different lengths: {sorted(lengths)}")
-        n = lengths.pop() if lengths else 0
+        shape = getattr(data, "shape", None)  # a DataFrame with no columns still has rows
+        n = lengths.pop() if lengths else (int(shape[0]) if shape else 0)
         return {k: [int(is_missing(x)) for x in v] for k, v in columns.items()}, n
     rows = list(data)
-    keys: Dict[Hashable, str] = {}
+    keys: Dict[Tuple[type, Hashable], str] = {}  # keyed by type too: 1 and True are equal dict keys
     for i, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(f"row {i} is a {type(row).__name__}, not a mapping of column to value")
         for k in row:
-            if k not in keys and str(k) in keys.values():
+            if (type(k), k) not in keys and str(k) in keys.values():
                 raise ValueError(f"two columns are both named {str(k)!r}")
-            keys.setdefault(k, str(k))
-    return {name: [int(is_missing(row.get(k))) for row in rows] for k, name in keys.items()}, len(rows)
+            keys.setdefault((type(k), k), str(k))
+    return ({name: [int(is_missing(row.get(k))) for row in rows] for (_, k), name in keys.items()},
+            len(rows))
 
 
 def _log_comb(n: int, k: int) -> float:
@@ -98,7 +102,7 @@ def _score(mask: List[int], labels: List[int], n_pos: int, n_neg: int, threshold
     blank_neg = missing - blank_pos
     r1, r0 = blank_pos / n_pos, blank_neg / n_neg
     a = 0.5 + 0.5 * (r1 - r0)  # AUC of a 0/1 score: P(blank | 1) vs P(blank | 0), ties counted half
-    gap = abs(a - 0.5)
+    gap = abs(blank_pos * n_neg - blank_neg * n_pos) / (2 * n_pos * n_neg)  # |a - 0.5| from integers
     p = fisher_exact(blank_pos, n_pos - blank_pos, blank_neg, n_neg - blank_neg)
     direction = "none" if r1 == r0 else f"blank means label {1 if r1 > r0 else 0}"
     out.update(blank_rate_1=r1, blank_rate_0=r0, auc=a, gap=gap, p_value=p, direction=direction,
@@ -121,9 +125,9 @@ def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = D
     Returns ``{"cases", "positives", "threshold", "alpha", "alpha_per_field",
     "columns", "groups", "flagged"}``; ``columns`` and ``groups`` are sorted by gap,
     largest first, and ``flagged`` is the sorted names of flagged columns."""
-    if not (isinstance(threshold, (int, float)) and 0 <= threshold < 0.5):
+    if isinstance(threshold, bool) or not (isinstance(threshold, (int, float)) and 0 <= threshold < 0.5):
         raise ValueError(f"threshold must be in [0, 0.5), got {threshold!r}")
-    if not (isinstance(alpha, (int, float)) and 0 < alpha <= 1):
+    if isinstance(alpha, bool) or not (isinstance(alpha, (int, float)) and 0 < alpha <= 1):
         raise ValueError(f"alpha must be in (0, 1], got {alpha!r}")
     masks, n = _masks(data)
     raw = list(labels)

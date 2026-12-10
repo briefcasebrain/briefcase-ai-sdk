@@ -969,3 +969,15 @@ def test_dataset_missingness_shows_an_empty_field_name(tmp_path, monkeypatch, ca
     rc, out, _ = run(["dataset", "missingness", "e"], tmp_path, monkeypatch, capsys)
     assert rc == 1 and 'flagged: "", " "' in out and 'blank together: "", " "' in out
     assert '  FLAG ""  ' in out
+
+
+def test_dataset_missingness_threshold_and_alpha_flags(tmp_path, monkeypatch, capsys):
+    data = _missing_dataset(tmp_path, True)
+    run(["dataset", "import", str(data), "--name", "m", "--allow-unsanitized"], tmp_path, monkeypatch, capsys)
+    rc, out, _ = run(["dataset", "missingness", "m", "--json", "--threshold", "0.49"], tmp_path, monkeypatch, capsys)
+    assert rc == 0 and json.loads(out)["threshold"] == 0.49
+    rc, out, _ = run(["dataset", "missingness", "m", "--json", "--alpha", "1e-300"], tmp_path, monkeypatch, capsys)
+    assert rc == 0 and json.loads(out)["alpha"] == 1e-300
+    for bad in (["--threshold", "0.6"], ["--alpha", "0"]):
+        rc, _, err = run(["dataset", "missingness", "m", *bad], tmp_path, monkeypatch, capsys)
+        assert rc == 2 and err

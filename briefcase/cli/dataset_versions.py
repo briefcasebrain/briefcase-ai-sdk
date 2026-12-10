@@ -8,6 +8,7 @@ owned by the evaluation-job commands (``register`` / ``list``), which call
     briefcase-ai dataset list | show triage@v2 | diff triage@v1 triage@v2
     briefcase-ai dataset export triage --format jsonl|inspect|lm-eval
     briefcase-ai dataset import edited.jsonl --name triage
+    briefcase-ai dataset missingness triage@v2
 
 Versions live in ``$BRIEFCASE_HOME/datasets/<name>/v<N>.jsonl`` (default
 ``~/.briefcase``), are written once and never modified.
@@ -153,7 +154,7 @@ def extend_dataset_parser(ds: argparse._SubParsersAction) -> None:
     )
     p.add_argument("ref", metavar="NAME[@VERSION]")
     p.add_argument("--threshold", type=float, default=missingness.DEFAULT_THRESHOLD, metavar="G",
-                   help="Smallest |AUC - 0.5| to flag (default 0.05).")
+                   help="Flag only when |AUC - 0.5| is more than this (default 0.05).")
     p.add_argument("--alpha", type=float, default=missingness.DEFAULT_ALPHA, metavar="A",
                    help="Family-wide significance level, split across the fields scored (default 0.01).")
     p.add_argument("--json", action="store_true", help="Machine-readable output.")

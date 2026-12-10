@@ -216,8 +216,8 @@ the product when it was taken: every account that opened one after the cutoff ha
 blank history field means "did not open". Every such field looks historic, so a rule on field names
 or timestamps does not see it, and a median fill plus a missing indicator turns it into a feature.
 
-`dataset missingness` compares each input field's blank rate (`None`, NaN, pandas `NA`, a blank
-string, an absent key) between cases with reference 1 and cases with reference 0. Here `accounts` is
+`dataset missingness` compares each input field's blank rate (`None`, NaN, a blank
+string, an absent key; `missingness_report` in Python also treats pandas `NA` and `NaT` as blank) between cases with reference 1 and cases with reference 0. Here `accounts` is
 600 synthetic cases whose `hist_*` block is blank for most accounts that did not open a product
 after the cutoff:
 
