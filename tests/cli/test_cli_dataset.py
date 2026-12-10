@@ -713,6 +713,14 @@ def probs(tmp_path, monkeypatch):
         def text(inp):
             return "yes"
 
+        def nothing(inp):
+            return None
+
+        def picky(inp):
+            if inp["x"] < 0:
+                raise ValueError("refuses hard cases")
+            return _s(2 * inp["x"] - 1)
+
         def at_half(output, reference, case):
             p = output["probability"] if isinstance(output, dict) else output
             return (p >= 0.5) == bool(reference)
@@ -790,7 +798,51 @@ def test_compare_text_output_and_cluster_bootstrap(tmp_path, probs, monkeypatch,
     (["--target", "probapp_ds:text", "--metric", "auc"], "probability"),
     (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
       "probapp_ds:base", "--cluster-by", "nope"], "metadata key 'nope'"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
+      "probapp_ds:base", "--cluster-by", ""], "--cluster-by needs"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
+      "probapp_ds:base", "--min-gain", "nan"], "--min-gain"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
+      "probapp_ds:base", "--resamples", "1"], "--resamples"),
+    (["--target", "probapp_ds:nothing", "--metric", "auc"], "probability"),
 ])
 def test_metric_usage_errors(tmp_path, probs, monkeypatch, capsys, argv, message):
     rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, *argv)
     assert rc == 2 and message in err, err
+
+
+def test_metric_problems_in_the_dataset_stop_the_run_before_any_target_runs(
+        tmp_path, probs, monkeypatch, capsys):
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:same", "--metric", "auc", "--compare", "probapp_ds:base",
+                             "--cluster-by", "nope")
+    assert rc == 2 and "nope" in err
+    assert not (tmp_path / "m.jsonl").exists()
+
+
+def test_cluster_by_refuses_a_null_value(tmp_path, probs, monkeypatch, capsys):
+    rows = [json.loads(line) for line in probs.read_text().splitlines()]
+    rows[4]["metadata"]["group"] = None
+    probs.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:same", "--metric", "auc", "--compare", "probapp_ds:base",
+                             "--cluster-by", "group")
+    assert rc == 2 and "no value for metadata key 'group'" in err
+
+
+def test_metrics_reach_the_eval_run_records(tmp_path, probs, monkeypatch, capsys):
+    rc, out, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                               "--target", "probapp_ds:better", "--metric", "auc", "--metric", "brier")
+    assert rc == 0, err
+    runs = [json.loads(line) for line in (tmp_path / "m.jsonl").read_text().splitlines()]
+    runs = {r["outputs"]["metadata"]["target"]: r["outputs"] for r in runs if r.get("decision_type") == "eval.run"}
+    for target in out["targets"]:
+        recorded = runs[target["target"]]
+        assert recorded["metric_cases"] == 300
+        assert recorded["metrics"]["auc"] == pytest.approx(target["metrics"]["auc"], abs=1e-6)
+
+
+def test_compare_refuses_a_target_that_raised_on_some_cases(tmp_path, probs, monkeypatch, capsys):
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, "--target", "probapp_ds:base",
+                             "--target", "probapp_ds:picky", "--metric", "auc", "--compare", "probapp_ds:base")
+    assert rc == 2 and "probapp_ds:picky raised on" in err

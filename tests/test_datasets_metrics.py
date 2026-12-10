@@ -82,6 +82,43 @@ def test_bootstrap_is_deterministic_and_clusters_widen_the_interval():
     assert grouped["clusters"] == 30 and grouped["gain"] == first["gain"]
 
 
+def test_clusters_widen_the_interval_when_errors_are_shared_within_a_cluster():
+    r = random.Random(9)
+    labels, a, b = [], [], []
+    for _ in range(40):
+        shared = r.gauss(0, 1.5)  # one error for every case in the cluster
+        for _ in range(15):
+            y = int(r.random() < 0.5)
+            s = (1.0 if y else -1.0) + r.gauss(0, 1)
+            labels.append(y)
+            a.append(s)
+            b.append(s + (shared if y else -shared))
+    a, b = _prob(a), _prob(b)
+    clusters = [i // 15 for i in range(len(labels))]
+    flat = m.paired_bootstrap(a, b, labels, "auc", resamples=400, seed=1)
+    grouped = m.paired_bootstrap(a, b, labels, "auc", resamples=400, seed=1, clusters=clusters)
+    assert grouped["hi"] - grouped["lo"] > 1.5 * (flat["hi"] - flat["lo"])
+
+
+def test_a_degenerate_resampling_design_is_refused():
+    with pytest.raises(ValueError, match="at least 2"):
+        m.paired_bootstrap([0.5], [0.4], [1], "brier")
+    with pytest.raises(ValueError, match="at least 2"):
+        m.paired_bootstrap([0.1, 0.2, 0.8, 0.9], [0.9, 0.2, 0.8, 0.1], [0, 0, 1, 1], "auc",
+                           clusters=["neg", "neg", "pos", "pos"])
+    with pytest.raises(ValueError, match="resamples"):
+        m.paired_bootstrap([0.1, 0.9], [0.2, 0.8], [0, 1], "brier", resamples=1)
+
+
+def test_numpy_scalars_are_read_as_numbers():
+    np = pytest.importorskip("numpy")
+    assert m.as_probability(np.float32(0.75)) == pytest.approx(0.75)
+    assert m.as_probability({"probability": np.float64(0.25)}) == pytest.approx(0.25)
+    assert m.as_label(np.int64(1)) == 1
+    assert m.as_label(np.bool_(False)) == 0
+    assert m.as_label(np.float32(0.5)) is None
+
+
 def test_bootstrap_rejects_bad_input():
     with pytest.raises(ValueError, match="one entry per case"):
         m.paired_bootstrap([0.1], [0.1, 0.2], [0, 1], "auc")

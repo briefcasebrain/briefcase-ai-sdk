@@ -31,6 +31,7 @@ from briefcase.guardrails.framework.env import (
 from briefcase.guardrails.framework.spaces import (
     PolicySpace,
     SpaceAlgebra,
+    SpaceBound,
 )
 
 logger = get_logger(__name__)
@@ -211,14 +212,17 @@ class PipelineGuardrail(BaseGuardrailEnv):
     otherwise an ALLOW named after the pipeline. A MAJORITY deny with no
     denying stage gets a DENY named after the pipeline. Every result carries
     ``metadata["pipeline"]`` with the mode, whether it short-circuited and each
-    evaluated stage's ``[name, effect]``. ``explain`` asks the deciding stage.
+    evaluated stage's ``[name, effect]`` and ``decided_by``, the deciding
+    stage's index (``None`` for a result made by the pipeline). ``explain``
+    asks that stage. ``request_space`` takes agents, actions and resources from
+    every stage, and for each context attribute the tightest bound any stage
+    declares, since every stage evaluates the request.
     """
 
     def __init__(self, pipeline: GuardrailPipeline):
         self.pipeline = pipeline
         self._name = pipeline.name
-        spaces = [stage.request_space for stage in pipeline.stages]
-        self._request_space = reduce(SpaceAlgebra.union, spaces) if spaces else PolicySpace()
+        self._request_space = _pipeline_space([stage.request_space for stage in pipeline.stages])
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
         outcome = self.pipeline.evaluate(request)
@@ -229,8 +233,13 @@ class PipelineGuardrail(BaseGuardrailEnv):
             "stages": [[r.guardrail_name, r.effect.value] for r in outcome.individual_results],
         }
         decider: Optional[EvalResult] = None
+        decided_by: Optional[int] = None
         if outcome.final_effect == Effect.DENY:
-            decider = next((r for r in outcome.individual_results if r.effect == Effect.DENY), None)
+            decided_by = next((i for i, r in enumerate(outcome.individual_results) if r.effect == Effect.DENY),
+                              None)
+            if decided_by is not None:
+                decider = outcome.individual_results[decided_by]
+        summary["decided_by"] = decided_by
         if decider is None:
             reason = ("majority of stages did not allow" if outcome.final_effect == Effect.DENY
                       else f"all {len(outcome.individual_results)} stages allowed"
@@ -238,6 +247,8 @@ class PipelineGuardrail(BaseGuardrailEnv):
             decider = EvalResult(effect=outcome.final_effect, guardrail_name=self.pipeline.name,
                                  reason=reason, eval_time_ms=outcome.eval_time_ms)
         metadata = dict(decider.metadata)
+        if "pipeline" in metadata:  # a nested pipeline decided: keep its own summary for its explain
+            summary["stage_pipeline"] = metadata["pipeline"]
         metadata["pipeline"] = summary
         return EvalResult(
             effect=decider.effect, guardrail_name=decider.guardrail_name, reason=decider.reason,
@@ -246,19 +257,50 @@ class PipelineGuardrail(BaseGuardrailEnv):
         )
 
     def explain(self, result: EvalResult) -> Explanation:
-        for stage in self.pipeline.stages:
-            if getattr(stage, "name", None) == result.guardrail_name and hasattr(stage, "explain"):
-                return stage.explain(result)
+        summary = result.metadata.get("pipeline") or {}
+        index = summary.get("decided_by")
+        if isinstance(index, int) and 0 <= index < len(self.pipeline.stages):
+            stage = self.pipeline.stages[index]
+            if hasattr(stage, "explain"):
+                metadata = {k: v for k, v in result.metadata.items() if k != "pipeline"}
+                if "stage_pipeline" in summary:
+                    metadata["pipeline"] = summary["stage_pipeline"]
+                return stage.explain(EvalResult(
+                    effect=result.effect, guardrail_name=result.guardrail_name, reason=result.reason,
+                    policy_id=result.policy_id, lakefs_sha=result.lakefs_sha,
+                    eval_time_ms=result.eval_time_ms, metadata=metadata))
         return super().explain(result)
 
-    def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+    def _each_stage(self, method: str, *args: Any) -> None:
+        """Call ``method`` on every stage that has it; raise the first error after all ran."""
+        first: Optional[BaseException] = None
         for stage in self.pipeline.stages:
-            reset = getattr(stage, "reset", None)
-            if callable(reset):
-                reset(config)
+            fn = getattr(stage, method, None)
+            if callable(fn):
+                try:
+                    fn(*args)
+                except Exception as exc:  # noqa: BLE001 - re-raised below once every stage ran
+                    first = first or exc
+        if first is not None:
+            raise first
+
+    def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        self._each_stage("reset", config)
 
     def close(self) -> None:
-        for stage in self.pipeline.stages:
-            close = getattr(stage, "close", None)
-            if callable(close):
-                close()
+        self._each_stage("close")
+
+
+def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
+    if not spaces:
+        return PolicySpace()
+    merged = reduce(SpaceAlgebra.union, spaces)
+    schema: Dict[str, SpaceBound] = {}
+    for space in spaces:
+        for attr, bound in space.context_schema.items():
+            held = schema.get(attr)
+            schema[attr] = bound if held is None else SpaceBound(
+                low=max(held.low, bound.low), high=min(held.high, bound.high),
+                dtype="int" if "int" in (held.dtype, bound.dtype) else bound.dtype)
+    merged.context_schema = schema
+    return merged

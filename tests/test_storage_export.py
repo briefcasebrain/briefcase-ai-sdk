@@ -19,7 +19,7 @@ class Decision:
 def test_record_fields_and_end_time():
     rec = snapshot_record(Decision(), result_output="band")
     assert rec["decision_id"] == "s1" and rec["inputs"] == {"x": {"a": 1}}
-    assert rec["outputs"] == {"band": "low", "result": "low"}
+    assert rec["outputs"] == {"result": "low"} and rec["named_outputs"] == {"band": "low"}
     assert rec["ended_at"] == "2026-01-01T00:00:00.250000+00:00"
     assert "model_parameters" not in rec
 
@@ -27,3 +27,53 @@ def test_record_fields_and_end_time():
 def test_unknown_result_output_names_the_outputs():
     with pytest.raises(KeyError, match="band"):
         snapshot_record(Decision(), result_output="probability")
+
+
+def test_nanosecond_timestamps_are_normalised_so_every_python_parses_them():
+    rec = snapshot_record(Decision(metadata={"snapshot_id": "s1", "timestamp": "2026-12-10T00:48:21.092572123Z"}))
+    assert rec["started_at"] == "2026-12-10T00:48:21.092572+00:00"
+    assert rec["ended_at"] == "2026-12-10T00:48:21.342572+00:00"
+
+
+def test_an_errored_decision_is_an_error_even_with_an_empty_message():
+    rec = snapshot_record(Decision(error="", error_type="RuntimeError", outputs=[]), result_output="band")
+    assert rec["status"] == "error" and rec["error_type"] == "RuntimeError"
+    assert rec["outputs"] == {}
+
+
+class Snapshot:
+    def __init__(self, decisions):
+        self.decisions = decisions
+
+
+class Backend:
+    def __init__(self, decisions):
+        self.decisions = decisions
+
+    def query(self, query):
+        return [Snapshot(self.decisions)]
+
+
+def test_export_writes_nothing_when_a_decision_cannot_be_exported(tmp_path):
+    from briefcase.storage.export import export_jsonl
+
+    out = tmp_path / "new" / "decisions.jsonl"
+    failed = Decision(outputs=[], error="timeout", error_type="TimeoutError")
+    assert export_jsonl(Backend([Decision(), failed]), out, query=object(),
+                        result_output="band") == 2
+    assert out.stat().st_mode & 0o777 == 0o600
+    bad = tmp_path / "bad.jsonl"
+    with pytest.raises(KeyError):
+        export_jsonl(Backend([Decision(), Decision(outputs=[{"name": "other", "value": 1}])]), bad,
+                     query=object(), result_output="band")
+    assert not bad.exists()
+
+
+def test_result_output_is_the_answer_drift_and_datasets_read():
+    from briefcase.datasets.core import extract_output
+    from briefcase.drift.baseline import _text
+
+    rec = snapshot_record(Decision(outputs=[{"name": "content", "value": "debug trace"},
+                                            {"name": "band", "value": "approved"}]), result_output="band")
+    assert _text(rec) == "approved"
+    assert extract_output(rec)[0] == "approved"

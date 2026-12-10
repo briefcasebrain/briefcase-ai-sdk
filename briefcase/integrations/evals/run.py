@@ -77,14 +77,15 @@ class EvalRun(ExportMixin):
         metadata: Optional[Dict[str, Any]] = None,
         cost_calculator: Any = None,
         drift_calculator: Any = None,
-        metrics: Optional[Sequence[str]] = None,
+        metrics: Optional[Iterable[str]] = None,
     ) -> None:
         from briefcase.datasets import metrics as _metrics
 
-        unknown = [m for m in (metrics or ()) if m not in _metrics.METRICS]
+        names = list(metrics or ())
+        unknown = [m for m in names if m not in _metrics.METRICS]
         if unknown:
             raise ValueError(f"unknown metric(s) {unknown}; choose from {_metrics.metric_names()}")
-        self._metrics = list(metrics or ())
+        self._metrics = names
         self.name = name
         self._exporter = exporter
         self.async_capture = async_capture
@@ -122,8 +123,8 @@ class EvalRun(ExportMixin):
         output_tokens: Optional[int] = None,
         tags: Optional[Sequence[str]] = None,
         metadata: Optional[Dict[str, Any]] = None,
-        prediction: Optional[float] = None,
-        label: Optional[int] = None,
+        prediction: Any = None,
+        label: Any = None,
     ) -> Dict[str, Any]:
         """Record one evaluation case and export it as an ``"eval.case"``.
         ``prediction`` and ``label`` feed ``metrics=``; see the class docstring."""

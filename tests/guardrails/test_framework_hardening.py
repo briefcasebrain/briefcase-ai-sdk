@@ -335,7 +335,7 @@ def test_pipeline_as_guardrail_returns_the_denying_stage_result():
     assert result.metadata["origin"] == "b"
     assert result.metadata["pipeline"] == {
         "name": "rules", "mode": "first_deny", "short_circuited": True,
-        "stages": [["a", "allow"], ["b", "deny"]]}
+        "stages": [["a", "allow"], ["b", "deny"]], "decided_by": 1}
     assert env.explain(result).effect == Effect.DENY
 
 
@@ -373,3 +373,65 @@ def test_pipeline_as_guardrail_closes_and_resets_stages():
     env.reset()
     env.close()
     assert (stage.resets, stage.closed) == (1, 1)
+
+
+class Explaining(Env):
+    """An Env whose explanation names its own policy."""
+
+    def explain(self, result):
+        from briefcase.guardrails._types import Explanation
+
+        return Explanation(decision_id=None, effect=result.effect, guardrail_name=self._name,
+                           policy_applied={"name": f"{self._name}-policy:{result.metadata.get('origin')}"})
+
+
+def test_pipeline_explain_asks_the_stage_that_decided_even_with_shared_names():
+    env = GuardrailPipeline([Explaining(name="a"), Explaining(name="a", effect=Effect.DENY)],
+                            mode=PipelineMode.ALL, name="a").as_guardrail()
+    result = env.evaluate(_request())
+    assert result.metadata["pipeline"]["decided_by"] == 1
+    assert env.explain(result).policy_applied == {"name": "a-policy:a"}
+    allow = GuardrailPipeline([Explaining(name="p")], name="p").as_guardrail()
+    allowed = allow.evaluate(_request())
+    assert allowed.metadata["pipeline"]["decided_by"] is None
+    assert allow.explain(allowed).policy_applied is None
+
+
+def test_nested_pipelines_explain_through_the_inner_stage():
+    inner = GuardrailPipeline([Explaining(name="deep", effect=Effect.DENY)], name="inner").as_guardrail()
+    outer = GuardrailPipeline([Env(name="first"), inner], name="outer").as_guardrail()
+    result = outer.evaluate(_request())
+    assert result.guardrail_name == "deep"
+    assert result.metadata["pipeline"]["name"] == "outer"
+    assert result.metadata["pipeline"]["stage_pipeline"]["name"] == "inner"
+    assert outer.explain(result).policy_applied == {"name": "deep-policy:deep"}
+
+
+def test_pipeline_space_keeps_each_stage_bound():
+    from briefcase.guardrails.framework.spaces import PolicySpace, SpaceBound
+
+    class Bounded(Env):
+        def __init__(self, name, schema):
+            super().__init__(name=name)
+            self._request_space = PolicySpace(context_schema=schema)
+
+    env = GuardrailPipeline([Bounded("open", {}), Bounded("age", {"age": SpaceBound(0, 120, dtype="int")}),
+                             Bounded("cap", {"age": SpaceBound(18, 200)})]).as_guardrail()
+    bound = env.request_space.context_schema["age"]
+    assert (bound.low, bound.high, bound.dtype) == (18, 120, "int")
+    assert not env.request_space.contains(EvalRequest("a", "access", "r", {"age": 150}))
+
+
+def test_pipeline_close_reaches_every_stage_when_one_raises():
+    class Closing(Env):
+        closed = 0
+
+        def close(self):
+            self.closed += 1
+            if self._name == "bad":
+                raise RuntimeError("close failed")
+
+    stages = [Closing(name="bad"), Closing(name="good")]
+    with pytest.raises(RuntimeError, match="close failed"):
+        GuardrailPipeline(stages).as_guardrail().close()
+    assert [s.closed for s in stages] == [1, 1]

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import uuid
 from pathlib import Path
@@ -163,8 +164,12 @@ def _check_gates(args) -> Optional[str]:
             return "--compare compares against another target: give at least two --target values"
         if args.ci is not None and not 0.0 < args.ci < 1.0:
             return "--ci is an interval level between 0 and 1 (for example 0.95)"
-        if args.resamples is not None and args.resamples < 1:
-            return "--resamples must be at least 1"
+        if args.resamples is not None and args.resamples < 2:
+            return "--resamples must be at least 2"
+        if args.min_gain is not None and not math.isfinite(args.min_gain):
+            return "--min-gain must be a finite number"
+        if getattr(args, "cluster_by", None) is not None and not args.cluster_by.strip():
+            return "--cluster-by needs a case metadata key, for example --cluster-by household"
     if args.fail_under is not None and len(targets) > 1 and not gate:
         base = f"briefcase-ai eval run --dataset {args.dataset} " + " ".join(f"--target {t}" for t in targets)
         return (f"--fail-under with {len(targets)} targets does not say which must reach it (an old prompt is "
@@ -217,37 +222,42 @@ def _gate_for(spec: str, args, rates: dict, compared: Optional[dict] = None) -> 
     return {"clauses": clauses, "gated": bool(clauses), "ok": ok, "text": text}
 
 
-def _metric_inputs(version, ran, args) -> "tuple[Optional[str], dict, list, list]":
-    """(problem, {target: [probability or None per case]}, labels, clusters) for --metric."""
+def _metric_cases(version, args) -> "tuple[Optional[str], list, list]":
+    """(problem, labels, clusters) for --metric, read from the dataset before any target runs."""
     labels = []
     for case in version.cases:
         label = _metrics.as_label(case.get("reference"))
         if label is None:
             return (f"--metric needs 0/1 references; case {case['id']} has {_short(case.get('reference'))}",
-                    {}, [], [])
+                    [], [])
         labels.append(label)
     clusters: list = []
     key = getattr(args, "cluster_by", None)
     if key:
         for case in version.cases:
             meta = case.get("metadata") or {}
-            if key not in meta:
-                return (f"--cluster-by: case {case['id']} has no metadata key {key!r}", {}, [], [])
+            if meta.get(key) is None:
+                return (f"--cluster-by: case {case['id']} has no value for metadata key {key!r}", [], [])
             clusters.append(json.dumps(meta[key], sort_keys=True, default=str))
+    return None, labels, clusters
+
+
+def _metric_predictions(ran) -> "tuple[Optional[str], dict]":
+    """(problem, {target: [probability or None per case]}); a case whose target raised has None."""
     preds = {}
     for spec, results, _ in ran:
         column: List[Optional[float]] = []
         for r in results:
-            if r.error and r.output is None:  # the target raised: no prediction for this case
+            if r.target_raised:
                 column.append(None)
                 continue
             p = _metrics.as_probability(r.output)
             if p is None:
                 return (f"--metric needs each output to be a probability in [0, 1] (a number, or a dict with "
-                        f"'probability'); {spec} returned {_short(r.output)} for case {r.case_id}", {}, [], [])
+                        f"'probability'); {spec} returned {_short(r.output)} for case {r.case_id}", {})
             column.append(p)
         preds[spec] = column
-    return None, preds, labels, clusters
+    return None, preds
 
 
 def _metric_values(names, preds, labels) -> "tuple[dict, int]":
@@ -264,7 +274,12 @@ def _metric_values(names, preds, labels) -> "tuple[dict, int]":
 def _compare_clause(spec, args, preds, labels, clusters) -> dict:
     baseline = args.compare
     metric = args.metric[0]
-    keep = [i for i in range(len(labels)) if preds[spec][i] is not None and preds[baseline][i] is not None]
+    for name in (spec, baseline):
+        raised = sum(1 for p in preds[name] if p is None)
+        if raised:
+            raise ValueError(f"{name} raised on {raised} of {len(labels)} cases; a comparison scores both "
+                             f"targets on every case, so fix the target or drop those cases")
+    keep = range(len(labels))
     min_gain = 0.0 if args.min_gain is None else args.min_gain
     seed = 0 if args.seed is None else args.seed
     resamples = 1000 if args.resamples is None else args.resamples
@@ -303,6 +318,14 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
               f"references: briefcase-ai dataset export {version.ref} --out {version.name}.jsonl, edit, "
               f"then briefcase-ai dataset import {version.name}.jsonl", file=sys.stderr)
         return 2
+    metric_names = getattr(args, "metric", None) or []
+    labels: list = []
+    clusters: list = []
+    if metric_names:
+        problem, labels, clusters = _metric_cases(version, args)
+        if problem:
+            print(f"error: {problem}", file=sys.stderr)
+            return 2
 
     invocation = str(uuid.uuid4())
     rows: List[ev.GroupStats] = []
@@ -320,12 +343,10 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
         ev.flush_exporter(exporter)
 
     rates = {spec: (rr["outputs"].get("pass_rate") or 0.0) for spec, _, rr in ran}
-    metric_names = getattr(args, "metric", None) or []
     preds: dict = {}
-    labels: list = []
     compared: dict = {}
     if metric_names:
-        problem, preds, labels, clusters = _metric_inputs(version, ran, args)
+        problem, preds = _metric_predictions(ran)
         if problem is None and getattr(args, "compare", None):
             try:
                 compared = {spec: _compare_clause(spec, args, preds, labels, clusters)
@@ -405,11 +426,11 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
                 print(f"  {w['id']:<16} score {w['score']:.2f}  expected {_short(w['expected'])}  "
                       f"got {_short(w['got'])}")
     if metric_names:
-        print(f"Metrics ({per_target[0]['metric_cases']} cases with a probability):")
+        print("Metrics (cases with a probability):")
         width = max(len(t["target"]) for t in per_target)
         for t in per_target:
             values = "  ".join(f"{k} {'-' if v is None else f'{v:.4f}'}" for k, v in t["metrics"].items())
-            print(f"  {t['target'].ljust(width)}  {values}")
+            print(f"  {t['target'].ljust(width)}  {values}  ({t['metric_cases']} cases)")
     print(f"records: {records} eval.case + {len(per_target)} eval.run -> {destination}")
     gated = False
     for t in per_target:
@@ -421,7 +442,7 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
                 draws = (f"{c['resamples_used']} cluster resamples of {c['clusters']} {c['cluster_by']}"
                          if c["clusters"] is not None else f"{c['resamples_used']} resamples")
                 print(f"{verdict}  {t['target']}: {c['metric']} gain {c['gain']:+.4f} "
-                      f"[{c['ci']:.0%} CI {c['lo']:+.4f}, {c['hi']:+.4f}] {cmp} {c['min_gain']:g} "
+                      f"[{c['ci'] * 100:g}% CI {c['lo']:+.4f}, {c['hi']:+.4f}] {cmp} {c['min_gain']:g} "
                       f"vs {c['baseline']} ({draws}, seed {c['seed']})")
                 continue
             if c["kind"] == "fail_under":

@@ -350,6 +350,7 @@ def test_cosine_does_not_depend_on_record_order():
     base = [rec(i, 100, f"answer {i}") for i in range(40)]
     vecs = {f"answer {i}": quad[i % 4] for i in range(40)}
     profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[t] for t in texts])
+    profile["embedding"].pop("centroid_snr")  # exercise the cosine itself, not the noise guard
     rotated = base[2:] + base[:2]
     by = {x["signal"]: x for x in bl.check(profile, rotated, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
     assert by["output_embedding"]["state"] == "unavailable"
@@ -376,6 +377,7 @@ def test_exactly_cancelling_centroids_are_not_compared():
     base = [rec(i, 100, f"answer {i}") for i in range(30)]
     vecs = [[1.0], [2.0], [-3.0]]
     profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[i % 3] for i in range(len(texts))])
+    profile["embedding"].pop("centroid_snr")  # exercise the cosine itself, not the noise guard
     window = [rec(i, 100, f"answer {i}") for i in range(45)]
     by = {s["signal"]: s for s in bl.check(
         profile, window, embed=lambda texts: [vecs[i % 3] for i in range(len(texts))])["signals"]}
@@ -467,3 +469,13 @@ def test_centroid_snr_threshold_is_validated():
     with pytest.raises(ValueError, match="embedding_centroid_snr"):
         bl.check(profile, base, embed=lambda texts: [bv[t] for t in texts],
                  thresholds={"embedding_centroid_snr": -1})
+
+
+def test_one_centred_side_is_enough_to_skip_the_cosine():
+    base, bv = _gauss_records(300, 8, seed=26, mean=[3.0] + [0.0] * 7)
+    window, wv = _gauss_records(300, 8, seed=27)
+    vecs = {**bv, **wv}
+    profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[t] for t in texts])
+    assert profile["embedding"]["centroid_snr"] > 4
+    by = {s["signal"]: s for s in bl.check(profile, window, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
+    assert by["output_embedding"]["state"] == "unavailable"

@@ -46,7 +46,7 @@ def load_callable(spec: str, what: str = "target") -> Callable[..., Any]:
     try:
         return resolve_callable(spec, f"--{what}")
     except CallableSpecError as exc:
-        raise DatasetError(str(exc)) from exc.__cause__
+        raise DatasetError(str(exc)) from exc
 
 
 # -- scorers ----------------------------------------------------------------
@@ -122,6 +122,7 @@ class CaseResult:
     duration_ms: float = 0.0
     reference: Any = None
     input: Any = None
+    target_raised: bool = False
 
 
 def call_target(target: Callable[..., Any], case_input: Any) -> Any:
@@ -146,6 +147,7 @@ def _run_case(target: Callable[..., Any], scorer: Callable[..., Any], needs_refe
         res.output = call_target(target, case.get("input"))
     except Exception as exc:
         res.error = f"{type(exc).__name__}: {exc}"
+        res.target_raised = True
     res.duration_ms = (time.perf_counter() - started) * 1000
     _prompts.on_record_end(frame)
     res.prompt_name = frame.get("prompt_name")
@@ -280,7 +282,7 @@ def log_results(version: DatasetVersion, target_spec: str, scorer_name: str, res
             reference = None if r.reference is None else _digest(r.reference)
         run.log_case(r.case_id, inputs=inputs, outputs=outputs, target=reference,
                      scores={"score": r.score}, passed=r.passed, tags=tags, metadata=meta,
-                     prediction=r.output if metrics and not (r.error and r.output is None) else None,
+                     prediction=r.output if metrics and not r.target_raised else None,
                      label=r.reference if metrics else None)
     return run.finish()
 

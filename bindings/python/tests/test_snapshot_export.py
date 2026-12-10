@@ -33,7 +33,7 @@ def test_to_dict_carries_every_field():
 def test_getters_for_id_timestamp_and_error():
     d = _decision(0).with_error("boom", "ValueError")
     assert d.snapshot_id == d.to_dict()["metadata"]["snapshot_id"]
-    assert d.timestamp.endswith("Z") or "+00:00" in d.timestamp
+    assert d.timestamp == d.to_dict()["metadata"]["timestamp"]
     assert (d.error, d.error_type) == ("boom", "ValueError")
     assert _decision(1).error is None
 
@@ -43,7 +43,7 @@ def test_snapshot_record_is_a_capture_shaped_record():
     assert rec["schema_version"] == "1.2"
     assert rec["decision_type"] == rec["function_name"] == "score_customer"
     assert rec["inputs"] == {"features": {"tenure_months": 12, "segment": "retail"}}
-    assert rec["outputs"]["band"] == "high" and rec["outputs"]["result"] == "high"
+    assert rec["outputs"] == {"result": "high"} and rec["named_outputs"]["band"] == "high"
     assert rec["status"] == "ok" and rec["execution_time_ms"] == 1.5
     assert rec["model_parameters"]["model_name"] == "logreg-v2"
     assert snapshot_record(_decision(0).with_error("x", None))["status"] == "error"

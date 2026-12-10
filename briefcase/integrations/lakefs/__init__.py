@@ -5,21 +5,21 @@ and credentials (parameters, or ``LAKEFS_ENDPOINT``, ``LAKEFS_ACCESS_KEY`` and
 ``LAKEFS_PRIVATE_KEY``). ``mock=True`` runs offline with a fixed commit.
 
 Usage:
-    from briefcase.integrations.lakefs import VersionedClient, versioned, versioned_context
+    from briefcase.integrations.lakefs import VersionedClient, versioned_context
 
     # Context manager; the first argument is reserved and may be None
     with versioned_context(None, "acme-workspace", "main", mock=True) as lakefs:
         policy = lakefs.read_object("policies/policy.pdf")
         sha = lakefs.get_commit()
 
-    # Decorator: the client arrives as the ``versioned_client`` argument
-    @versioned(repository="acme-workspace", mock=True)
-    def evaluate_claim(claim_data, versioned_client=None):
-        return versioned_client.read_object("policies/policy.pdf")
-
     # Direct client
     client = VersionedClient(repository="acme-workspace", branch="main", mock=True)
     policy = client.read_object("policies/policy.pdf")
+
+The ``versioned`` decorator injects a client only when a client object is
+passed as ``briefcase_client=`` or set with
+``briefcase.integrations.lakefs.decorators.set_briefcase_client``; without
+one it calls the function unversioned.
 """
 
 try:

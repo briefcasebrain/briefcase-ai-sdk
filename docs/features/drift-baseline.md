@@ -254,7 +254,8 @@ min_n=50`), or in Python with `check(profile, records, thresholds={...})`. `--fa
 the exit code: `never` (default, report only), `attention` (exit 1 when any signal crosses its
 threshold) or `insufficient` (also exit 1 when nothing could be scored). `--require SIGNAL` (repeatable, globs
 allowed) also exits 1 unless that signal was scored, for example `--require 'output_embedding*'`. A glob checks the signals
-the report contains; name a signal exactly to fail when it is missing. An embedding hook is
+the report contains and skips a cosine left out because a centroid is within noise; name a signal
+exactly to fail when it is missing or not scored. An embedding hook is
 `--embed mypkg.emb:embed` on both `save` and `check` (`embed(list_of_texts) -> list of vectors`),
 imported with the current directory on the path;
 Embedding thresholds must be finite numbers. To turn one embedding alert off, set

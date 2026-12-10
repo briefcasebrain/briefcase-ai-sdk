@@ -322,6 +322,12 @@ class TestGlobalExporterFallback:
 
 
 class TestMetrics:
+    def test_metrics_accept_a_one_pass_iterable(self):
+        run = EvalRun("e", metrics=iter(["auc"]))
+        for case_id, p, y in [("a", 0.1, 0), ("b", 0.9, 1)]:
+            run.log_case(case_id, outputs=p, target=y)
+        assert run.summary()["metrics"] == {"auc": 1.0}
+
     def test_summary_adds_requested_metrics(self, mem):
         run = EvalRun("e", exporter=mem, metrics=("auc", "brier"))
         for i, (p, y) in enumerate([(0.1, 0), (0.4, 0), (0.35, 1), (0.8, 1)]):

@@ -541,10 +541,13 @@ impl PyDecisionSnapshot {
         self.inner.metadata.snapshot_id.to_string()
     }
 
-    /// Creation time, RFC 3339 in UTC.
+    /// Creation time, RFC 3339 in UTC, as `to_dict()` writes it.
     #[getter]
     fn timestamp(&self) -> String {
-        self.inner.metadata.timestamp.to_rfc3339()
+        match serde_json::to_value(self.inner.metadata.timestamp) {
+            Ok(serde_json::Value::String(text)) => text,
+            _ => self.inner.metadata.timestamp.to_rfc3339(),
+        }
     }
 
     #[getter]

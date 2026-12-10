@@ -329,12 +329,14 @@ def _centroid_snr(vectors: Sequence[Sequence[float]], centroid: Sequence[float])
     if scale == 0 or not math.isfinite(scale):
         return None
     n = len(vectors)
+    if n < 2:
+        return None
     c2 = math.fsum((x / scale) ** 2 for x in centroid)
     msq = math.fsum(math.fsum((x / scale) ** 2 for x in v) for v in vectors) / n
-    total = msq - c2
-    if total <= 4 * sys.float_info.epsilon * msq:
+    spread = msq - c2
+    if spread <= 4 * sys.float_info.epsilon * msq:
         return None
-    return n * c2 / total
+    return (n - 1) * c2 / spread
 
 
 def _embedding_summary(vectors: List[List[float]], components: int) -> Dict[str, Any]:
@@ -694,14 +696,17 @@ def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, flo
             out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
         elif emb["n"] < min_n or len(vectors) < min_n:
             out.append(_too_few("output_embedding", "cosine", emb["n"], len(vectors), min_n))
-        elif _centroid_in_noise(emb, vectors, t["embedding_centroid_snr"]):
-            out.append(_signal(
+        elif _centroid_in_noise(emb, vectors, window_centroid := _centroid(vectors),
+                                t["embedding_centroid_snr"]):
+            signal = _signal(
                 "output_embedding", "cosine", "unavailable",
                 "a centroid is within sampling noise of zero (centred embeddings), so the angle "
                 "between centroids carries no signal; read output_embedding.shift",
-                n_baseline=emb["n"], n_window=len(vectors)))
+                n_baseline=emb["n"], n_window=len(vectors))
+            signal["not_applicable"] = True
+            out.append(signal)
         else:
-            cos = _stats.cosine(emb["centroid"], _centroid(vectors))
+            cos = _stats.cosine(emb["centroid"], window_centroid)
             distance = 1 - cos if cos is not None and math.isfinite(cos) else None
             out.append(_signal(
                 "output_embedding", "cosine",
@@ -722,12 +727,13 @@ def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, flo
     return out
 
 
-def _centroid_in_noise(emb: Dict[str, Any], vectors: List[List[float]], snr: float) -> bool:
+def _centroid_in_noise(emb: Dict[str, Any], vectors: List[List[float]], centroid: List[float],
+                       snr: float) -> bool:
     """True when either centroid is indistinguishable from zero. Profiles saved
     before ``centroid_snr`` existed skip the check."""
     if "centroid_snr" not in emb:
         return False
-    sides = (emb["centroid_snr"], _centroid_snr(vectors, _centroid(vectors)))
+    sides = (emb["centroid_snr"], _centroid_snr(vectors, centroid))
     return any(v is not None and v < snr for v in sides)
 
 

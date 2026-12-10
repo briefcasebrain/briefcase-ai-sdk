@@ -424,7 +424,6 @@ jobs:
       - name: Run the Python examples
         if: matrix.python-version == '3.11'
         run: |
-          pip install "gymnasium>=0.29"
           for f in examples/python-basic/basic_usage.py \
                    examples/validation/basic_validation.py \
                    examples/validation/validation_modes.py \

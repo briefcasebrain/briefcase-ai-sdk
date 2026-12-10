@@ -80,11 +80,19 @@ def logloss(preds: Sequence[float], labels: Sequence[int], weights: Optional[Seq
 METRICS: Dict[str, Any] = {"auc": (auc, True), "brier": (brier, False), "logloss": (logloss, False)}
 
 
+def _scalar(value: Any) -> Any:
+    """A NumPy-style scalar (``np.float32``, ``np.int64``, ``np.bool_``) as the Python value."""
+    if getattr(value, "shape", None) == () and callable(getattr(value, "item", None)):
+        return value.item()
+    return value
+
+
 def as_probability(value: Any) -> Optional[float]:
     """A prediction read from a target's output: a number, or a dict's
     ``probability`` or ``score``. ``None`` when it is neither, or outside [0, 1]."""
     if isinstance(value, dict):
         value = value.get("probability", value.get("score"))
+    value = _scalar(value)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     value = float(value)
@@ -93,6 +101,7 @@ def as_probability(value: Any) -> Optional[float]:
 
 def as_label(value: Any) -> Optional[int]:
     """A 0/1 label from a reference: a bool, 0 or 1. ``None`` otherwise."""
+    value = _scalar(value)
     if isinstance(value, bool):
         return int(value)
     if isinstance(value, (int, float)) and value in (0, 1):
@@ -120,13 +129,18 @@ def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labe
     better: higher AUC, lower Brier or log loss. Each resample draws cases
     (or whole ``clusters``, when given) with replacement and scores both
     targets on the same draw. Draws where the metric is undefined (one class
-    only) are skipped and counted out of ``resamples_used``."""
+    only) are skipped and counted out of ``resamples_used``. Raises
+    ``ValueError`` when the design cannot give an interval: fewer than 2
+    units (cases or clusters), for AUC fewer than 2 units holding each class,
+    or fewer than 2 resamples."""
     if not (len(candidate) == len(baseline) == len(labels)):
         raise ValueError("candidate, baseline and labels must have one entry per case")
     if clusters is not None and len(clusters) != len(labels):
         raise ValueError("clusters must have one entry per case")
     if not 0 < ci < 1:
         raise ValueError(f"ci must be between 0 and 1, got {ci!r}")
+    if resamples < 2:
+        raise ValueError(f"resamples must be at least 2, got {resamples!r}")
     fn, higher = METRICS[metric]
     sign = 1.0 if higher else -1.0
     n = len(labels)
@@ -148,8 +162,16 @@ def paired_bootstrap(candidate: Sequence[float], baseline: Sequence[float], labe
         for i, key in enumerate(clusters):
             members.setdefault(key, []).append(i)
         groups = list(members.values())
-    rng = random.Random(seed)
     m = len(groups)
+    unit = "clusters" if clusters is not None else "cases"
+    if m < 2:
+        raise ValueError(f"the bootstrap needs at least 2 {unit}, got {m}")
+    if higher:
+        for cls in (0, 1):
+            holding = sum(1 for g in groups if any(labels[i] == cls for i in g))
+            if holding < 2:
+                raise ValueError(f"{metric} needs at least 2 {unit} holding label {cls}, got {holding}")
+    rng = random.Random(seed)
     deltas: List[float] = []
     for _ in range(resamples):
         weights = [0.0] * n
