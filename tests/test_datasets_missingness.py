@@ -282,3 +282,49 @@ class _NoIter:
 def test_buffers_grids_and_non_iterables_are_not_columns(value):
     with pytest.raises(ValueError, match="not a list of values"):
         mz.missingness_report({"a": value}, [0, 1])
+
+
+class _NanLike:  # unequal to itself, like a NaN scalar from another library
+    def __eq__(self, other):
+        return False
+
+    def __ne__(self, other):
+        return True
+
+
+class _Proxy:  # answers every attribute with a callable
+    def __getattr__(self, name):
+        return lambda *a: True
+
+
+def test_values_unequal_to_themselves_are_blank_and_other_objects_are_not():
+    assert mz.is_missing(_NanLike()) is True
+    assert mz.is_missing(complex("nan")) is True
+    assert mz.is_missing(_Proxy()) is False
+
+
+def test_an_error_while_reading_a_column_is_not_reported_as_a_bad_column():
+    with pytest.raises(TypeError):
+        mz.missingness_report({"a": map(int, [None, 1])}, [0, 1])
+
+
+class _Table:  # 2-D, with shape but no ndim
+    shape = (2, 2)
+
+    def __iter__(self):
+        return iter(["x", "y"])
+
+
+def test_a_table_without_ndim_is_not_a_column():
+    with pytest.raises(ValueError, match="not a list of values"):
+        mz.missingness_report({"a": _Table()}, [0, 1])
+
+
+def test_tuple_keys_with_true_and_one_stay_separate():
+    report = mz.missingness_report([{(True,): "a"}, {(1,): "b"}] * 10, [1, 0] * 10)
+    assert report["flagged"] == ["(1,)", "(True,)"]
+
+
+def test_equal_gaps_are_ordered_by_name():
+    report = mz.missingness_report([{"b": None, "a": None}] * 10 + [{"b": 1, "a": 1}] * 10, [1] * 10 + [0] * 10)
+    assert [c["column"] for c in report["columns"]] == ["a", "b"]

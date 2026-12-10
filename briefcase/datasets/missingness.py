@@ -19,6 +19,7 @@ Pure Python. A value is missing when it is ``None``, a float NaN, pandas
 from __future__ import annotations
 
 import math
+from decimal import Decimal
 from typing import AbstractSet, Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from briefcase.datasets.metrics import as_label
@@ -37,12 +38,8 @@ def is_missing(value: Any) -> bool:
         return not value.strip()
     if type(value).__name__ in ("NAType", "NaTType"):  # pandas, without importing it
         return True
-    is_nan = getattr(value, "is_nan", None)  # Decimal, including a signalling NaN that cannot be compared
-    if callable(is_nan):
-        try:
-            return bool(is_nan())
-        except (TypeError, ValueError, ArithmeticError):
-            return False
+    if isinstance(value, Decimal):  # a signalling NaN cannot be compared
+        return value.is_nan()
     try:  # NumPy scalars and NaT
         return bool(value != value)
     except (TypeError, ValueError, ArithmeticError):
@@ -57,13 +54,16 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         for k, v in data.items():
             if str(k) in columns:
                 raise ValueError(f"two columns are both named {str(k)!r}")
-            flat = getattr(v, "ndim", 1) == 1  # a 2-D array or DataFrame is not one column
-            if isinstance(v, (str, bytes, bytearray, memoryview, Mapping, AbstractSet)) or not flat:
-                raise ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values")
+            shape = getattr(v, "shape", None)
+            ndim = getattr(v, "ndim", len(shape) if isinstance(shape, tuple) else 1)
+            not_column = ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values")
+            if isinstance(v, (str, bytes, bytearray, memoryview, Mapping, AbstractSet)) or ndim != 1:
+                raise not_column  # text, buffers, mappings, sets and 2-D tables are not one column
             try:
-                columns[str(k)] = list(v)
+                values = iter(v)
             except TypeError:
-                raise ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values") from None
+                raise not_column from None
+            columns[str(k)] = list(values)
         lengths = {len(v) for v in columns.values()}
         if len(lengths) > 1:
             raise ValueError(f"columns have different lengths: {sorted(lengths)}")
@@ -71,15 +71,16 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         n = lengths.pop() if lengths else (int(shape[0]) if shape else 0)
         return {k: [int(is_missing(x)) for x in v] for k, v in columns.items()}, n
     rows = list(data)
-    keys: Dict[Tuple[type, Hashable], str] = {}  # keyed by type too: 1 and True are equal dict keys
+    keys: Dict[Tuple[str, type, Hashable], str] = {}  # name and type too: 1 == True and (1,) == (True,)
     for i, row in enumerate(rows):
         if not isinstance(row, Mapping):
             raise ValueError(f"row {i} is a {type(row).__name__}, not a mapping of column to value")
         for k in row:
-            if (type(k), k) not in keys and str(k) in keys.values():
+            key = (str(k), type(k), k)
+            if key not in keys and str(k) in keys.values():
                 raise ValueError(f"two columns are both named {str(k)!r}")
-            keys.setdefault((type(k), k), str(k))
-    typed = [{(type(k), k): v for k, v in row.items()} for row in rows]  # so True never reads key 1
+            keys.setdefault(key, str(k))
+    typed = [{(str(k), type(k), k): v for k, v in row.items()} for row in rows]
     return {name: [int(is_missing(row.get(key))) for row in typed] for key, name in keys.items()}, len(rows)
 
 
