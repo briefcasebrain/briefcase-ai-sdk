@@ -42,6 +42,7 @@ try:
         PipelineMode,
         PipelineResult,
         GuardrailPipeline,
+        PipelineGuardrail,
         SyncAdapter,
     )
 
@@ -111,6 +112,7 @@ __all__ = [
     "PipelineMode",
     "PipelineResult",
     "GuardrailPipeline",
+    "PipelineGuardrail",
     "SyncAdapter",
     # Batch
     "VectorGuardrailEnv",

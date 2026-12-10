@@ -166,6 +166,41 @@ Next: briefcase-ai dataset show triage@v2
 [exit 0]
 ```
 
+### Score probabilities and compare targets
+
+For a model that returns a probability (a number in [0, 1], or a dict with `probability`) and
+0/1 references, `--metric auc|brier|logloss` adds the metric per target. `--compare BASELINE`
+gates every other target on the gain over BASELINE: a paired bootstrap resamples the cases,
+scores both targets on each draw, and the low end of the interval must reach `--min-gain`
+(default 0). `--cluster-by KEY` resamples whole groups that share case metadata `KEY`, so
+correlated cases (members of one household, rows of one account) do not narrow the interval.
+Pass rate cannot make this call: below, a retrain that only adds noise keeps the same pass
+rate and passes `--no-regression`, while `--compare` fails it.
+
+```text
+$ briefcase-ai eval run --dataset churn --scorer churn_app:at_half --target churn_app:v1 --target churn_app:v1_retrained --target churn_app:v2 --metric auc --metric brier --compare churn_app:v1 --cluster-by household
+eval churn@v1 (4e7c56bf14a3): 400 cases, scorer churn_app:at_half
+  target                  prompt  cases  passed  pass rate  mean score  errors  gate           result
+  churn_app:v1            -       400    253     63.2%      0.63        0       -              -
+  churn_app:v1_retrained  -       400    253     63.2%      0.63        0       auc gain >= 0  FAIL
+  churn_app:v2            -       400    281     70.2%      0.70        0       auc gain >= 0  PASS
+Metrics (400 cases with a probability):
+  churn_app:v1            auc 0.6769  brier 0.2664
+  churn_app:v1_retrained  auc 0.6773  brier 0.2639
+  churn_app:v2            auc 0.8442  brier 0.2159
+records: 1200 eval.case + 3 eval.run -> /tmp/demo/home/evals/records.jsonl
+FAIL  churn_app:v1_retrained: auc gain +0.0004 [95% CI -0.0077, +0.0082] < 0 vs churn_app:v1 (1000 cluster resamples of 200 household, seed 0)
+PASS  churn_app:v2: auc gain +0.1673 [95% CI +0.1379, +0.1982] >= 0 vs churn_app:v1 (1000 cluster resamples of 200 household, seed 0)
+Next: briefcase-ai dataset show churn@v1 --cases 20  (inspect the failing inputs)
+[exit 1]
+```
+
+The first `--metric` is the one compared. Gain is higher AUC, or lower Brier or log loss. The
+interval is a percentile bootstrap (`--ci 0.95`, `--resamples 1000`, `--seed 0`); the same seed
+gives the same interval. A metric needs both classes: a draw with one class is skipped and
+`resamples_used` in `--json` says how many counted. A target that raised on a case has no
+prediction for it; `--compare` uses the cases where both targets have one.
+
 ### What the sanitizer redacts
 
 `briefcase.sanitize.Sanitizer` was run on a ticket and on a captured output (both inside
@@ -233,6 +268,7 @@ input and `content_sha256` is always recomputed.
 | Scorer `exact` (strings compared after trimming whitespace) | `--scorer contains`, `json` (parse and compare), or `module:function(output, reference, case)` returning a bool, a number (passes at >= 1.0) or `{"score": …, "passed": …}` |
 | One case at a time | `--concurrency N` (threads; results and order are identical) |
 | Exit 0 whatever the pass rate | One target: `--fail-under 0.9` exits 1 below the rate. Several targets: `--fail-under 0.9 --gate NEW` (repeat `--gate`) gates only the named targets; `--no-regression OLD [--tolerance 0.02]` exits 1 when any other target scores below `OLD` by more than the tolerance. Several targets with `--fail-under` and no `--gate` exit 2. Exit codes: 0 pass, 1 gate failed, 2 usage |
+| No metric gate | `--metric auc --compare OLD [--min-gain 0] [--cluster-by KEY]` exits 1 unless each other target's paired-bootstrap gain interval over `OLD` starts at or above the minimum. `--ci 0.95`, `--resamples 1000`, `--seed 0`. A `--min-gain`, `--ci`, `--resamples`, `--seed` or `--cluster-by` without `--compare`, `--compare` without `--metric`, an output that is not a probability or a reference that is not 0/1 exits 2 |
 
 Calling convention: an input `{"args": [...], "kwargs": {...}}` (what `@capture` records
 decode to) is called as `target(*args, **kwargs)`; any other input (provider requests,

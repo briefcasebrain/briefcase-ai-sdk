@@ -66,6 +66,7 @@ DEFAULT_THRESHOLDS: Dict[str, float] = {
     "category_jsd": 0.1,
     "lexical_jsd": 0.1,       # flagged only above max(this, 1.5 x baseline noise floor)
     "embedding_distance": 0.05,  # 1 - cosine(centroid_baseline, centroid_window)
+    "embedding_centroid_snr": 4.0,   # cosine is scored only when n*|centroid|^2 / total variance exceeds this
     "embedding_alpha": 0.01,     # level for the embedding spread and shift tests
     "embedding_spread_change": 0.25,  # and at least +-25% change in total variance
     "embedding_shift_ratio": 1.5,     # and a shift 1.5 x what sampling noise explains
@@ -319,8 +320,27 @@ def _embed_all(embed: Embed, texts: List[str]) -> List[List[float]]:
     return vectors
 
 
+def _centroid_snr(vectors: Sequence[Sequence[float]], centroid: Sequence[float]) -> Optional[float]:
+    """``n * |centroid|^2 / total variance``: how far the centroid sits from zero in
+    units of its own sampling noise. ``None`` when the vectors do not vary (the
+    centroid is exact). Values are scaled by the largest magnitude first, so
+    squaring cannot overflow."""
+    scale = max((abs(x) for v in vectors for x in v), default=0.0)
+    if scale == 0 or not math.isfinite(scale):
+        return None
+    n = len(vectors)
+    c2 = math.fsum((x / scale) ** 2 for x in centroid)
+    msq = math.fsum(math.fsum((x / scale) ** 2 for x in v) for v in vectors) / n
+    total = msq - c2
+    if total <= 4 * sys.float_info.epsilon * msq:
+        return None
+    return n * c2 / total
+
+
 def _embedding_summary(vectors: List[List[float]], components: int) -> Dict[str, Any]:
-    summary: Dict[str, Any] = {"n": len(vectors), "centroid": _centroid(vectors), "kernel": None}
+    centroid = _centroid(vectors)
+    summary: Dict[str, Any] = {"n": len(vectors), "centroid": centroid,
+                               "centroid_snr": _centroid_snr(vectors, centroid), "kernel": None}
     if len(vectors) >= 3:
         try:
             summary["kernel"] = _native_json("embedding_profile", vectors, int(components))
@@ -524,7 +544,8 @@ def _merge_thresholds(thresholds: Optional[Dict[str, float]]) -> Dict[str, float
             raise ValueError(f"{key} must be an integer of at least {low}, got {value!r}")
     if not 0 < t["embedding_alpha"] < 1:
         raise ValueError(f"embedding_alpha must be between 0 and 1, got {t['embedding_alpha']!r}")
-    for key in ("embedding_distance", "embedding_spread_change", "embedding_shift_ratio"):
+    for key in ("embedding_distance", "embedding_spread_change", "embedding_shift_ratio",
+                "embedding_centroid_snr"):
         if not t[key] >= 0:
             raise ValueError(f"{key} must be at least 0, got {t[key]!r}")
     return t
@@ -673,6 +694,12 @@ def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, flo
             out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
         elif emb["n"] < min_n or len(vectors) < min_n:
             out.append(_too_few("output_embedding", "cosine", emb["n"], len(vectors), min_n))
+        elif _centroid_in_noise(emb, vectors, t["embedding_centroid_snr"]):
+            out.append(_signal(
+                "output_embedding", "cosine", "unavailable",
+                "a centroid is within sampling noise of zero (centred embeddings), so the angle "
+                "between centroids carries no signal; read output_embedding.shift",
+                n_baseline=emb["n"], n_window=len(vectors)))
         else:
             cos = _stats.cosine(emb["centroid"], _centroid(vectors))
             distance = 1 - cos if cos is not None and math.isfinite(cos) else None
@@ -693,6 +720,15 @@ def _content_signals(profile: Dict[str, Any], texts: List[str], t: Dict[str, flo
         why = "the baseline has embeddings; pass embed= to compare them"
         out.extend(_signal(n, k, "unavailable", why) for n, k in _EMBEDDING_SIGNALS)
     return out
+
+
+def _centroid_in_noise(emb: Dict[str, Any], vectors: List[List[float]], snr: float) -> bool:
+    """True when either centroid is indistinguishable from zero. Profiles saved
+    before ``centroid_snr`` existed skip the check."""
+    if "centroid_snr" not in emb:
+        return False
+    sides = (emb["centroid_snr"], _centroid_snr(vectors, _centroid(vectors)))
+    return any(v is not None and v < snr for v in sides)
 
 
 _EMBEDDING_SIGNALS = (("output_embedding", "cosine"),

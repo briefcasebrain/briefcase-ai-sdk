@@ -319,3 +319,57 @@ def test_pipeline_on_error_raise_propagates():
         pipeline.evaluate(_request())
     with pytest.raises(ValueError):
         GuardrailPipeline([], on_error="ignore")
+
+
+# GuardrailPipeline.as_guardrail
+
+def test_pipeline_as_guardrail_returns_the_denying_stage_result():
+    env = GuardrailPipeline([Env(name="a"), Env(name="b", effect=Effect.DENY), Env(name="c")],
+                            name="rules").as_guardrail()
+    assert isinstance(env, BaseGuardrailEnv)
+    assert env.name == "rules"
+    result = env.evaluate(_request())
+    assert isinstance(result, EvalResult)
+    assert result.effect == Effect.DENY
+    assert result.guardrail_name == "b"
+    assert result.metadata["origin"] == "b"
+    assert result.metadata["pipeline"] == {
+        "name": "rules", "mode": "first_deny", "short_circuited": True,
+        "stages": [["a", "allow"], ["b", "deny"]]}
+    assert env.explain(result).effect == Effect.DENY
+
+
+def test_pipeline_as_guardrail_allows_when_every_stage_allows():
+    result = GuardrailPipeline([Env(name="a"), Env(name="b")], name="rules").as_guardrail().evaluate(_request())
+    assert result.effect == Effect.ALLOW
+    assert result.guardrail_name == "rules"
+    assert result.metadata["pipeline"]["stages"] == [["a", "allow"], ["b", "allow"]]
+
+
+def test_pipeline_as_guardrail_follows_majority_and_errors():
+    majority = GuardrailPipeline([Env(name="a"), Env(name="b", effect=Effect.DENY), Env(name="c")],
+                                 mode=PipelineMode.MAJORITY).as_guardrail().evaluate(_request())
+    assert majority.effect == Effect.ALLOW
+    outvoted = GuardrailPipeline([Env(name="a", effect=Effect.DENY), Env(name="b", effect=Effect.DENY),
+                                  Env(name="c")], mode=PipelineMode.MAJORITY).as_guardrail()
+    assert outvoted.evaluate(_request()).effect == Effect.DENY
+    broken = GuardrailPipeline([Env(name="x", error=RuntimeError("boom"))]).as_guardrail()
+    result = broken.evaluate(_request())
+    assert result.effect == Effect.DENY and result.metadata["error"] is True
+
+
+def test_pipeline_as_guardrail_closes_and_resets_stages():
+    class Closing(Env):
+        closed = resets = 0
+
+        def close(self):
+            self.closed += 1
+
+        def reset(self, config=None):
+            self.resets += 1
+
+    stage = Closing(name="a")
+    env = GuardrailPipeline([stage]).as_guardrail()
+    env.reset()
+    env.close()
+    assert (stage.resets, stage.closed) == (1, 1)

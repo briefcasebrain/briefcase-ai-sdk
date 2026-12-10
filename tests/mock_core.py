@@ -30,6 +30,16 @@ class MockDecision:
 
     def content_hash(self): return "mock-content-hash"
 
+    snapshot_id = "00000000-0000-0000-0000-000000000000"
+    timestamp = "2026-01-01T00:00:00+00:00"
+    error = None
+    error_type = None
+
+    def to_dict(self):
+        return {"metadata": {"snapshot_id": self.snapshot_id, "timestamp": self.timestamp},
+                "function_name": self.function_name, "inputs": [], "outputs": [],
+                "tags": dict(self.tags), "error": None, "error_type": None}
+
 
 class MockHardware:
     def __init__(self, t, n):

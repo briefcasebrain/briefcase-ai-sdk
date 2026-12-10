@@ -209,7 +209,8 @@ table**: costs come from a `cost_usd` field on the record, or from `--prices pri
 (`{"model": {"input_per_mtok": N, "output_per_mtok": N}}`).
 
 The semantic hook is any callable `(recorded_text, replay_text) -> float`; no embedding model or
-LLM judge is bundled: `--scorer mypkg.scoring:similarity`.
+LLM judge is bundled: `--scorer mypkg.scoring:similarity`. The module is imported with the current
+directory on the path, as `eval run --target` does, so run from your project root.
 
 ## Defaults and how to change them
 

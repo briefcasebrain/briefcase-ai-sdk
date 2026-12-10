@@ -60,6 +60,10 @@ class EvalRun(ExportMixin):
             out_tokens)``. Defaults lazily to ``briefcase.cost.CostCalculator``.
         drift_calculator: Object with ``calculate_drift(outputs)``. Defaults
             lazily to ``briefcase.drift.DriftCalculator``.
+        metrics: Probability metrics to add to the summary (``"auc"``,
+            ``"brier"``, ``"logloss"``). Each case contributes its
+            ``prediction`` (default: ``outputs`` when it is a probability) and
+            ``label`` (default: ``target`` when it is 0 or 1).
     """
 
     def __init__(
@@ -73,7 +77,14 @@ class EvalRun(ExportMixin):
         metadata: Optional[Dict[str, Any]] = None,
         cost_calculator: Any = None,
         drift_calculator: Any = None,
+        metrics: Optional[Sequence[str]] = None,
     ) -> None:
+        from briefcase.datasets import metrics as _metrics
+
+        unknown = [m for m in (metrics or ()) if m not in _metrics.METRICS]
+        if unknown:
+            raise ValueError(f"unknown metric(s) {unknown}; choose from {_metrics.metric_names()}")
+        self._metrics = list(metrics or ())
         self.name = name
         self._exporter = exporter
         self.async_capture = async_capture
@@ -111,8 +122,11 @@ class EvalRun(ExportMixin):
         output_tokens: Optional[int] = None,
         tags: Optional[Sequence[str]] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        prediction: Optional[float] = None,
+        label: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Record one evaluation case and export it as an ``"eval.case"``."""
+        """Record one evaluation case and export it as an ``"eval.case"``.
+        ``prediction`` and ``label`` feed ``metrics=``; see the class docstring."""
         if self._run_record is not None:
             raise RuntimeError(
                 f"EvalRun {self.name!r} is already finished; log cases before finish()"
@@ -144,6 +158,7 @@ class EvalRun(ExportMixin):
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "output_text": outputs if isinstance(outputs, str) else None,
+            **(self._metric_fields(outputs, target, prediction, label) if self._metrics else {}),
         })
         self._trigger_export(record)
         return record
@@ -195,7 +210,27 @@ class EvalRun(ExportMixin):
             "cost": self._estimate_cost(input_tokens, output_tokens),
             "drift": self._estimate_drift() if include_drift else None,
             "metadata": dict(self.metadata),
+            **(self._metric_summary() if self._metrics else {}),
         }
+
+    @staticmethod
+    def _metric_fields(outputs: Any, target: Any, prediction: Any, label: Any) -> Dict[str, Any]:
+        from briefcase.datasets import metrics as _metrics
+
+        return {"prediction": _metrics.as_probability(outputs if prediction is None else prediction),
+                "label": _metrics.as_label(target if label is None else label)}
+
+    def _metric_summary(self) -> Dict[str, Any]:
+        """``metrics`` over cases with both a prediction and a label; a metric is
+        ``None`` when undefined (no cases, or one class only for AUC)."""
+        from briefcase.datasets import metrics as _metrics
+
+        pairs = [(c["prediction"], c["label"]) for c in self._cases
+                 if c.get("prediction") is not None and c.get("label") is not None]
+        preds = [p for p, _ in pairs]
+        labels = [y for _, y in pairs]
+        return {"metrics": {m: (_metrics.score(m, preds, labels) if pairs else None) for m in self._metrics},
+                "metric_cases": len(pairs)}
 
     def finish(self, *, include_drift: bool = False) -> Dict[str, Any]:
         """Emit the single ``"eval.run"`` record. Idempotent."""

@@ -1,37 +1,25 @@
 """
-lakeFS integration for automatic commit SHA capture.
-
-This module provides automatic versioning for AI agents that access
-knowledge bases stored in lakeFS.
+lakeFS integration: read objects from a lakeFS repository and record the
+commit SHA each read came from. Needs the ``lakefs`` extra, a lakeFS endpoint
+and credentials (parameters, or ``LAKEFS_ENDPOINT``, ``LAKEFS_ACCESS_KEY`` and
+``LAKEFS_PRIVATE_KEY``). ``mock=True`` runs offline with a fixed commit.
 
 Usage:
-    # Context manager (recommended)
-    from briefcase import BriefcaseClient
-    from briefcase.integrations.lakefs import versioned_context
+    from briefcase.integrations.lakefs import VersionedClient, versioned, versioned_context
 
-    client = BriefcaseClient(config)
+    # Context manager; the first argument is reserved and may be None
+    with versioned_context(None, "acme-workspace", "main", mock=True) as lakefs:
+        policy = lakefs.read_object("policies/policy.pdf")
+        sha = lakefs.get_commit()
 
-    with versioned_context(client, "acme-workspace", "main") as versioned:
-        policy = versioned.read_object("policies/policy.pdf")
-        # Automatically tracked with commit SHA
-
-    # Decorator
-    from briefcase.integrations.lakefs import versioned
-
-    @versioned(repository="acme-workspace")
-    def evaluate_claim(claim_data, versioned_client):
-        policy = versioned_client.read_object("policies/policy.pdf")
-        return evaluate(claim_data, policy)
+    # Decorator: the client arrives as the ``versioned_client`` argument
+    @versioned(repository="acme-workspace", mock=True)
+    def evaluate_claim(claim_data, versioned_client=None):
+        return versioned_client.read_object("policies/policy.pdf")
 
     # Direct client
-    from briefcase.integrations.lakefs import VersionedClient
-
-    versioned_client = VersionedClient(
-        repository="acme-workspace",
-        branch="main",
-        briefcase_client=client
-    )
-    policy = versioned_client.read_object("policies/policy.pdf")
+    client = VersionedClient(repository="acme-workspace", branch="main", mock=True)
+    policy = client.read_object("policies/policy.pdf")
 """
 
 try:

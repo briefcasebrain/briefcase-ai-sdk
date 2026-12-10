@@ -13,6 +13,8 @@ gated, because the usual comparison (old prompt vs new) expects the old one to b
 
     --fail-under X --gate NEW [--gate OTHER ...]   only the named targets must reach X
     --no-regression OLD [--tolerance T]            every other target must score >= OLD - T
+    --metric auc --compare OLD [--min-gain G]      every other target's metric gain over OLD must have
+                                                   a paired-bootstrap interval whose low end is >= G
 
 Exit codes: 0 gates pass (or none given), 1 a gate failed, 2 usage (unknown dataset,
 target or scorer, or a gate that is ambiguous or names an unknown target).
@@ -31,6 +33,7 @@ from typing import Any, List, Optional
 from briefcase.cli.dataset_versions import status  # noqa: F401
 from briefcase.datasets import core
 from briefcase.datasets import evaluate as ev
+from briefcase.datasets import metrics as _metrics
 from briefcase.datasets.core import DatasetError, DatasetStore
 
 GROUP = "review"
@@ -75,6 +78,25 @@ def register(sub: argparse._SubParsersAction) -> None:
                         "values) by more than --tolerance.")
     p.add_argument("--tolerance", type=float, default=None, metavar="T",
                    help="Allowed drop below the baseline with --no-regression, as a rate (default 0).")
+    p.add_argument("--metric", action="append", choices=_metrics.metric_names(), metavar="METRIC",
+                   help="Score probabilities against 0/1 references: auc, brier or logloss (repeatable). "
+                        "A target returns a number in [0, 1] or a dict with 'probability'.")
+    p.add_argument("--compare", metavar="BASELINE",
+                   help="Exit 1 unless every other target beats BASELINE (one of the --target values) on the "
+                        "first --metric: the low end of a paired bootstrap interval of the gain must reach "
+                        "--min-gain. Gain is higher AUC, or lower Brier or log loss.")
+    p.add_argument("--min-gain", type=float, default=None, metavar="G",
+                   help="Smallest gain the interval's low end must reach with --compare (default 0; a "
+                        "negative value allows a bounded loss).")
+    p.add_argument("--ci", type=float, default=None, metavar="LEVEL",
+                   help="Interval level for --compare (default 0.95).")
+    p.add_argument("--resamples", type=int, default=None, metavar="N",
+                   help="Bootstrap resamples for --compare (default 1000).")
+    p.add_argument("--seed", type=int, default=None, metavar="N",
+                   help="Bootstrap seed for --compare (default 0); the same seed gives the same interval.")
+    p.add_argument("--cluster-by", metavar="KEY",
+                   help="Resample whole groups of cases sharing case metadata KEY (for example a household "
+                        "or account id), so correlated cases do not narrow the interval.")
     p.add_argument("--concurrency", type=int, default=1, metavar="N",
                    help="Cases run in parallel (threads; default 1). Results are identical in any case order.")
     p.add_argument("--to", metavar="DEST",
@@ -126,6 +148,23 @@ def _check_gates(args) -> Optional[str]:
             return f"--no-regression {baseline} is not one of the --target values ({', '.join(targets)})"
         if len(targets) < 2:
             return "--no-regression compares against another target: give at least two --target values"
+    compare = getattr(args, "compare", None)
+    metrics = getattr(args, "metric", None) or []
+    for flag, attr in (("--min-gain", "min_gain"), ("--ci", "ci"), ("--resamples", "resamples"),
+                       ("--seed", "seed"), ("--cluster-by", "cluster_by")):
+        if getattr(args, attr, None) is not None and compare is None:
+            return f"{flag} only applies with --compare BASELINE"
+    if compare is not None:
+        if not metrics:
+            return "--compare needs --metric (for example --metric auc): it compares that metric"
+        if compare not in targets:
+            return f"--compare {compare} is not one of the --target values ({', '.join(targets)})"
+        if len(targets) < 2:
+            return "--compare compares against another target: give at least two --target values"
+        if args.ci is not None and not 0.0 < args.ci < 1.0:
+            return "--ci is an interval level between 0 and 1 (for example 0.95)"
+        if args.resamples is not None and args.resamples < 1:
+            return "--resamples must be at least 1"
     if args.fail_under is not None and len(targets) > 1 and not gate:
         base = f"briefcase-ai eval run --dataset {args.dataset} " + " ".join(f"--target {t}" for t in targets)
         return (f"--fail-under with {len(targets)} targets does not say which must reach it (an old prompt is "
@@ -137,8 +176,19 @@ def _check_gates(args) -> Optional[str]:
     return None
 
 
-def _gate_for(spec: str, args, rates: dict) -> dict:
-    """The gate applied to one target, evaluated once every target has a pass rate."""
+def _compare_settings(args) -> Optional[dict]:
+    if not getattr(args, "compare", None):
+        return None
+    return {"baseline": args.compare, "metric": args.metric[0],
+            "min_gain": 0.0 if args.min_gain is None else args.min_gain,
+            "ci": 0.95 if args.ci is None else args.ci,
+            "resamples": 1000 if args.resamples is None else args.resamples,
+            "seed": 0 if args.seed is None else args.seed, "cluster_by": getattr(args, "cluster_by", None)}
+
+
+def _gate_for(spec: str, args, rates: dict, compared: Optional[dict] = None) -> dict:
+    """The gate applied to one target, evaluated once every target has a pass rate.
+    ``compared`` maps a target to its ``--compare`` clause, already decided."""
     gate = getattr(args, "gate", None) or []
     baseline = getattr(args, "no_regression", None)
     tol = getattr(args, "tolerance", None) or 0.0
@@ -154,13 +204,83 @@ def _gate_for(spec: str, args, rates: dict) -> dict:
     rate = rates[spec]
     for c in clauses:
         c["passed"] = rate + _EPS >= c["min_rate"]
+    if compared and spec in compared:
+        clauses.append(compared[spec])
     ok = all(c["passed"] for c in clauses)
     if not clauses:
         text = "-"
     else:
-        text = " + ".join(f">= {_pct(c['min_rate'])}" + (" (baseline)" if c["kind"] == "no_regression" else "")
-                          for c in clauses)
+        text = " + ".join(
+            f"{c['metric']} gain >= {c['min_gain']:g}" if c["kind"] == "compare"
+            else f">= {_pct(c['min_rate'])}" + (" (baseline)" if c["kind"] == "no_regression" else "")
+            for c in clauses)
     return {"clauses": clauses, "gated": bool(clauses), "ok": ok, "text": text}
+
+
+def _metric_inputs(version, ran, args) -> "tuple[Optional[str], dict, list, list]":
+    """(problem, {target: [probability or None per case]}, labels, clusters) for --metric."""
+    labels = []
+    for case in version.cases:
+        label = _metrics.as_label(case.get("reference"))
+        if label is None:
+            return (f"--metric needs 0/1 references; case {case['id']} has {_short(case.get('reference'))}",
+                    {}, [], [])
+        labels.append(label)
+    clusters: list = []
+    key = getattr(args, "cluster_by", None)
+    if key:
+        for case in version.cases:
+            meta = case.get("metadata") or {}
+            if key not in meta:
+                return (f"--cluster-by: case {case['id']} has no metadata key {key!r}", {}, [], [])
+            clusters.append(json.dumps(meta[key], sort_keys=True, default=str))
+    preds = {}
+    for spec, results, _ in ran:
+        column: List[Optional[float]] = []
+        for r in results:
+            if r.error and r.output is None:  # the target raised: no prediction for this case
+                column.append(None)
+                continue
+            p = _metrics.as_probability(r.output)
+            if p is None:
+                return (f"--metric needs each output to be a probability in [0, 1] (a number, or a dict with "
+                        f"'probability'); {spec} returned {_short(r.output)} for case {r.case_id}", {}, [], [])
+            column.append(p)
+        preds[spec] = column
+    return None, preds, labels, clusters
+
+
+def _metric_values(names, preds, labels) -> "tuple[dict, int]":
+    keep = [i for i, p in enumerate(preds) if p is not None]
+    p = [preds[i] for i in keep]
+    y = [labels[i] for i in keep]
+    out = {}
+    for name in names:
+        value = _metrics.score(name, p, y) if p else None
+        out[name] = None if value is None else round(value, 6)
+    return out, len(keep)
+
+
+def _compare_clause(spec, args, preds, labels, clusters) -> dict:
+    baseline = args.compare
+    metric = args.metric[0]
+    keep = [i for i in range(len(labels)) if preds[spec][i] is not None and preds[baseline][i] is not None]
+    min_gain = 0.0 if args.min_gain is None else args.min_gain
+    seed = 0 if args.seed is None else args.seed
+    resamples = 1000 if args.resamples is None else args.resamples
+    ci = 0.95 if args.ci is None else args.ci
+    out = _metrics.paired_bootstrap(
+        [preds[spec][i] for i in keep], [preds[baseline][i] for i in keep], [labels[i] for i in keep],
+        metric, resamples=resamples, seed=seed, ci=ci,
+        clusters=[clusters[i] for i in keep] if clusters else None)
+    clause = {"kind": "compare", "baseline": baseline, "metric": metric, "min_gain": min_gain,
+              "gain": round(out["gain"], 6), "lo": round(out["lo"], 6), "hi": round(out["hi"], 6), "ci": ci,
+              "resamples": resamples, "resamples_used": out["resamples_used"], "seed": seed,
+              "cluster_by": getattr(args, "cluster_by", None), "clusters": out["clusters"],
+              "cases": out["cases"],
+              "flag": f"--compare {baseline} --metric {metric} --min-gain {min_gain:g}"}
+    clause["passed"] = out["lo"] + _EPS >= min_gain
+    return clause
 
 
 def cmd_eval_run(args, store, engine=None, stack=None) -> int:
@@ -193,17 +313,33 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
             results = ev.run_cases(version.cases, fn, scorer, needs_reference=needs_ref,
                                    concurrency=max(1, args.concurrency))
             run_record = ev.log_results(
-                version, spec, scorer_name, results, exporter, capture_content=args.capture_content)
+                version, spec, scorer_name, results, exporter, capture_content=args.capture_content,
+                metrics=getattr(args, "metric", None))
             ran.append((spec, results, run_record))
     finally:
         ev.flush_exporter(exporter)
 
     rates = {spec: (rr["outputs"].get("pass_rate") or 0.0) for spec, _, rr in ran}
+    metric_names = getattr(args, "metric", None) or []
+    preds: dict = {}
+    labels: list = []
+    compared: dict = {}
+    if metric_names:
+        problem, preds, labels, clusters = _metric_inputs(version, ran, args)
+        if problem is None and getattr(args, "compare", None):
+            try:
+                compared = {spec: _compare_clause(spec, args, preds, labels, clusters)
+                            for spec, _, _ in ran if spec != args.compare}
+            except ValueError as exc:
+                problem = f"--compare: {exc}"
+        if problem:
+            print(f"error: {problem}", file=sys.stderr)
+            return 2
     ok = True
     for spec, results, run_record in ran:
         summary = run_record["outputs"]
         rate = rates[spec]
-        gate = _gate_for(spec, args, rates)
+        gate = _gate_for(spec, args, rates, compared)
         ok = ok and gate["ok"]
         groups = ev.group_results(spec, results)
         rows.extend(groups)
@@ -214,6 +350,8 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
                                     "result": ("pass" if gate["ok"] else "fail") if gate["gated"] else None,
                                     "clauses": gate["clauses"]},
                            "groups": [g.as_dict() for g in groups],
+                           **(dict(zip(("metrics", "metric_cases"), _metric_values(metric_names, preds[spec], labels)))
+                              if metric_names else {}),
                            "worst": [{"id": r.case_id, "score": r.score, "error": r.error,
                                       "expected": r.reference, "got": r.output}
                                      for r in ev.worst_first(results)[: max(0, args.show)]]})
@@ -231,7 +369,9 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
         print(json.dumps({"dataset": version.ref, "dataset_hash": version.hash, "scorer": scorer_name,
                           "fail_under": args.fail_under, "gate": getattr(args, "gate", None) or [],
                           "no_regression": getattr(args, "no_regression", None),
-                          "tolerance": getattr(args, "tolerance", None) or 0.0, "ok": ok, "targets": per_target,
+                          "tolerance": getattr(args, "tolerance", None) or 0.0,
+                          "metric": metric_names, "compare": _compare_settings(args),
+                          "ok": ok, "targets": per_target,
                           "records": {"eval.case": records, "eval.run": len(per_target),
                                       "destination": destination}},
                          indent=2, ensure_ascii=False, default=str))
@@ -264,6 +404,12 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
             else:
                 print(f"  {w['id']:<16} score {w['score']:.2f}  expected {_short(w['expected'])}  "
                       f"got {_short(w['got'])}")
+    if metric_names:
+        print(f"Metrics ({per_target[0]['metric_cases']} cases with a probability):")
+        width = max(len(t["target"]) for t in per_target)
+        for t in per_target:
+            values = "  ".join(f"{k} {'-' if v is None else f'{v:.4f}'}" for k, v in t["metrics"].items())
+            print(f"  {t['target'].ljust(width)}  {values}")
     print(f"records: {records} eval.case + {len(per_target)} eval.run -> {destination}")
     gated = False
     for t in per_target:
@@ -271,6 +417,13 @@ def cmd_eval_run(args, store, engine=None, stack=None) -> int:
             gated = True
             verdict = "PASS" if c["passed"] else "FAIL"
             cmp = ">=" if c["passed"] else "<"
+            if c["kind"] == "compare":
+                draws = (f"{c['resamples_used']} cluster resamples of {c['clusters']} {c['cluster_by']}"
+                         if c["clusters"] is not None else f"{c['resamples_used']} resamples")
+                print(f"{verdict}  {t['target']}: {c['metric']} gain {c['gain']:+.4f} "
+                      f"[{c['ci']:.0%} CI {c['lo']:+.4f}, {c['hi']:+.4f}] {cmp} {c['min_gain']:g} "
+                      f"vs {c['baseline']} ({draws}, seed {c['seed']})")
+                continue
             if c["kind"] == "fail_under":
                 why = f"({c['flag']})"
             else:

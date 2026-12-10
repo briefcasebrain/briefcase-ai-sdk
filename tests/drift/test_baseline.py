@@ -418,3 +418,52 @@ def test_cli_save_says_where_patterns_are_stored(tmp_path, capsys):
     assert "plus the --where patterns as typed" in capsys.readouterr().out
     assert cli(["drift", "baseline", "save", "x", "--from", path]) == 0
     assert "--where" not in capsys.readouterr().out.split("content")[1].split("\n")[0]
+
+
+def _gauss_records(n, dims, seed, mean=None):
+    r = random.Random(seed)
+    mean = mean or [0.0] * dims
+    vecs = {f"row {seed}-{i}": [m + r.gauss(0, 1) for m in mean] for i in range(n)}
+    return [rec(i, 100, t) for i, t in enumerate(vecs)], vecs
+
+
+def test_centred_embeddings_do_not_raise_a_cosine_alarm():
+    base, bv = _gauss_records(300, 8, seed=21)
+    window, wv = _gauss_records(300, 8, seed=22)
+    vecs = {**bv, **wv}
+
+    def embed(texts):
+        return [vecs[t] for t in texts]
+
+    profile = bl.build_profile(base, "p", embed=embed)
+    by = {s["signal"]: s for s in bl.check(profile, window, embed=embed)["signals"]}
+    cosine = by["output_embedding"]
+    assert cosine["state"] == "unavailable"
+    assert "sampling noise" in cosine["reading"]
+
+
+def test_an_offset_centroid_still_raises_the_cosine_alarm():
+    base, bv = _gauss_records(300, 8, seed=23, mean=[3.0] + [0.0] * 7)
+    window, wv = _gauss_records(300, 8, seed=24, mean=[0.0, 3.0] + [0.0] * 6)
+    vecs = {**bv, **wv}
+    profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[t] for t in texts])
+    by = {s["signal"]: s for s in bl.check(profile, window, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
+    assert by["output_embedding"]["state"] == "attention"
+
+
+def test_a_profile_without_the_centroid_noise_field_keeps_the_old_reading():
+    base, bv = _gauss_records(300, 8, seed=21)
+    window, wv = _gauss_records(300, 8, seed=22)
+    vecs = {**bv, **wv}
+    profile = bl.build_profile(base, "p", embed=lambda texts: [vecs[t] for t in texts])
+    profile["embedding"].pop("centroid_snr", None)
+    by = {s["signal"]: s for s in bl.check(profile, window, embed=lambda texts: [vecs[t] for t in texts])["signals"]}
+    assert by["output_embedding"]["state"] == "attention"
+
+
+def test_centroid_snr_threshold_is_validated():
+    base, bv = _gauss_records(40, 2, seed=25)
+    profile = bl.build_profile(base, "p", embed=lambda texts: [bv[t] for t in texts])
+    with pytest.raises(ValueError, match="embedding_centroid_snr"):
+        bl.check(profile, base, embed=lambda texts: [bv[t] for t in texts],
+                 thresholds={"embedding_centroid_snr": -1})

@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import json
 import os
 import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+
+from briefcase._callables import resolve_callable
 
 GROUP = "review"
 
@@ -176,10 +177,7 @@ def _pairs(values: List[str], flag: str) -> Dict[str, str]:
 def _embed(spec: Optional[str]) -> Optional[Callable[[List[str]], Any]]:
     if not spec:
         return None
-    module, _, name = spec.partition(":")
-    if not module or not name:
-        raise ValueError(f"--embed expects MODULE:FUNC, got {spec!r}")
-    return getattr(importlib.import_module(module), name)
+    return resolve_callable(spec, "--embed")
 
 
 def _select(args) -> List[Dict[str, Any]]:

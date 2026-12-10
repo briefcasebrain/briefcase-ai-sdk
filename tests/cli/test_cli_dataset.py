@@ -678,3 +678,119 @@ def test_from_records_dry_run_writes_nothing(tmp_path, records, monkeypatch, cap
                      tmp_path, monkeypatch, capsys)
     assert rc == 0 and out.startswith("Dry run: would create a version of t with")
     assert DatasetStore(tmp_path).names() == []
+
+
+# -- eval run --metric / --compare ------------------------------------------------
+
+@pytest.fixture
+def probs(tmp_path, monkeypatch):
+    """A 0/1-labelled dataset `p` and probability targets: `base`, `same` (base plus small
+    noise, no real gain) and `better` (sees an extra signal)."""
+    import random
+    r = random.Random(11)
+    lines = []
+    for i in range(300):
+        y = int(r.random() < 0.3)
+        case_input = {"x": y + r.gauss(0, 1.2), "extra": y * r.random(), "jit": r.gauss(0, 0.3)}
+        lines.append({"id": f"c{i}", "input": case_input, "reference": y, "metadata": {"group": f"g{i // 3}"}})
+    data = tmp_path / "p.jsonl"
+    data.write_text("".join(json.dumps(c) + "\n" for c in lines))
+    (tmp_path / "probapp_ds.py").write_text(textwrap.dedent("""\
+        import math
+
+        def _s(z):
+            return 1 / (1 + math.exp(-z))
+
+        def base(inp):
+            return _s(2 * inp["x"] - 1)
+
+        def same(inp):
+            return _s(2 * inp["x"] - 1 + inp["jit"])
+
+        def better(inp):
+            return {"probability": _s(2 * inp["x"] - 1 + 4 * inp["extra"])}
+
+        def text(inp):
+            return "yes"
+
+        def at_half(output, reference, case):
+            p = output["probability"] if isinstance(output, dict) else output
+            return (p >= 0.5) == bool(reference)
+        """))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    yield data
+    sys.modules.pop("probapp_ds", None)
+
+
+def _metric_run(tmp_path, probs, monkeypatch, capsys, *argv, as_json=True):
+    rc, out, err = run(["dataset", "import", str(probs), "--name", "p", "--allow-unsanitized"],
+                       tmp_path, monkeypatch, capsys)
+    assert rc == 0, err
+    rc, out, err = run(["eval", "run", "--dataset", "p", "--scorer", "probapp_ds:at_half",
+                        "--to", str(tmp_path / "m.jsonl"), *(["--json"] if as_json else []), *argv],
+                       tmp_path, monkeypatch, capsys)
+    return rc, (json.loads(out) if as_json and out.strip().startswith("{") else out), err
+
+
+def test_compare_fails_a_target_whose_gain_is_within_noise_though_pass_rate_passes(
+        tmp_path, probs, monkeypatch, capsys):
+    rc, data, err = _metric_run(tmp_path, probs, monkeypatch, capsys,
+                                "--target", "probapp_ds:base", "--target", "probapp_ds:same",
+                                "--no-regression", "probapp_ds:base", "--tolerance", "0.01")
+    assert rc == 0, err  # pass rate cannot tell them apart
+    rc, data, err = _metric_run(tmp_path, probs, monkeypatch, capsys,
+                                "--target", "probapp_ds:base", "--target", "probapp_ds:same",
+                                "--metric", "auc", "--metric", "brier", "--compare", "probapp_ds:base",
+                                "--resamples", "300")
+    assert rc == 1, err
+    base, same = data["targets"]
+    assert set(base["metrics"]) == {"auc", "brier"} and base["metric_cases"] == 300
+    assert base["gate"]["clauses"] == []
+    (clause,) = same["gate"]["clauses"]
+    assert clause["kind"] == "compare" and clause["metric"] == "auc" and clause["passed"] is False
+    assert clause["baseline"] == "probapp_ds:base" and clause["min_gain"] == 0.0
+    assert clause["lo"] <= clause["gain"] <= clause["hi"] and clause["lo"] < 0
+    assert clause["resamples"] == 300 and clause["seed"] == 0 and clause["cases"] == 300
+    assert data["compare"] == {"baseline": "probapp_ds:base", "metric": "auc", "min_gain": 0.0,
+                               "ci": 0.95, "resamples": 300, "seed": 0, "cluster_by": None}
+
+
+def test_compare_passes_a_real_gain_and_is_deterministic(tmp_path, probs, monkeypatch, capsys):
+    argv = ("--target", "probapp_ds:base", "--target", "probapp_ds:better", "--metric", "auc",
+            "--compare", "probapp_ds:base", "--min-gain", "0.01", "--resamples", "200", "--seed", "3")
+    rc, first, err = _metric_run(tmp_path, probs, monkeypatch, capsys, *argv)
+    assert rc == 0, err
+    clause = first["targets"][1]["gate"]["clauses"][0]
+    assert clause["passed"] is True and clause["lo"] >= 0.01
+    rc, again, _ = _metric_run(tmp_path, probs, monkeypatch, capsys, *argv)
+    assert again["targets"][1]["gate"]["clauses"][0] == clause
+
+
+def test_compare_text_output_and_cluster_bootstrap(tmp_path, probs, monkeypatch, capsys):
+    rc, out, err = _metric_run(tmp_path, probs, monkeypatch, capsys,
+                               "--target", "probapp_ds:base", "--target", "probapp_ds:better", "--metric", "auc",
+                               "--compare", "probapp_ds:base", "--cluster-by", "group", "--resamples", "100",
+                               as_json=False)
+    assert rc == 0, err
+    assert "auc" in out and "100 cluster resamples of 100 group" in out
+    assert "PASS  probapp_ds:better: auc gain +" in out
+
+
+@pytest.mark.parametrize("argv, message", [
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--compare", "probapp_ds:base"],
+     "--compare needs --metric"),
+    (["--target", "probapp_ds:base", "--metric", "auc", "--min-gain", "0.1"], "--min-gain only applies"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare", "x:y"],
+     "is not one of the --target values"),
+    (["--target", "probapp_ds:base", "--metric", "auc", "--compare", "probapp_ds:base"],
+     "give at least two --target values"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
+      "probapp_ds:base", "--ci", "2"], "--ci"),
+    (["--target", "probapp_ds:text", "--metric", "auc"], "probability"),
+    (["--target", "probapp_ds:base", "--target", "probapp_ds:same", "--metric", "auc", "--compare",
+      "probapp_ds:base", "--cluster-by", "nope"], "metadata key 'nope'"),
+])
+def test_metric_usage_errors(tmp_path, probs, monkeypatch, capsys, argv, message):
+    rc, _, err = _metric_run(tmp_path, probs, monkeypatch, capsys, *argv)
+    assert rc == 2 and message in err, err
