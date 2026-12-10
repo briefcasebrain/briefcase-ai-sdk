@@ -118,8 +118,8 @@ def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = D
     flagged by chance. Scored columns whose blanks fall on the same cases form
     a group. Columns never or always blank are listed unscored.
 
-    Returns ``{"cases", "positives", "threshold", "alpha", "columns",
-    "groups", "flagged"}``; ``columns`` and ``groups`` are sorted by gap,
+    Returns ``{"cases", "positives", "threshold", "alpha", "alpha_per_field",
+    "columns", "groups", "flagged"}``; ``columns`` and ``groups`` are sorted by gap,
     largest first, and ``flagged`` is the sorted names of flagged columns."""
     if not (isinstance(threshold, (int, float)) and 0 <= threshold < 0.5):
         raise ValueError(f"threshold must be in [0, 0.5), got {threshold!r}")
@@ -158,5 +158,6 @@ def missingness_report(data: Any, labels: Iterable[Any], *, threshold: float = D
 
     columns.sort(key=order)
     groups.sort(key=order)
-    return {"cases": n, "positives": n_pos, "threshold": threshold, "alpha": alpha, "columns": columns,
+    return {"cases": n, "positives": n_pos, "threshold": threshold, "alpha": alpha,
+            "alpha_per_field": per_test, "columns": columns,
             "groups": groups, "flagged": sorted(c["column"] for c in columns if c["flagged"])}

@@ -94,6 +94,7 @@ def test_the_significance_level_is_shared_across_fields():
     one = mz.missingness_report([{"f0": r["f0"]} for r in rows], labels)["columns"][0]
     many = {c["column"]: c for c in mz.missingness_report(rows, labels)["columns"]}["f0"]
     assert one["p_value"] == many["p_value"] and 0.01 / 20 <= one["p_value"] < 0.01 / 9
+    assert mz.missingness_report(rows, labels)["alpha_per_field"] == 0.01 / 20
     assert one["flagged"] and not many["flagged"]
 
 
@@ -152,6 +153,10 @@ def test_threshold_must_be_in_range():
 def test_alpha_must_be_in_range(alpha):
     with pytest.raises(ValueError, match="alpha"):
         mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], alpha=alpha)
+
+
+def test_alpha_of_one_is_accepted():
+    assert mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], alpha=1)["alpha"] == 1
 
 
 def test_keys_that_read_the_same_are_refused():

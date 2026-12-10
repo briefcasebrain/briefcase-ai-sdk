@@ -601,5 +601,5 @@ def cmd_missingness(args, store, engine=None, stack=None) -> int:
     if unscored:
         print(f"  {unscored} field(s) never or always blank, not scored")
     clean = "no field flagged: no gap above the threshold at p below alpha / fields scored"
-    print("flagged: " + ", ".join(report["flagged"]) if code else clean)
+    print("flagged: " + ", ".join(name or '""' for name in report["flagged"]) if code else clean)
     return code
