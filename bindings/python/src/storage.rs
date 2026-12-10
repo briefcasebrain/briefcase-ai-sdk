@@ -75,8 +75,8 @@ impl PyBufferedBackend {
             .map(|d| PyDecisionSnapshot { inner: d })
     }
 
-    /// Query the wrapped backend. Buffered decisions are not visible until
-    /// they are flushed.
+    /// Query the wrapped backend. Pending decisions are written through first,
+    /// so the query sees them.
     fn query(&self, query: PyRef<PySnapshotQuery>) -> PyResult<Py<PyAny>> {
         let snapshots = self.inner.query(query.inner.clone()).block_on_python()?;
         Python::attach(|py| {

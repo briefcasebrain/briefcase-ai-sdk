@@ -49,6 +49,7 @@ class TestCostCalculator:
 
         warning_status = calculator.check_budget(85.0, 100.0)
         assert warning_status.status == "warning"
+        assert warning_status.alert_message == "Budget is 85% used - warning"
 
         critical_status = calculator.check_budget(96.0, 100.0)
         assert critical_status.status == "critical"

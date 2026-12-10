@@ -240,6 +240,8 @@ def _next_line(report, path: Path, args, saved: bool = False) -> str:
             args.save_checkpoint, path, args.save_checkpoint)
     if report.format == "chained-store" and not report.anchored:
         return "Next: briefcase-ai verify %s --save-checkpoint anchor.json   (keep it off this machine)" % path
+    if report.format == "hash-chain-jsonl":  # hashes only: a bundle needs the records, so cut it from the store
+        return "Next: keep %s with its store; bundle from the store: briefcase-ai bundle create --from STORE.db" % path
     return "Next: briefcase-ai bundle create --from %s --out evidence-bundle.zip" % path
 
 
