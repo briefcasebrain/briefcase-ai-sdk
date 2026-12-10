@@ -179,8 +179,8 @@ def test_a_field_is_compared_with_alpha_over_the_number_of_fields_scored(fields,
 def test_an_unscored_field_does_not_count_toward_the_alpha_split():
     # 19 scored fields and one never blank: alpha is split 19 ways, so f0 (p 0.000521) is flagged
     labels = [int(i < 22) for i in range(44)]
-    rows = [{"age": 30, "f0": None if i < 10 else 1, **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 19)}}
-            for i in range(44)]
+    rows = [{"age": 30, "gone": None, "f0": None if i < 10 else 1,
+             **{f"f{k}": None if (i + k) % 2 else 1 for k in range(1, 19)}} for i in range(44)]
     report = mz.missingness_report(rows, labels)
     assert report["alpha_per_field"] == 0.01 / 19 and "f0" in report["flagged"]
 
@@ -231,11 +231,54 @@ def test_true_and_one_are_separate_record_keys():
 def test_decimal_and_numpy_style_nans_are_blank():
     from decimal import Decimal
     assert mz.is_missing(Decimal("NaN")) is True and mz.is_missing(Decimal("1")) is False
-    assert mz.is_missing(Decimal("sNaN")) is False  # comparing a signalling NaN raises; it is not read as blank
+    assert mz.is_missing(Decimal("sNaN")) is True
 
 
 def test_columns_are_sorted_by_gap():
-    # "half" (gap 0.25) comes first in the rows; "all" (gap 0.5) must sort ahead of it
-    rows = [{"half": None, "all": None}] * 10 + [{"half": 1, "all": None}] * 10 + [{"half": 1, "all": 1}] * 20
+    # gap order (z 0.5, a 0.25, b 0.0, then unscored aa) differs from both row order and name order
+    rows = ([{"aa": 1, "b": None, "a": None, "z": None}] * 10 + [{"aa": 1, "b": 1, "a": 1, "z": None}] * 10
+            + [{"aa": 1, "b": None, "a": 1, "z": 1}] * 10 + [{"aa": 1, "b": 1, "a": 1, "z": 1}] * 10)
     report = mz.missingness_report(rows, [1] * 20 + [0] * 20)
-    assert [c["column"] for c in report["columns"]] == ["all", "half"]
+    assert [c["column"] for c in report["columns"]] == ["z", "a", "b", "aa"]
+
+
+def test_groups_are_sorted_by_gap():
+    rows = ([{"a1": None, "a2": None, "z1": None, "z2": None}] * 10 + [{"a1": 1, "a2": 1, "z1": None, "z2": None}] * 10
+            + [{"a1": 1, "a2": 1, "z1": 1, "z2": 1}] * 20)
+    report = mz.missingness_report(rows, [1] * 20 + [0] * 20)
+    assert [g["columns"] for g in report["groups"]] == [["z1", "z2"], ["a1", "a2"]]
+
+
+def test_true_and_one_are_read_as_separate_keys():
+    # each key is absent on every case of one class
+    report = mz.missingness_report([{True: "a"}, {1: "b"}] * 10, [1, 0] * 10)
+    assert report["flagged"] == ["1", "True"]
+
+
+class _Frame:  # a column mapping with rows but no columns, like an empty DataFrame
+    shape = (4, 0)
+
+    def items(self):
+        return iter(())
+
+
+def test_a_frame_with_no_columns_keeps_its_row_count():
+    report = mz.missingness_report(_Frame(), [0, 1, 0, 1])
+    assert report["cases"] == 4 and report["columns"] == []
+
+
+class _Grid:
+    ndim = 2
+
+    def __iter__(self):
+        return iter([[None, 1], [None, 1]])
+
+
+class _NoIter:
+    __iter__ = None
+
+
+@pytest.mark.parametrize("value", [bytearray(b"ab"), memoryview(b"ab"), _Grid(), _NoIter()])
+def test_buffers_grids_and_non_iterables_are_not_columns(value):
+    with pytest.raises(ValueError, match="not a list of values"):
+        mz.missingness_report({"a": value}, [0, 1])

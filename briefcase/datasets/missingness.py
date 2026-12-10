@@ -37,6 +37,12 @@ def is_missing(value: Any) -> bool:
         return not value.strip()
     if type(value).__name__ in ("NAType", "NaTType"):  # pandas, without importing it
         return True
+    is_nan = getattr(value, "is_nan", None)  # Decimal, including a signalling NaN that cannot be compared
+    if callable(is_nan):
+        try:
+            return bool(is_nan())
+        except (TypeError, ValueError, ArithmeticError):
+            return False
     try:  # NumPy scalars and NaT
         return bool(value != value)
     except (TypeError, ValueError, ArithmeticError):
@@ -51,9 +57,13 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
         for k, v in data.items():
             if str(k) in columns:
                 raise ValueError(f"two columns are both named {str(k)!r}")
-            if isinstance(v, (str, bytes, Mapping, AbstractSet)) or not hasattr(v, "__iter__"):
+            flat = getattr(v, "ndim", 1) == 1  # a 2-D array or DataFrame is not one column
+            if isinstance(v, (str, bytes, bytearray, memoryview, Mapping, AbstractSet)) or not flat:
                 raise ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values")
-            columns[str(k)] = list(v)
+            try:
+                columns[str(k)] = list(v)
+            except TypeError:
+                raise ValueError(f"column {str(k)!r} is a {type(v).__name__}, not a list of values") from None
         lengths = {len(v) for v in columns.values()}
         if len(lengths) > 1:
             raise ValueError(f"columns have different lengths: {sorted(lengths)}")
@@ -69,8 +79,8 @@ def _masks(data: Any) -> Tuple[Dict[str, List[int]], int]:
             if (type(k), k) not in keys and str(k) in keys.values():
                 raise ValueError(f"two columns are both named {str(k)!r}")
             keys.setdefault((type(k), k), str(k))
-    return ({name: [int(is_missing(row.get(k))) for row in rows] for (_, k), name in keys.items()},
-            len(rows))
+    typed = [{(type(k), k): v for k, v in row.items()} for row in rows]  # so True never reads key 1
+    return {name: [int(is_missing(row.get(key))) for row in typed] for key, name in keys.items()}, len(rows)
 
 
 def _log_comb(n: int, k: int) -> float:
