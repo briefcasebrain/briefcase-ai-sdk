@@ -8,6 +8,10 @@ cannot see it. This module compares each column's blank rate between the two
 label classes and flags the columns, and the groups of columns that go blank
 together, whose blanks separate the classes.
 
+It is a screen, not a proof: it reads blanks only, so a feature derived from
+the blank pattern before the check, or a blank filled, scaled or recoded into
+a value, is not seen. Run it on source fields, before deriving features.
+
 Pure Python. A value is missing when it is ``None``, a float NaN, pandas
 ``NA``/``NaT``, a blank string, or (for records) an absent key.
 """

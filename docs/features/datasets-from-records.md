@@ -248,9 +248,21 @@ report = missingness_report(rows, labels)        # rows: list of dicts, or {colu
 report["flagged"]                                # sorted field names
 ```
 
-A flag says the blank pattern separates the classes; it does not say why, and passing says only
-that no field's blanks do. Confirm the cause in the data's documentation before changing anything,
-then run the check again on the data the model will train on.
+A flag says the blank pattern separates the classes; it does not say why. Confirm the cause in the
+data's documentation before changing anything, then run the check again on the data the model will
+train on.
+
+The check is a screen, not a proof: passing says only that no field's blanks separate the classes.
+It reads blanks, so it cannot see:
+
+- a feature derived before masking that turns the blank pattern into a number, such as a count of
+  observed months, a zero-quarter count or a smoothed ratio;
+- a blank filled, scaled or recoded before the check: a median fill, a standardized count where 0
+  became -1.19, or a text encoding such as `"band_0"`;
+- a field renamed or recoded so it looks like an ordinary one.
+
+So order the work: select the source fields, mask or drop the leaking blocks, run the check, and
+only then derive features. A field the check never saw is not covered by it.
 
 ### What the sanitizer redacts
 
