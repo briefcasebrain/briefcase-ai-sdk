@@ -6,6 +6,66 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.5.0] - 2026-12-09
+
+### Added
+- `briefcase-ai eval run --metric auc|brier|logloss` scores probability outputs
+  against 0/1 references, per target, in a metrics section after the table, the
+  JSON and the `eval.run` record.
+- `briefcase-ai eval run --compare BASELINE --min-gain G` gates every other
+  target on a paired bootstrap interval of its metric gain over BASELINE
+  (`--ci`, `--resamples`, `--seed`, and `--cluster-by KEY` to resample whole
+  groups of correlated cases). Usage errors (exit 2) stop the run before any
+  target runs when the dataset shows them: references that are not 0/1, a
+  `--cluster-by` key missing or null on a case, fewer than 2 resampling units,
+  or for AUC a single class or each class in a single unit. An output that is not a probability, a
+  target that raised on any case under `--compare`, or a bootstrap with fewer
+  than 2 usable draws exits 2 after the targets ran and before any record is
+  exported. Pass rate cannot tell a real gain from noise; this gate can. It does
+  not detect leakage: a target that reads the label passes it.
+- `EvalRun(metrics=...)` adds `metrics` and `metric_cases` to the run summary;
+  `log_case` takes `prediction=` and `label=` when outputs are digests.
+- `GuardrailPipeline.as_guardrail()` returns a `PipelineGuardrail`, a single
+  guardrail whose `evaluate` returns the denying stage's `EvalResult`, or an
+  allow named after the pipeline, with `metadata["pipeline"]` (mode,
+  short-circuit, the effect of each stage that ran, the deciding stage's index).
+  `explain` asks that stage, nested pipelines included. `request_space`
+  intersects overlapping stage bounds and spans disjoint ones. A pipeline can
+  now go where one guardrail is expected, such as `GuardrailGymEnv`, which
+  raised `AttributeError` on a `PipelineResult`.
+- `DecisionSnapshot.to_dict()` and the getters `snapshot_id`, `timestamp`,
+  `error` and `error_type`. Before, Python could not read a stored decision's
+  id, time, model parameters or error.
+- `briefcase.storage.export_jsonl(backend, path, query=None,
+  result_output=None)` writes stored decisions as schema-1.2 records
+  (`snapshot_record` for one) to a 0600 file, replaced only once every record is
+  built. With `result_output`, `outputs` is `{"result": repr(value)}` as
+  `@capture` writes it, so `drift baseline save` and `dataset from-records` read
+  that output as the answer; the named outputs move to `named_outputs`.
+  Timestamps are normalised to microseconds so Python 3.9 and 3.10 parse them.
+  Input and output values keep their JSON types.
+
+### Changed
+- CI tests the Python facade and native binding suites on Python 3.14, and the
+  package declares 3.14 support. The abi3 wheel is unchanged.
+
+### Fixed
+- `output_embedding` (cosine between centroids) is `unavailable` instead of
+  `attention` when either centroid is within sampling noise of zero, as with
+  centred or signed embeddings. Two halves of the same distribution used to read
+  a large cosine distance. New threshold `embedding_centroid_snr` (default 4);
+  profiles store `centroid_snr`, and profiles saved by earlier releases skip the
+  check. `--require 'output_embedding*'` skips a cosine left out this way when
+  another matched signal was scored; `--require output_embedding` still fails.
+- The `lakefs` extra requires `lakefs>=0.14.0`, the version the client's error
+  message names; it allowed 0.1. The `briefcase.integrations.lakefs` docstring
+  no longer cites a `BriefcaseClient` class that does not exist, and its example
+  runs offline with `mock=True`.
+- `drift baseline save/check --embed` and `replay run --scorer` import
+  `MODULE:FUNC` from the current directory, as `eval run --target` already did,
+  so a project's own module resolves without `PYTHONPATH`. Errors name the flag
+  and say whether the module, the attribute or callability is the problem.
+
 ## [7.4.0] - 2026-12-09
 
 ### Changed
