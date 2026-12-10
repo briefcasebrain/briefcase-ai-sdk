@@ -134,6 +134,9 @@ def check_design(labels: Sequence[int], metric: str, clusters: Optional[Sequence
     if len(groups) < 2:
         raise ValueError(f"the bootstrap needs at least 2 {unit}, got {len(groups)}")
     if METRICS[metric][1]:
+        missing = [cls for cls in (0, 1) if cls not in labels]
+        if missing:
+            raise ValueError(f"{metric} needs both classes; no case has label {missing[0]}")
         holding = [sum(1 for g in groups.values() if any(labels[i] == cls for i in g)) for cls in (0, 1)]
         if max(holding) < 2:
             raise ValueError(f"{metric} needs at least 2 {unit} holding one of the classes; each class sits "

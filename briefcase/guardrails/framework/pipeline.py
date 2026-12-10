@@ -297,8 +297,8 @@ def _pipeline_space(spaces: List[PolicySpace]) -> PolicySpace:
         return PolicySpace()
 
     def either(lists: List[List[str]]) -> List[str]:
-        # An empty list means "any"; one unrestricted stage leaves the pipeline unrestricted.
-        return [] if any(not items for items in lists) else sorted({x for items in lists for x in items})
+        # Every stage's listed values, so samplers and gym vocabularies keep them all.
+        return sorted({x for items in lists for x in items})
 
     schema: Dict[str, SpaceBound] = {}
     declared: Dict[str, List[SpaceBound]] = {}

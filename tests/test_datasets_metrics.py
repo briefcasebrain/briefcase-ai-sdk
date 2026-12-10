@@ -143,3 +143,8 @@ def test_bootstrap_rejects_bad_input():
 def test_check_design_refuses_clusters_of_the_wrong_length():
     with pytest.raises(ValueError, match="clusters has 3 entries for 2 labels"):
         m.check_design([0, 1], "auc", clusters=["a", "b", "c"])
+
+
+def test_auc_refuses_a_design_with_one_class():
+    with pytest.raises(ValueError, match="no case has label 1"):
+        m.check_design([0, 0, 0, 0], "auc")

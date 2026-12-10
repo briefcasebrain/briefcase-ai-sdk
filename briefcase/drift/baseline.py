@@ -326,12 +326,12 @@ def _centroid_snr(vectors: Sequence[Sequence[float]], centroid: Sequence[float])
     its own sampling noise. ``None`` when the vectors do not vary (the centroid
     is exact); 0 for a single vector, whose noise is unknown. Values are scaled
     by the largest magnitude first, so squaring cannot overflow."""
-    scale = max((abs(x) for v in vectors for x in v), default=0.0)
-    if scale == 0 or not math.isfinite(scale):
-        return None
     n = len(vectors)
     if n < 2:
         return 0.0  # one vector says nothing about the noise: treat its centroid as within it
+    scale = max((abs(x) for v in vectors for x in v), default=0.0)
+    if scale == 0 or not math.isfinite(scale):
+        return None
     c2 = math.fsum((x / scale) ** 2 for x in centroid)
     msq = math.fsum(math.fsum((x / scale) ** 2 for x in v) for v in vectors) / n
     spread = msq - c2

@@ -451,7 +451,7 @@ def test_pipeline_close_reaches_every_stage_when_one_raises():
     assert [s.closed for s in stages] == [1, 1]
 
 
-def test_pipeline_space_is_a_new_object_and_an_open_stage_stays_open():
+def test_pipeline_space_is_a_new_object_and_keeps_listed_values():
     from briefcase.guardrails.framework.spaces import PolicySpace, SpaceBound
 
     class Spaced(Env):
@@ -465,4 +465,4 @@ def test_pipeline_space_is_a_new_object_and_an_open_stage_stays_open():
     single.request_space.context_schema["n"].high = 99
     assert own.context_schema["n"].high == 5
     mixed = GuardrailPipeline([Spaced("any", PolicySpace(agents=[])), Spaced("x", own)]).as_guardrail()
-    assert mixed.request_space.agents == []
+    assert mixed.request_space.agents == ["x"]

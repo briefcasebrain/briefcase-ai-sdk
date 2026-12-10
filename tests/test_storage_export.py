@@ -1,5 +1,7 @@
 """snapshot_record shape, without the native extension."""
 
+import json
+
 import pytest
 
 from briefcase.storage.export import export_jsonl, snapshot_record
@@ -102,3 +104,9 @@ def test_every_missing_parent_directory_is_private(tmp_path):
     out = tmp_path / "a" / "b" / "decisions.jsonl"
     export_jsonl(Backend([Decision()]), out, query=object())
     assert [oct(d.stat().st_mode & 0o777) for d in (tmp_path / "a", tmp_path / "a" / "b")] == ["0o700", "0o700"]
+
+
+def test_a_non_finite_duration_is_written_as_null(tmp_path):
+    out = tmp_path / "d.jsonl"
+    export_jsonl(Backend([Decision(execution_time_ms=float("nan"))]), out, query=object())
+    assert json.loads(out.read_text())["execution_time_ms"] is None

@@ -64,7 +64,7 @@ def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Di
         "inputs": {i["name"]: i.get("value") for i in d.get("inputs") or []},
         "outputs": outputs,
         "started_at": started,
-        "execution_time_ms": ms,
+        "execution_time_ms": ms if not isinstance(ms, float) or math.isfinite(ms) else None,
         "status": "error" if failed else "ok",
         "error": d.get("error"),
         "error_type": d.get("error_type"),

@@ -485,3 +485,7 @@ def test_one_centred_side_is_enough_to_skip_the_cosine():
 
 def test_a_single_vector_counts_as_within_noise():
     assert bl._centroid_snr([[1.0, 2.0]], [1.0, 2.0]) == 0.0
+
+
+def test_a_single_zero_vector_counts_as_within_noise():
+    assert bl._centroid_snr([[0.0, 0.0]], [0.0, 0.0]) == 0.0
