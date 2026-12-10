@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal
-from typing import AbstractSet, Any, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import AbstractSet, Any, Collection, Dict, Hashable, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from briefcase.datasets.metrics import as_label
 
@@ -28,8 +28,23 @@ DEFAULT_THRESHOLD = 0.05
 DEFAULT_ALPHA = 0.01
 
 
+def _is_container(value: Any) -> bool:
+    """True for an array (``ndim`` above 0, or a non-empty ``shape``) or any other collection;
+    False for scalars, including NumPy 0-d values."""
+    try:
+        ndim = getattr(value, "ndim", None)
+        shape = getattr(value, "shape", None)
+    except Exception:  # an attribute lookup that fails says nothing about the value
+        ndim = shape = None
+    if isinstance(ndim, int) and not isinstance(ndim, bool):
+        return ndim != 0
+    if isinstance(shape, tuple):
+        return len(shape) != 0
+    return isinstance(value, Collection)
+
+
 def is_missing(value: Any) -> bool:
-    """``None``, a NaN, pandas ``NA``/``NaT``, or a string empty after stripping."""
+    """``None``, a NaN, pandas ``NA``/``NaT``, ``numpy.ma.masked``, or a string empty after stripping."""
     if value is None:
         return True
     if isinstance(value, float):
@@ -40,7 +55,7 @@ def is_missing(value: Any) -> bool:
         return True
     if isinstance(value, Decimal):  # a signalling NaN cannot be compared
         return value.is_nan()
-    if getattr(value, "ndim", 0) != 0:  # an array held in a cell is a value, even of one NaN
+    if _is_container(value):  # an array or list held in a cell is a value, even of one NaN
         return False
     try:  # NumPy scalars and NaT
         return bool(value != value)

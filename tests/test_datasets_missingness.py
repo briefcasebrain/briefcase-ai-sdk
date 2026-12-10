@@ -338,8 +338,10 @@ def test_keys_equal_in_name_and_value_are_one_column_whatever_their_type():
     class Field(str):
         pass
 
-    assert mz.missingness_report([{Field("a"): 1}, {"a": None}], [0, 1])["columns"][0]["missing"] == 1
-    assert mz.missingness_report([{Decimal("1"): 1}, {1: None}], [0, 1])["columns"][0]["missing"] == 1
+    for rows, missing in (([{Field("a"): 1}, {"a": None}], 1), ([{Field("a"): None}, {"a": 1}], 1),
+                          ([{Field("a"): 1}, {"a": 2}], 0), ([{Decimal("1"): None}, {1: 2}], 1)):
+        columns = mz.missingness_report(rows, [0, 1])["columns"]
+        assert [c["missing"] for c in columns] == [missing]
 
 
 @pytest.mark.parametrize("labels", [{0: 1, 1: 0}, {0, 1}, b"\x01\x00", bytearray(b"\x01\x00"), "10"])
@@ -420,3 +422,78 @@ def test_flagged_names_are_sorted_even_when_gaps_differ():
     report = mz.missingness_report(rows, [1] * 20 + [0] * 20)
     assert [c["column"] for c in report["columns"]][:2] == ["z", "a"]
     assert report["flagged"] == ["a", "z"]
+
+
+def test_arrays_and_collections_in_a_cell_are_values_and_odd_scalars_are_still_read():
+    import array
+
+    class _Expr:  # every attribute is itself, and its truth cannot be read
+        def __getattr__(self, name):
+            return self
+
+        def __ne__(self, other):
+            return self
+
+        def __bool__(self):
+            raise ValueError("ambiguous")
+
+    class _ScalarNan:
+        ndim = None
+
+        def __ne__(self, other):
+            return True
+
+    class _ShapeCell:
+        shape = (1,)
+
+        def __ne__(self, other):
+            return True
+
+    assert mz.is_missing(_Expr()) is False
+    assert mz.is_missing(_ScalarNan()) is True
+    assert mz.is_missing(_ShapeCell()) is False
+    assert mz.is_missing(array.array("d", [float("nan")])) is False
+
+
+@pytest.mark.parametrize("error", [TypeError, ArithmeticError])
+def test_a_comparison_that_raises_is_not_blank(error):
+    class _Raises:
+        def __ne__(self, other):
+            raise error("cannot compare")
+
+    assert mz.is_missing(_Raises()) is False
+
+
+def test_column_shapes_that_are_not_one_dimensional_tuples_are_handled():
+    class _IntShape:
+        shape = 2
+
+        def __iter__(self):
+            return iter([None, 1])
+
+    class _ZeroD:
+        ndim = 0
+
+        def __iter__(self):
+            return iter([None, 1])
+
+    assert mz.missingness_report({"a": _IntShape()}, [1, 0])["columns"][0]["missing"] == 1
+    with pytest.raises(ValueError, match="not a list of values"):
+        mz.missingness_report({"a": _ZeroD()}, [1, 0])
+
+
+def test_a_list_of_records_with_an_items_method_is_read_as_records():
+    class _Rows(list):
+        def items(self):
+            return [("x", [None, 1])]
+
+    assert [c["column"] for c in mz.missingness_report(_Rows([{"a": None}, {"a": 1}]), [1, 0])["columns"]] == ["a"]
+
+
+def test_a_row_that_is_not_a_mapping_is_refused():
+    with pytest.raises(ValueError, match="row 0 is a list"):
+        mz.missingness_report([[1], [None]], [0, 1])
+
+
+def test_a_threshold_of_zero_is_accepted():
+    assert mz.missingness_report([{"a": 1}, {"a": None}], [0, 1], threshold=0)["threshold"] == 0
