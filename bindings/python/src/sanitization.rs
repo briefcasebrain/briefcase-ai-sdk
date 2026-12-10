@@ -130,16 +130,10 @@ impl PySanitizer {
         self.inner.redacts_json_keys()
     }
 
-    /// Check if sanitizer is enabled
+    /// Whether sanitization is on, as last set by `set_enabled`
     #[getter]
     fn enabled(&self) -> bool {
-        // We need to check the internal state, but the field is private
-        // For now, we'll assume it's enabled if we can sanitize
-        !self
-            .inner
-            .sanitize("test@example.com")
-            .sanitized
-            .contains("test@example.com")
+        self.inner.is_enabled()
     }
 
     /// String representation

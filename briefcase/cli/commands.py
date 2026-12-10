@@ -172,14 +172,17 @@ def cmd_run_submit(args, store, engine, stack=None) -> int:
         "created_at": time.time(),
     }
 
+    gated = _engine_gate(args, engine)
+    if gated is not None:
+        return gated
+    if run["revision"] is not None:
+        print("note: --revision is not sent to the engine; to run a specific commit, pass it as --repository",
+              file=sys.stderr)
     if getattr(args, "dry_run", False):
         print("DRY RUN:", call.describe())
         run["status"] = "dry-run"
         store.record_run(run)
         return 0
-    gated = _engine_gate(args, engine)
-    if gated is not None:
-        return gated
 
     env = _inject_env(store, getattr(args, "secret", None), getattr(args, "env", None))
     result = engine.exec(call, env=env)
@@ -218,6 +221,8 @@ def cmd_run_inspect(args, store, engine, stack=None) -> int:
     for key in ("name", "mode", "status", "repository", "checkpoint", "dataset", "dataset_uri", "metric",
                 "job_id"):
         print(f"{key}: {run.get(key, '')}")
+    if run.get("revision") is not None:
+        print(f"revision: {run['revision']} (not sent to the engine)")
     # Deeper provenance comes from the engine (best-effort; needs a live stack).
     if _engine_gate(args, engine) is not None:
         return 0  # the local record above is all there is without an engine
