@@ -138,3 +138,8 @@ def test_bootstrap_rejects_bad_input():
         m.paired_bootstrap([0.1, 0.2], [0.1, 0.2], [1, 1], "auc")
     with pytest.raises(ValueError, match="ci"):
         m.paired_bootstrap([0.1, 0.2], [0.1, 0.2], [0, 1], "auc", ci=1.5)
+
+
+def test_check_design_refuses_clusters_of_the_wrong_length():
+    with pytest.raises(ValueError, match="clusters has 3 entries for 2 labels"):
+        m.check_design([0, 1], "auc", clusters=["a", "b", "c"])

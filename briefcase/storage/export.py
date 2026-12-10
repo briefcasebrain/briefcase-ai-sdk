@@ -40,7 +40,8 @@ def snapshot_record(decision: Any, *, result_output: Optional[str] = None) -> Di
     writes) and the named outputs move to ``named_outputs``. A decision that
     recorded an error and lacks that output is exported with empty
     ``outputs``. Replay reads ``outputs["content"]``: export chat decisions
-    without ``result_output``."""
+    without ``result_output``. Datasets read a lone ``outputs["result"]`` as a
+    ``repr``: for an output named ``result``, pass ``result_output="result"``."""
     d = decision.to_dict()
     meta = d.get("metadata") or {}
     outputs = {o["name"]: o.get("value") for o in d.get("outputs") or []}
@@ -93,7 +94,8 @@ def export_jsonl(backend: Any, path: Union[str, "os.PathLike[str]"], query: Any 
                         sort_keys=True) + "\n"
              for snapshot in backend.query(query) for decision in snapshot.decisions]
     target = Path(path)
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for missing in reversed([d for d in (target.parent, *target.parent.parents) if not d.exists()]):
+        missing.mkdir(mode=0o700, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

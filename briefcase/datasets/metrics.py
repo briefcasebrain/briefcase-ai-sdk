@@ -125,6 +125,8 @@ def check_design(labels: Sequence[int], metric: str, clusters: Optional[Sequence
     """Raise ``ValueError`` when the cases cannot give a bootstrap interval:
     fewer than 2 resampling units (cases, or clusters), or for AUC each class
     confined to a single unit, which fixes the ranking in every draw."""
+    if clusters is not None and len(clusters) != len(labels):
+        raise ValueError(f"clusters has {len(clusters)} entries for {len(labels)} labels")
     groups: Dict[Any, List[int]] = {}
     for i, key in enumerate(clusters if clusters is not None else range(len(labels))):
         groups.setdefault(key, []).append(i)

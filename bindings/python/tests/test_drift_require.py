@@ -29,13 +29,13 @@ def _cli(argv):
 def test_require_glob_accepts_a_cosine_skipped_for_centred_embeddings(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(sys, "path", list(sys.path))  # the resolver adds the cwd; undo it afterwards
-    monkeypatch.setattr(sys, "modules", dict(sys.modules))
     (tmp_path / "centred_emb.py").write_text(
         "from test_drift_require import _vector\n\n"
         "def embed(texts):\n"
         "    return [_vector(t) for t in texts]\n")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delitem(sys.modules, "centred_emb", raising=False)
+    monkeypatch.setitem(sys.modules, "centred_emb", None)  # records it absent, so teardown removes the import
+    monkeypatch.delitem(sys.modules, "centred_emb")
     bl.save_profile(bl.build_profile(_records("base", 300), "centred",
                                      embed=lambda texts: [_vector(t) for t in texts]))
     window = tmp_path / "window.jsonl"

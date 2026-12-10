@@ -875,10 +875,12 @@ def test_numpy_outputs_and_scores_are_read_as_numbers(tmp_path, probs, monkeypat
     monkeypatch.delitem(sys.modules, "npapp_ds", raising=False)
     rc, _, err = run(["dataset", "import", str(probs), "--name", "p", "--allow-unsanitized"],
                      tmp_path, monkeypatch, capsys)
-    rc, out, err = run(["eval", "run", "--dataset", "p", "--scorer", "npapp_ds:np_half", "--target",
-                        "npapp_ds:np_base", "--metric", "auc", "--json", "--to", str(tmp_path / "n.jsonl")],
-                       tmp_path, monkeypatch, capsys)
-    sys.modules.pop("npapp_ds", None)
+    try:
+        rc, out, err = run(["eval", "run", "--dataset", "p", "--scorer", "npapp_ds:np_half", "--target",
+                            "npapp_ds:np_base", "--metric", "auc", "--json", "--to", str(tmp_path / "n.jsonl")],
+                           tmp_path, monkeypatch, capsys)
+    finally:
+        sys.modules.pop("npapp_ds", None)
     assert rc == 0, err
     target = json.loads(out)["targets"][0]
     assert target["errors"] == 0 and target["metric_cases"] == 300

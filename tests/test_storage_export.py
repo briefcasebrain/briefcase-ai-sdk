@@ -2,7 +2,7 @@
 
 import pytest
 
-from briefcase.storage.export import snapshot_record
+from briefcase.storage.export import export_jsonl, snapshot_record
 
 
 class Decision:
@@ -72,8 +72,6 @@ class Backend:
 
 
 def test_export_writes_nothing_when_a_decision_cannot_be_exported(tmp_path):
-    from briefcase.storage.export import export_jsonl
-
     out = tmp_path / "new" / "decisions.jsonl"
     failed = Decision(outputs=[], error="timeout", error_type="TimeoutError")
     assert export_jsonl(Backend([Decision(), failed]), out, query=object(),
@@ -98,3 +96,9 @@ def test_result_output_is_the_answer_drift_and_datasets_read():
     for value in ("1", "None", "True", "(1, 2)", 0.25, {"p": 1}):
         rec = snapshot_record(Decision(outputs=[{"name": "band", "value": value}]), result_output="band")
         assert extract_output(rec) == (value, True)
+
+
+def test_every_missing_parent_directory_is_private(tmp_path):
+    out = tmp_path / "a" / "b" / "decisions.jsonl"
+    export_jsonl(Backend([Decision()]), out, query=object())
+    assert [oct(d.stat().st_mode & 0o777) for d in (tmp_path / "a", tmp_path / "a" / "b")] == ["0o700", "0o700"]
