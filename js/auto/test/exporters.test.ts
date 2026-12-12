@@ -263,3 +263,18 @@ it.each([
   expect(exporter.partialRejections).toBe(count);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("isolates asynchronous rejection reporting from delivery", async () => {
+  const fetch = vi.fn(async () => Response.json({accepted: 1, duplicates: 0, rejected: 1}));
+  const exporter = new HttpExporter("https://example.test/v1/decisions", { fetch });
+  const report = vi.fn(async () => {
+    await Promise.resolve();
+    throw new Error("diagnostics unavailable");
+  });
+  expect(await exporter.exportBatch([record(), record()], false, report)).toBe("sent");
+  // Allow an unhandled rejection to surface in the test runner.
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(report).toHaveBeenCalledWith(1);
+  expect(exporter.partialRejections).toBe(1);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

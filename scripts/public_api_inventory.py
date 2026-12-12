@@ -14,6 +14,26 @@ MODULES = (
 ).split()
 
 
+# Some getters have annotations but no docstring in the released wheel.
+PROPERTY_HELP = {
+    "OTelExporter.protocol": "Protocol selected for span delivery.",
+    "OTelExporter.span_exporter": "Underlying exporter that receives the generated spans.",
+    "AsOfView.transaction_time": "Cutoff for when the store learned a fact.",
+    "AsOfView.valid_time": "Point in time at which a fact must be valid.",
+    "AuditWrapper.audit_log": "Copy of the retained request and result pairs.",
+    "EvalResult.is_allowed": "True when the evaluation effect is ALLOW.",
+    "GuardrailPipeline.stages": "Copy of the stages in execution order.",
+    "PipelineResult.is_allowed": "True when the final pipeline effect is ALLOW.",
+    "SamplingWrapper.skip_effect": "Effect returned for a request skipped by the sampler.",
+    "VectorGuardrailEnv.max_workers": "Worker limit for concurrent evaluations.",
+    "VectorGuardrailEnv.num_envs": "Number of environments in the vector.",
+    "ViolationModeWrapper.violation_mode": "Mode used to handle violations.",
+    "PolicyRegistry.store": "Bitemporal store that holds the policy versions.",
+    "ValidationReport.has_errors": "True if validation reported at least one error.",
+    "ValidationReport.has_warnings": "True if validation reported at least one warning.",
+}
+
+
 def describe(value):
     try:
         signature = str(inspect.signature(value)) if callable(value) else ""
@@ -41,11 +61,22 @@ def inventory():
                 for member in sorted(vars(value)):
                     if member.startswith("_"):
                         continue
+                    descriptor = vars(value)[member]
+                    if isinstance(descriptor, property) and descriptor.fget is not None:
+                        entries.append((f"{key}.{member}", descriptor.fget, "property"))
+                        continue
                     child = getattr(value, member)
                     if callable(child) and not inspect.isclass(child):
                         entries.append((f"{key}.{member}", child, "method"))
             for symbol, obj, kind in entries:
                 signature, summary = describe(obj)
+                if kind == "property":
+                    if not summary and name == "briefcase.guardrails":
+                        summary = {"name": "Name of the guardrail environment.",
+                                   "request_space": "Space of requests accepted by this environment."}.get(symbol.split(".")[-1], "")
+                    summary = summary or PROPERTY_HELP.get(symbol, "")
+                    result = inspect.signature(obj).return_annotation
+                    signature = "" if result is inspect.Signature.empty else ": " + inspect.formatannotation(result).strip("'")
                 if symbol == "GatewayConfig.clock" and not summary:
                     summary = "Clock callback used by the gateway. Defaults to the current UTC time."
                 try:

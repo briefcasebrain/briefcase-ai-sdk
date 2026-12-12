@@ -319,10 +319,12 @@ export class HttpExporter extends HttpTransport implements Exporter {
       if (accepted + duplicates + rejected !== records.length || !rejected) return;
       this.partialRejections += rejected;
       // A diagnostics callback cannot turn a successful delivery into a retry.
+      const failed = () => warn("HttpExporter: failed to report the rejection count.");
       try {
-        onRejected?.(rejected);
+        // A void callback may return a promise. Do not block the delivery queue on it.
+        void Promise.resolve(onRejected?.(rejected)).catch(failed);
       } catch {
-        warn("HttpExporter: failed to report the rejection count.");
+        failed();
       }
       warn(`HttpExporter: collector rejected ${rejected} of ${records.length} records in a successful response. Check the decision schema.`);
     });
