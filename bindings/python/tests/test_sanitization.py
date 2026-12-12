@@ -91,6 +91,13 @@ class TestSanitizer:
         enabled = sanitizer.sanitize(text)
         assert "[REDACTED_EMAIL]" in enabled.sanitized
 
+    def test_enabled_reports_the_setting_not_the_email_pattern(self):
+        sanitizer = Sanitizer()
+        sanitizer.remove_pattern("email")
+        assert sanitizer.enabled is True
+        sanitizer.set_enabled(False)
+        assert sanitizer.enabled is False
+
     def test_sanitize_json(self):
         sanitizer = Sanitizer()
 

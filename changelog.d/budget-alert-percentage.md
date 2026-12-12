@@ -1,2 +1,2 @@
 ### Fixed
-- Python budget alerts display the percentage used, rounded to two decimal places. A half-used budget now shows 50%.
+- Python budget messages truncate the displayed percentage to keep it below the next alert threshold. Use `percent_used` for the full value.

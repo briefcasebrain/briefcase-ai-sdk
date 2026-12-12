@@ -38,7 +38,7 @@ impl PyBufferedBackend {
     }
 
     /// Buffer a decision and return its id. The write lands when the batch
-    /// fills or `flush()` is called, whichever comes first.
+    /// fills, `flush()` is called, or a `load` or `query` writes pending decisions through.
     fn save_decision(&self, decision: PyRef<PyDecisionSnapshot>) -> PyResult<String> {
         let backend = self.inner.clone();
         let decision_inner = decision.inner.clone();
@@ -60,7 +60,8 @@ impl PyBufferedBackend {
         self.inner.pending()
     }
 
-    /// Read a snapshot by ID. A missing snapshot raises an exception.
+    /// Load a snapshot from the wrapped backend, after writing pending decisions through.
+    /// A missing snapshot raises an exception.
     fn load(&self, snapshot_id: String) -> PyResult<PySnapshot> {
         self.inner
             .load(&snapshot_id)
@@ -76,8 +77,8 @@ impl PyBufferedBackend {
             .map(|d| PyDecisionSnapshot { inner: d })
     }
 
-    /// Query the wrapped backend. Buffered decisions are not visible until
-    /// they are flushed.
+    /// Query the wrapped backend. Pending decisions are written through first,
+    /// so the query sees them.
     fn query(&self, query: PyRef<PySnapshotQuery>) -> PyResult<Py<PyAny>> {
         let snapshots = self.inner.query(query.inner.clone()).block_on_python()?;
         Python::attach(|py| {

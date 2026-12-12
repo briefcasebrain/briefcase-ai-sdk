@@ -47,11 +47,17 @@ class TestCostCalculator:
         assert ok_status.percent_used == 50.0
         assert ok_status.alert_message == "Budget is 50% used - ok"
         partial = calculator.check_budget(1.0, 3.0)
-        assert partial.to_dict()["alert_message"] == "Budget is 33.33% used - ok"
+        assert partial.percent_used == pytest.approx(100 / 3)
+        assert partial.to_dict()["percent_used"] == partial.percent_used
+        assert partial.to_dict()["alert_message"] == partial.alert_message == "Budget is 33% used - ok"
         assert ok_status.remaining_budget == 50.0
 
         warning_status = calculator.check_budget(85.0, 100.0)
         assert warning_status.status == "warning"
+        assert warning_status.alert_message == "Budget is 85% used - warning"
+        for spent, message in [(79.9, "Budget is 79% used - ok"), (99.6, "Budget is 99% used - critical"),
+                               (250.0, "Budget is 100% used - exceeded"), (-0.1, "Budget is 0% used - ok")]:
+            assert calculator.check_budget(spent, 100.0).alert_message == message
 
         critical_status = calculator.check_budget(96.0, 100.0)
         assert critical_status.status == "critical"

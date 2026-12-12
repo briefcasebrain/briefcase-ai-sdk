@@ -377,3 +377,20 @@ def test_everything_works_without_pynacl_or_the_core(store, tmp_path, monkeypatc
     report = verify_bundle(out)
     assert report.intact and report.signatures_verified == 3
     assert verify_store(store.path).signatures_verified == 1
+
+
+def test_verify_does_not_suggest_bundling_a_hash_chain_file(tmp_path, capsys):
+    from datetime import datetime, timezone
+
+    from briefcase.integrity import HashChainAppender, JsonlHashChainStore
+
+    path = tmp_path / "hc.jsonl"
+    appender = HashChainAppender(JsonlHashChainStore(path))
+    t = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    appender.append_row("t", "row-0", None, t, t, {"i": 0})
+    code, out, _ = run_cli(["verify", str(path)], capsys)
+    assert code == 0
+    next_line = [line for line in out.splitlines() if line.startswith("Next:")]
+    assert len(next_line) == 1 and "bundle create" not in next_line[0] and "chain:" in next_line[0]
+    with pytest.raises(BundleError, match="without the records"):
+        create_bundle(path, tmp_path / "b.zip")
