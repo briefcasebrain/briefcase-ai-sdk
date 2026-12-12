@@ -15,7 +15,7 @@ assert.ok(updated.includes(paths));
 if (process.argv.includes("--write")) writeFileSync(resolve(root, "README.md"), updated);
 else assert.equal(original, updated, "Run node scripts/check_readmes.mjs --write");
 
-for (const [pkg, expected] of [["controls", /^billing \d+$/], ["runtime", /^true$/], ["auto", /^Covered\.$/]]) {
+for (const [pkg, expected] of [["controls", /^billing 0\nquota_exhausted$/], ["runtime", /^true$/], ["auto", /^Covered\.$/]]) {
   const dir = "js/" + pkg;
   const source = read(dir + "/README.md");
   const example = source.match(pkg === "controls" ? /```ts\n([^]*?)```/ : /```js\n([^]*?)```/)[1];

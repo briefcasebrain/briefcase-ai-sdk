@@ -44,6 +44,7 @@ console.log(stored !== computePayloadHash({ route: "escalate" }));
 ```
 
 Use `@briefcase-ai/runtime/connections/testing` for in-memory stores and fake providers.
+An import from the package root fails. Choose a specific subpath, such as `/integrity`.
 Keep the expected hash in a trusted location independent of the payload.
 
 ## Cross-language hashes

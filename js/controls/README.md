@@ -16,7 +16,7 @@ npm install @briefcase-ai/controls
 ## Usage
 
 On Node.js 26 or newer, save this as `gateway.mjs` and run `node gateway.mjs`.
-The local function returns `billing`. A successful result also reports remaining tokens.
+Expect `billing 0` followed by `quota_exhausted`. The rejected request must never reach the callback. Only synthetic values are used.
 No provider account is needed.
 
 ```ts
@@ -25,21 +25,26 @@ import { MemoryQuotaStore, createGateway } from "@briefcase-ai/controls";
 const gateway = createGateway({
   quotaStore: new MemoryQuotaStore(),
   buckets: {
-    suggestions: { capacity: 10, refillSecondsPerToken: 60 },
+    suggestions: { capacity: 1, refillSecondsPerToken: 60 },
   },
 });
 
-const outcome = await gateway.invoke({
+let calls = 0;
+const invoke = () => gateway.invoke({
   tenantId: "tenant-1",
   bucket: "suggestions",
-  fn: async () => "billing",
+  fn: async () => { calls++; return "billing"; },
 });
 
+const outcome = await invoke();
 if (outcome.ok) {
   console.log(outcome.value, outcome.tokensRemaining);
 } else {
-  console.log(outcome.reason, outcome.cooldownUntil);
+  throw new Error(outcome.reason);
 }
+const denied = await invoke();
+if (denied.ok || calls !== 1) throw new Error("Expected a denial before dispatch");
+console.log(denied.reason);
 ```
 
 `MemoryQuotaStore` is in-process; production stores implement the `QuotaStore`

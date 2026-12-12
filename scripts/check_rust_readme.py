@@ -4,6 +4,8 @@ import os
 import re
 import subprocess
 import tempfile
+import sys
+import tarfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -13,6 +15,12 @@ dependencies = re.findall(r"```toml\n(.*?)```", source, re.S)[0]
 example = re.findall(r"```rust\n(.*?)```", source, re.S)[0]
 with tempfile.TemporaryDirectory() as directory:
     project = Path(directory)
+    if len(sys.argv) > 1:
+        package = Path(sys.argv[1]).resolve()
+        with tarfile.open(package) as archive:
+            archive.extractall(project, filter="data")
+        core = project / package.stem
+        assert (core / "Cargo.toml").is_file()
     (project / "Cargo.lock").write_bytes((root / "Cargo.lock").read_bytes())
     (project / "src").mkdir()
     (project / "src/main.rs").write_text(example)

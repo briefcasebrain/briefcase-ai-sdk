@@ -28,7 +28,8 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 Create a binary with `cargo new support-demo`. Replace the dependencies section in
 `Cargo.toml` with the block above. Save this as `src/main.rs` and run `cargo run`.
-Expect `Saved decision:` and an ID. In-memory SQLite discards this synthetic record on exit.
+Expect `Saved decision:` and an ID. The assertion checks the stored ID after readback. In-memory SQLite discards this synthetic record on exit.
+If `SqliteBackend` is unavailable, enable `sqlite-storage` and retain the default async features.
 
 ```rust
 use briefcase_core::*;
@@ -45,6 +46,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let storage = storage::SqliteBackend::in_memory()?;
     let decision_id = storage.save_decision(&decision).await?;
 
+    let restored = storage.load_decision(&decision_id).await?;
+    assert_eq!(restored.metadata.snapshot_id.to_string(), decision_id);
     println!("Saved decision: {}", decision_id);
     Ok(())
 }

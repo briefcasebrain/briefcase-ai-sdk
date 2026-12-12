@@ -13,7 +13,7 @@ Start locally with synthetic data. No Briefcase AI account is required.
 | Instrument a Node application | `npm install @briefcase-ai/auto` | [Local provider call](js/auto/README.md) |
 | Enforce quotas and handle retries | `npm install @briefcase-ai/controls` | [Gateway](js/controls/README.md) |
 | Verify records, manage connectors or measure drift | `npm install @briefcase-ai/runtime` | [Runtime](js/runtime/README.md) |
-| Estimate costs with native bindings | `npm install @briefcase-ai/native` | [Pricing](https://docs.briefcaseai.org/api/typescript/native/) |
+| Estimate costs with native bindings | `npm install @briefcase-ai/native` | [Pricing](bindings/node/README.md) |
 | Save snapshots in Rust | `cargo add briefcase-core` | [SQLite](crates/briefcase-core/README.md) |
 
 Node packages require Node.js 26 or newer. The runtime has no root export.
@@ -22,6 +22,8 @@ Import one of `/integrity`, `/lakefs`, `/connectors`, `/connections`, `/connecti
 <!-- /runtime-paths -->
 
 ## Quick Example
+
+Use Python 3.9 or newer. If no record appears, configure the destination before the call.
 
 Save as `first_decision.py` and run `python first_decision.py`. This example
 records the input and result. Use `capture_content="none"` to exclude their text.
