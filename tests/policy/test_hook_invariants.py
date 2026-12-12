@@ -6,11 +6,13 @@ Generated over {policy state} x {tool} x {entry point}: the module's `hook.main`
 tools treat as a block) whenever the policy is missing, empty, unreadable, a directory, invalid TOML, or
 otherwise cannot be applied; without --fail-closed the same states allow. A deny is judged from the tool's own
 documented response shape, not from any phrase the hook prints."""
+import contextlib
 import io
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -48,7 +50,7 @@ def payload(tool, project):
     return base
 
 
-LAST_STDERR = None  # what the last subprocess entry wrote to stderr (None: not captured)
+LAST_STDERR = None  # stderr from the last hook invocation, including in-process calls
 
 
 @pytest.fixture(autouse=True)
@@ -119,7 +121,9 @@ def run_entry(entry, tool, flags, body, home):
             def flush(self):
                 raise OSError("closed pipe")
 
-        code = hook.main([tool, "--enforce", *flags], stdin=io.StringIO(raw), stdout=Unflushable())
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = hook.main([tool, "--enforce", *flags], stdin=io.StringIO(raw), stdout=Unflushable())
+        LAST_STDERR = err.getvalue()
         return code, ""
     if entry == "launcher_late_error":
         script = LATE + ("import runpy; sys.argv = ['hook_main.py'] + sys.argv[1:]\n"
@@ -137,14 +141,15 @@ def run_entry(entry, tool, flags, body, home):
                 raise RuntimeError("simulated")
             hook.Options = boom
         try:
-            code = hook.main([tool, "--enforce", *flags], stdin=io.StringIO(raw), stdout=out)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                code = hook.main([tool, "--enforce", *flags], stdin=io.StringIO(raw), stdout=out)
+            LAST_STDERR = err.getvalue()
         finally:
             hook.Options = real
         return code, out.getvalue()
     if entry in ("cli", "cli_broken_import"):
-        import contextlib
-
         out = io.StringIO()
+        previous_stdin = sys.stdin
         sys.stdin = io.StringIO(raw)
         import briefcase.policy as policy_pkg
 
@@ -154,10 +159,11 @@ def run_entry(entry, tool, flags, body, home):
         else:
             policy_pkg.hook = saved[0]
         try:
-            with contextlib.redirect_stdout(out):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()) as err:
                 code = cli_main(["hook", tool, "--enforce", *flags])
+            LAST_STDERR = err.getvalue()
         finally:
-            sys.stdin = sys.__stdin__
+            sys.stdin = previous_stdin
             policy_pkg.hook = saved[0]
             sys.modules["briefcase.policy.hook"] = saved[1]
         return code, out.getvalue()
@@ -184,8 +190,6 @@ COMBOS = [(s, t, e, c) for s in STATES for t in TOOLS for e in ENTRY for c in (F
 def test_a_broken_policy_never_lets_a_call_through_under_fail_closed(home, project, state, tool, entry, closed):
     if state == "unreadable" and os.geteuid() == 0:
         pytest.skip("root reads everything")
-    if (entry.endswith("broken_import") or entry == "module_options_fail") and state != "valid_denying":
-        pytest.skip("one state is enough for an import that cannot work")
     path = build_state(home, project, state)
     try:
         code, raw = run_entry(entry, tool, ["--fail-closed"] if closed else [], payload(tool, project), home)
@@ -918,7 +922,8 @@ def _observe(home):
 
 MISSING = {"missing": {"cwd": None, "workspace_roots": []},
            "relative": {"cwd": "sub/dir", "workspace_roots": ["rel/root"]}}
-B_COMBOS = [(t, k, m) for t in TOOLS for k in _events(t, __import__("pathlib").Path("/p")) for m in MISSING]
+HOST_EVENTS = [(t, k) for t in TOOLS for k in _events(t, Path("/p"))]
+B_COMBOS = [(t, k, m) for t, k in HOST_EVENTS for m in MISSING]
 
 
 @pytest.mark.parametrize("tool, kind, missing", B_COMBOS, ids=[f"{t}-{k}-{m}" for t, k, m in B_COMBOS])
@@ -1029,23 +1034,33 @@ def test_a_strict_hook_denies_an_authority_whose_parse_differs_from_the_one_rule
     assert denies(tool, code, raw), f"{url!r} was allowed: {code} {raw!r}"
 
 
-@pytest.mark.parametrize("tool", TOOLS)
-@pytest.mark.parametrize("kind", ["bash", "write", "mcp", "pre_shell", "read", "pre_write", "pre_mcp"])
+# Keep the full original matrix. For a non-native event, send the payload
+# from the host that emits it. Claude Code and Codex accept both event spellings.
+ROOT_KINDS = ["bash", "write", "mcp", "pre_shell", "read", "pre_write", "pre_mcp"]
+ROOT_CASES = [(kind, tool) for kind in ROOT_KINDS for tool in TOOLS]
+ROOT_CASES += [(kind, tool) for tool, kind in HOST_EVENTS if kind not in ROOT_KINDS]
+
+
+@pytest.mark.parametrize("kind,tool", ROOT_CASES)
 def test_a_relative_project_root_beside_an_absolute_cwd_is_not_a_location(home, project, monkeypatch, tool, kind):
-    """Policy is loaded from the project directory when there is one, so that is the path that must be absolute."""
+    """Claude Code and Cursor require absolute roots. Codex uses cwd and ignores other hosts' roots."""
     monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
+    monkeypatch.delenv("CURSOR_PROJECT_DIR", raising=False)
+    _observe(home)
     events = _events(tool, project)
     if kind not in events:
-        pytest.skip("not an event of this host")
-    _observe(home)
+        source = "cursor" if kind.startswith("pre_") else "claude-code"
+        events = _events(source, project)
     body = events[kind]
     if tool == "cursor":
         body["workspace_roots"] = ["relative/root"]
     else:
         monkeypatch.setenv("CLAUDE_PROJECT_DIR", "relative/root")
-        if tool == "codex":
-            pytest.skip("Codex has no project directory variable")
     code, raw = run_entry("module", tool, ["--fail-closed"], body, home)
+    if tool == "codex":
+        assert code == 0 and not denies(tool, code, raw), (kind, code, raw)
+        body["cwd"] = "relative/cwd"
+        code, raw = run_entry("module", tool, ["--fail-closed"], body, home)
     assert denies(tool, code, raw), (tool, kind, code, raw)
 
 

@@ -185,7 +185,10 @@ def cmd_run_submit(args, store, engine, stack=None) -> int:
     result = engine.exec(call, env=env)
     rc = _rc_of(result)
     if rc != 0:
-        _maybe_print_rendered(result)  # surface the gRPC/engine error detail (e.g. "unknown ref ...")
+        if getattr(result, "transport_error", False):
+            print(result.get("error"), file=sys.stderr)
+        else:
+            _maybe_print_rendered(result)  # server responses such as "unknown ref"
     run["status"] = "submitted" if rc == 0 else "error"
     # The gRPC response carries the server's verdict_queue job id (AttachBench/RunHunt.job_id); keep
     # it so the run can be correlated with the queue (`oci-bai op log`, dead letters).

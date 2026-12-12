@@ -98,9 +98,12 @@ def test_asyncio_tasks_never_overshoot(any_store):
 
 
 def _process_worker(url, prefix, key, attempts, queue):
-    from briefcase.budgets.stores import RedisBudgetStore, store_from_url
+    from briefcase.budgets.stores import MemoryBudgetStore, RedisBudgetStore, store_from_url
 
-    store = RedisBudgetStore(url, prefix=prefix) if url.startswith("redis") else store_from_url(url)
+    if url is None:
+        store = MemoryBudgetStore()
+    else:
+        store = RedisBudgetStore(url, prefix=prefix) if url.startswith("redis") else store_from_url(url)
     won = 0
     for _ in range(attempts):
         if store.reserve(key, 5, 1, 500, None, None)[0]:
@@ -110,19 +113,26 @@ def _process_worker(url, prefix, key, attempts, queue):
 
 def test_two_processes_never_overshoot(any_store):
     store, url, kind = any_store
-    if url is None:
-        pytest.skip(f"{kind} store is in-process only")
+    if kind == "fakeredis":
+        pytest.skip("process sharing requires a real Redis server")
     key = f"proc-{uuid.uuid4().hex[:6]}"
     prefix = getattr(store, "prefix", "")
     ctx = multiprocessing.get_context("spawn")
     queue = ctx.Queue()
-    procs = [ctx.Process(target=_process_worker, args=(url, prefix, key, 80, queue))
+    attempts = 120 if kind == "memory" else 80
+    procs = [ctx.Process(target=_process_worker, args=(url, prefix, key, attempts, queue))
              for _ in range(2)]
     for p in procs:
         p.start()
     wins = [queue.get(timeout=120) for _ in procs]
     for p in procs:
         p.join(timeout=60)
+        assert p.exitcode == 0
+    if kind == "memory":
+        # Each child has its own budget and leaves the parent untouched.
+        assert wins == [100, 100]
+        assert store.get(key)[0] == 0
+        return
     assert sum(wins) == 100  # 160 attempts, exactly 500/5 fit
     assert store.get(key)[0] == 500
 

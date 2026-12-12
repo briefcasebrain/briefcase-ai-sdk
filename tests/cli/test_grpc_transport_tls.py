@@ -4,7 +4,6 @@ Needs grpcio (the ``[run]`` extra); if it is absent, importing it here fails and
 ``pytest_ignore_collect`` skips the file.
 """
 import grpc
-import pytest
 
 from briefcase.cli.grpc_engine import ReflectionTransport
 
@@ -94,27 +93,44 @@ def test_cpython_reuses_the_id_of_a_freed_factory():
 
 
 def test_freed_factory_id_does_not_resurrect_a_stale_cache_entry(monkeypatch):
-    """The hazard end to end: seed the cache under the key the id()-based
-    scheme produced, free that transport, and build a second one whose factory
-    lands on the same address. The second transport must not inherit it."""
+    """Exercise real factory disposal and address reuse in addition to the forced collision below."""
     import gc
+    import weakref
     from unittest.mock import Mock
 
-    endpoint = "http://api.example.com:50051"
-
-    def build():
-        return ReflectionTransport(endpoint, channel_factory=lambda ep: Mock(name="chan"))
-
-    first = build()
-    stale_key = ("api.example.com:50051", f"custom:{id(first._channel_factory)}")
-    monkeypatch.setitem(ReflectionTransport._CACHE, stale_key, object())
-    del first
+    monkeypatch.setattr(ReflectionTransport, "_list_services_raw", lambda self: [])
+    monkeypatch.setattr(ReflectionTransport, "_collect_files", lambda self, services: [])
+    monkeypatch.setattr("briefcase.cli.grpc_engine._build_pool", lambda files: Mock(name="pool"))
+    endpoint = "api.example.com:50051"
+    released = {}
     gc.collect()
+    for _ in range(64):
+        transport = ReflectionTransport("http://" + endpoint, channel_factory=lambda ep: Mock(name="chan"))
+        factory_ref = weakref.ref(transport._channel_factory)
+        key = (endpoint, f"custom:{id(transport._channel_factory)}")
+        resolved = transport._get_resolved()
+        assert transport._cache_key is None
+        assert resolved.channel is transport._channel
+        if key in released:
+            assert released[key]() is None
+            assert resolved is not ReflectionTransport._CACHE[key]
+            return
+        # Keep the old resolution alive, just as the legacy process cache did.
+        monkeypatch.setitem(ReflectionTransport._CACHE, key, resolved)
+        released[key] = factory_ref
+        del transport
+        assert factory_ref() is None
+    raise AssertionError("no factory address was reused across 64 released transports")
 
-    second = build()
-    second_key = ("api.example.com:50051", f"custom:{id(second._channel_factory)}")
-    if second_key != stale_key:  # pragma: no cover - non-CPython allocators
-        pytest.skip("runtime did not reuse the freed factory address")
+
+def test_a_colliding_factory_id_does_not_resurrect_a_stale_cache_entry(monkeypatch):
+    """Seed the exact legacy key a recycled address would hit, independent of allocator behaviour."""
+    from unittest.mock import Mock
+
+    factory = lambda ep: Mock(name="chan")  # noqa: E731
+    stale_key = ("api.example.com:50051", f"custom:{id(factory)}")
+    monkeypatch.setitem(ReflectionTransport._CACHE, stale_key, object())
+    transport = ReflectionTransport("http://api.example.com:50051", channel_factory=factory)
 
     monkeypatch.setattr(
         "briefcase.cli.grpc_engine.ReflectionTransport._list_services_raw", lambda self: []
@@ -124,9 +140,9 @@ def test_freed_factory_id_does_not_resurrect_a_stale_cache_entry(monkeypatch):
     )
     monkeypatch.setattr("briefcase.cli.grpc_engine._build_pool", lambda files: Mock(name="pool"))
 
-    resolved = second._get_resolved()
+    resolved = transport._get_resolved()
     assert resolved is not ReflectionTransport._CACHE[stale_key]
-    assert second._cache_key is None
+    assert transport._cache_key is None
 
 
 def test_custom_factory_transports_opt_out_of_the_shared_cache():

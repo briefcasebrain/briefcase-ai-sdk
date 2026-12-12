@@ -597,7 +597,7 @@ def test_bash_completion_is_valid_and_completes(shell_home, tmp_path):
 
 @pytest.mark.parametrize("shell,check", [("zsh", ["-n"]), ("fish", ["--no-execute"])])
 def test_zsh_and_fish_completion_parse_when_the_shell_is_installed(shell, check, tmp_path):
-    binary = shutil.which(shell, path="/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin")
+    binary = shutil.which(shell, path="/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin") or shutil.which(shell)
     if not binary:
         pytest.skip(f"{shell} is not installed")
     script = tmp_path / f"briefcase.{shell}"

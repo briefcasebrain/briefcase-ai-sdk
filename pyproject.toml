@@ -103,7 +103,8 @@ langchain = ["langchain-core>=0.3"]
 crewai = ["crewai>=0.86"]
 llamaindex = ["llama-index-core>=0.10"]
 autogen = ["autogen-agentchat>=0.4"]
-ag2 = ["ag2>=0.4"]
+# The integration uses ConversableAgent from the pre-1.0 autogen namespace.
+ag2 = ["ag2>=0.4,<1"]
 pageindex = ["pageindex>=0.1"]
 openai-agents = ["openai-agents>=0.1"]
 # briefcase.mcp imports FastMCP (mcp 1.x) or its 2.x rename MCPServer; verified on 1.30 and 2.3.

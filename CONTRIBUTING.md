@@ -47,7 +47,7 @@ so the native binding tests run separately against the built extension:
 
 ```bash
 maturin develop                      # build the native extension first
-pytest tests/ -v --tb=short          # Python facade (mocks briefcase._native)
+pytest tests/ -v -rs --tb=short      # Python facade and skip reasons
 pytest bindings/python/tests/ -v     # native binding tests (real extension)
 python scripts/check_imports.py      # smoke-test that every submodule imports
 python scripts/version_sync.py check # version strings agree across targets
@@ -58,7 +58,44 @@ installs a mock `briefcase._native` for the whole interpreter, so sharing one
 with the binding tests makes them assert against mocks. A bare `pytest` runs
 only `tests/` (`testpaths` in `pyproject.toml`).
 
-Lint:
+#### Check skipped Python tests
+
+The [CI workflow](.github/workflows/ci.yml) lists the provider versions and
+optional dependencies for Python 3.11. Run the missing-gRPC test before
+installing the engine extra. To exercise every budget store, install the
+`budgets-redis`, `budgets-postgres` and `budgets-mysql` extras and start Docker.
+The helper uses temporary servers on loopback and removes them on exit.
+
+```bash
+bash scripts/test_python_stores.sh tests/budgets --junitxml=stores.xml
+python scripts/check_pytest_coverage.py stores.xml
+```
+
+Before changing tests, collect the baseline with the optional dependencies
+installed. Use the same Python version and dependencies for the comparison.
+
+```bash
+python -m pytest --collect-only --color=no -q tests/ > baseline.txt
+```
+
+Save each run with a separate `--junitxml` path. The [CI workflow](.github/workflows/ci.yml)
+runs the missing-gRPC diagnostic before installing gRPC and the framework
+tests with `BRIEFCASE_REAL_FRAMEWORKS=1` in their own environment. Run the
+XDG test on Linux. Use a disposable repository for the [live engine tests](tests/cli/test_ocijj_live.py)
+because they submit jobs.
+
+```bash
+python scripts/check_pytest_coverage.py --expected baseline.txt \
+  facade.xml minimal.xml frameworks.xml engine.xml linux.xml
+```
+
+The checker matches class names and parameterized test names. A baseline
+case missing from every report fails the check. A skip requires a matching
+pass in another report. A failure remains a failure even if a rerun passes.
+CI permits only the named external engine tests to skip for missing configuration.
+Omit `--ci-facade` locally to require every case.
+
+#### Lint and type checking
 
 ```bash
 flake8 briefcase/ scripts/ tests/ bindings/python/tests/ examples/

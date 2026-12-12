@@ -82,8 +82,9 @@ class _FailedView:
 
     returncode = 1
 
-    def __init__(self, detail: str) -> None:
+    def __init__(self, detail: str, *, transport_error: bool = False) -> None:
         self._detail = detail
+        self.transport_error = transport_error
 
     def get(self, name, default=None):
         if name in ("unavailable_reason", "error"):
@@ -554,16 +555,19 @@ class GrpcEngine:
                 + ", ".join(dropped),
                 file=sys.stderr,
             )
-        self._ensure_ready()
         try:
+            # Reflection can fail authentication before the first RPC is sent.
+            self._ensure_ready()
             if getattr(call, "streaming", False):
                 return list(self._transport.server_stream(call.service, call.method, call.request))
             return self._transport.unary(call.service, call.method, call.request)
         except TransportUnavailable as e:
-            return _FailedView(str(e))
+            return _FailedView(str(e), transport_error=True)
         except Exception as e:
             # A server-side gRPC error (RpcError has .code()/.details()) becomes a clean failed result;
             # anything else (a real client bug) propagates.
             if hasattr(e, "code") and hasattr(e, "details"):
+                if _is_unauthenticated(e):
+                    return _FailedView(f"{_rpc_detail(e)}. Set {TOKEN_ENV}.", transport_error=True)
                 return _FailedView(_rpc_detail(e))
             raise

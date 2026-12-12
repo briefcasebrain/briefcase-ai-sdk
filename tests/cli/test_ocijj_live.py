@@ -6,7 +6,7 @@ against any oci-jj stack (``briefcase-ai engine up``, oci-jj's own compose, or a
 natively built ``oci-jj-server``):
 
     BRIEFCASE_OCIJJ_ADDR=http://127.0.0.1:50051 \\
-    BRIEFCASE_OCIJJ_REPO=rl-gym-env \\
+    BRIEFCASE_OCIJJ_REPO=oss/rl-gym-env \\
     BRIEFCASE_OCIJJ_CANDIDATE=cand BRIEFCASE_OCIJJ_BASELINE=base \\
     pytest tests/cli/test_ocijj_live.py -v
 
@@ -15,8 +15,8 @@ Prerequisites:
 * the ``run`` extra (``pip install 'briefcase-ai[run]'``: grpcio, grpcio-reflection,
   protobuf);
 * two refs in ``BRIEFCASE_OCIJJ_REPO``, a candidate and its baseline (defaults
-  ``cand`` and ``base``), pushed through oci-jj's gateway, for example with
-  ``crane append`` (see ``docs/features/engine.md``);
+  ``cand`` and ``base``), pushed through the gateway. Use the full repository path, including the
+  tenant prefix (for example ``oss/rl-gym-env`` for tenant ``oss``);
 * for a secured server, the same settings oci-jj's own clients read:
   ``OCI_JJ_AUTH_TOKEN``, ``OCI_JJ_TLS_CA``, ``OCI_JJ_TLS_CLIENT_CERT`` and
   ``OCI_JJ_TLS_CLIENT_KEY``. With a token set, the suite also checks that a call
@@ -56,6 +56,7 @@ def cli(tmp_path, monkeypatch):
     monkeypatch.setenv("BRIEFCASE_HOME", str(tmp_path / "bc"))
     monkeypatch.setenv("BRIEFCASE_NO_INPUT", "1")
     monkeypatch.setenv("BRIEFCASE_ENGINE", "grpc")
+    monkeypatch.setenv("BRIEFCASE_ENGINE_ADDR", ADDR)
     monkeypatch.setenv("OCI_JJ_SERVER", ADDR)
     monkeypatch.setenv("OCI_JJ_REPO", REPO)
     ReflectionTransport._CACHE.clear()
@@ -155,7 +156,10 @@ def test_dry_run_builds_the_call_without_sending_it(cli, capsys):
 def test_call_without_token_is_refused(cli, monkeypatch, capsys):
     monkeypatch.delenv("OCI_JJ_AUTH_TOKEN")
     assert cli("run", "submit", _name("noauth"), "--repository", CANDIDATE, "--dataset", "xor") == 1
-    assert "OCI_JJ_AUTH_TOKEN" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "OCI_JJ_AUTH_TOKEN" in captured.err
+    assert not captured.out
+    assert "was not submitted" in captured.err
 
 
 @pytest.mark.skipif(not os.environ.get("BRIEFCASE_OCIJJ_READER_TOKEN"), reason="no reader token given")

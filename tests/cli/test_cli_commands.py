@@ -197,6 +197,37 @@ def test_run_submit_gate_via_grpc_records_rpc_call(store):
     assert run["call"]["request"]["baseline_ref"] == "base"
 
 
+@pytest.mark.parametrize("failure", ["descriptor", "raw-rpc", "reflection"])
+def test_run_submit_auth_failure_is_a_stderr_diagnostic(store, capsys, failure):
+    from briefcase.cli.grpc_engine import GrpcEngine, TransportUnavailable
+
+    class MissingToken(Exception):
+        def code(self):
+            return Namespace(name="UNAUTHENTICATED")
+
+        def details(self):
+            return "missing token"
+
+    class Refused(_FakeTransport):
+        def list_services(self):
+            if failure == "reflection":
+                raise TransportUnavailable("reflection denied, set OCI_JJ_AUTH_TOKEN")
+            return super().list_services()
+
+        def unary(self, *args):
+            if failure == "descriptor":
+                raise TransportUnavailable("missing token, set OCI_JJ_AUTH_TOKEN")
+            raise MissingToken()
+
+    store.register_dataset("xor", "synthetic://xor")
+    engine = GrpcEngine(server="s", repo="rl-gym-env", transport=Refused())
+    assert commands.cmd_run_submit(_submit_args(), store, engine) == 1
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "OCI_JJ_AUTH_TOKEN" in captured.err and "was not submitted" in captured.err
+    assert store.get_run("demo")["status"] == "error"
+
+
 def test_run_submit_dry_run_via_grpc_describes_call(store, capsys):
     from briefcase.cli.grpc_engine import GrpcEngine
 

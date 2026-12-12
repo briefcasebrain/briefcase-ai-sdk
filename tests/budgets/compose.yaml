@@ -1,0 +1,31 @@
+# Disposable local stores for the budget tests. Use a separate project per run.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: localtest
+      POSTGRES_DB: budgets
+    ports: ["127.0.0.1::5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "budgets"]
+      interval: 2s
+      retries: 45
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: budgets
+      MYSQL_USER: budget
+      MYSQL_PASSWORD: localtest
+    ports: ["127.0.0.1::3306"]
+    healthcheck:
+      test: ["CMD", "mysql", "-h", "127.0.0.1", "-ubudget", "-plocaltest", "budgets", "-e", "SELECT 1"]
+      interval: 2s
+      retries: 45
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1::6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30

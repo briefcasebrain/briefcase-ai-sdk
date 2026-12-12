@@ -32,7 +32,7 @@ logger = get_logger(__name__)
 
 _INSTALL_HINT = (
     "ag2 is required for AG2HookTracer. "
-    "Install with: pip install ag2  or  pip install briefcase-ai[ag2]"
+    "Install with pip install 'briefcase-ai[ag2]'"
 )
 
 # Optional dependency guard: ag2 publishes the autogen namespace.

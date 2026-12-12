@@ -325,18 +325,27 @@ jobs:
 
       - name: Install wheel and real frameworks
         # The stub-driven suite proves handler behavior; this lane proves the
-        # patch points exist in the actual framework releases. pageindex has
-        # no public package; its test skips.
+        # patch points exist in the actual framework releases.
         run: |
           python -m pip install --upgrade pip
-          pip install target/wheels/*.whl pytest pytest-mock pytest-asyncio pytest-subtests
-          pip install "langchain-core>=0.3" "llama-index-core>=0.10" \
-            "autogen-agentchat>=0.4" "ag2>=0.4" "openai-agents>=0.1" "crewai>=0.86"
+          wheel=(target/wheels/*.whl)
+          pip install "${wheel[0]}[langchain,llamaindex,autogen,ag2,openai-agents,crewai]" \
+            pytest pytest-mock pytest-asyncio pytest-subtests
 
       - name: Run the real-frameworks smoke
         env:
           BRIEFCASE_REAL_FRAMEWORKS: "1"
-        run: pytest tests/integrations/frameworks/test_real_frameworks.py -v
+          CREWAI_DISABLE_TELEMETRY: "true"
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          pytest tests/integrations/frameworks/test_real_frameworks.py -v -rs --junitxml=frameworks.xml
+          python scripts/check_pytest_coverage.py frameworks.xml
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pytest-frameworks
+          path: frameworks.xml
+          if-no-files-found: error
 
   python:
     name: Python (pytest)
@@ -411,20 +420,40 @@ jobs:
         # so these must not share an interpreter with the facade suite below.
         run: pytest bindings/python/tests/
 
-      - name: Run Python facade tests
-        run: pytest tests/
+      - name: Run Python facade tests with minimal dependencies
+        run: pytest tests/ -rs
 
-      - name: Provider contract tests (pinned API specs, no model calls)
-        # tests/contracts validates the provider instrumentation, replay and
-        # budget code against OpenAI's OpenAPI spec, the anthropic types, the
-        # Gemini discovery document and botocore's Bedrock model. The SDKs are
-        # the versions the specs were checked against; see
-        # docs/features/provider-contracts.md.
+      - name: Run the full facade suite with provider contracts and real budget stores
         if: matrix.python-version == '3.11'
         run: |
+          # Check the missing-extra error before installing gRPC.
+          pytest tests/cli/test_engine_install.py::test_engine_command_without_grpcio_names_the_extra --junitxml=minimal.xml
+          python scripts/check_pytest_coverage.py minimal.xml
+          # The pins match the API fixtures in tests/contracts. No model calls.
           pip install "jsonschema>=4.18" openai==3.57.0 anthropic==2.12.0 \
             google-genai==3.6.1 boto3==1.44.9 botocore==1.44.9 httpx
-          pytest tests/contracts -q -rs
+          pytest tests/contracts -q -rs --junitxml=contracts.xml
+          python scripts/check_pytest_coverage.py contracts.xml
+          pip install "grpcio>=1.60,<2" "grpcio-reflection>=1.60,<2" "redis>=5" "psycopg[binary]>=3.1" "pymysql>=1.1" \
+            opentelemetry-sdk opentelemetry-exporter-otlp pynacl setuptools wheel pandas \
+            "lakefs>=0.14.0" "llama-index-core>=0.10"
+          sudo apt-get update
+          sudo apt-get install -y fish zsh
+          cargo fetch --locked --manifest-path scripts/pricing/native_oracle/Cargo.toml
+          # The sanitizer subprocess imports from the source tree.
+          ln -s "$(python -I -c 'import briefcase._native as native; print(native.__file__)')" briefcase/
+          python -m pytest --collect-only --color=no -q tests/ > collected.txt
+          BRIEFCASE_PRICING_ORACLE=1 bash scripts/test_python_stores.sh tests/ --junitxml=facade.xml
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.python-version == '3.11'
+        with:
+          name: pytest-facade
+          path: |
+            collected.txt
+            facade.xml
+            minimal.xml
+          if-no-files-found: error
 
       # Examples rot silently when nothing runs them. These are offline.
       - name: Run the Python examples
@@ -440,3 +469,19 @@ jobs:
             echo "--- $f"; python "$f" > /dev/null
           done
           python examples/python-basic/cli_model_example.py --prompt "ci smoke test" > /dev/null
+
+  python-coverage:
+    name: Reconcile Python test results
+    needs: [python, frameworks]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: pytest-*
+          path: results
+          merge-multiple: true
+      - run: python3 scripts/test_pytest_coverage.py
+      - run: |
+          python3 scripts/check_pytest_coverage.py --ci-facade --expected results/collected.txt \
+            results/facade.xml results/minimal.xml results/frameworks.xml
