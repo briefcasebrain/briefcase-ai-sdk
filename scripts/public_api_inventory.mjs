@@ -28,8 +28,15 @@ for (const id of ['auto','controls','native','runtime']) {
       const first = decls[0];
       if (!first) throw new Error('Unresolved export ' + entry + ' ' + label);
       const doc = ts.displayPartsToString(symbol.getDocumentationComment(checker));
-      const signature = decls.map(d => ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d)
-        ? d.getText().split('{')[0].trim() : d.getText()).join('\n');
+      const signature = decls.map(d => {
+        if (!ts.isClassDeclaration(d) && !ts.isInterfaceDeclaration(d)) return d.getText();
+        const fields = d.members.filter(member =>
+          !ts.isMethodDeclaration(member) && !ts.isMethodSignature(member) &&
+          !(member.name && ts.isPrivateIdentifier(member.name)) &&
+          !member.modifiers?.some(m => [ts.SyntaxKind.PrivateKeyword, ts.SyntaxKind.ProtectedKeyword].includes(m.kind)));
+        return d.getText().slice(0, d.members.pos - d.getStart()) + '\n' +
+          fields.map(field => '  ' + field.getText()).join('\n') + '\n}';
+      }).join('\n');
       const sf = first.getSourceFile();
       const loc = relative(base,sf.fileName) + '#' + (sf.getLineAndCharacterOfPosition(first.getStart()).line + 1);
       rows.push({...common, symbol:label, kind:method ? 'method' : ts.SyntaxKind[first.kind],
