@@ -19,7 +19,7 @@ The core Rust library for Briefcase AI — high-performance AI observability, re
 
 ```toml
 [dependencies]
-briefcase-core = { version = "=7.5.0", features = ["sqlite-storage"] }
+briefcase-core = { version = "=7.6.0", features = ["sqlite-storage"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

@@ -46,7 +46,8 @@ The default omits prompt and response content. Set `BRIEFCASE_EXPORTER=runs.json
 to persist the next record. For hosted delivery set `BRIEFCASE_EXPORTER` to
 `https://observe.briefcasebrain.io/v1/decisions` and supply a full-access
 `BRIEFCASE_EXPORTER_TOKEN` through your secret manager. Check `exportStats()`
-for queue drops. In 7.5.0, use a direct HTTP client to inspect individual
+for queue drops. Check the HTTP exporter’s `partialRejections` counter for refused records.
+Use a direct HTTP client to inspect individual
 rejections in successful batches. Match each error index to the original
 batch and retry only the corrected records. Await `shutdown()` before terminating a short script.
 

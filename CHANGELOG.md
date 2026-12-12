@@ -6,6 +6,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [7.6.0] - 2026-12-12
+
+### Added
+- `briefcase-ai dataset missingness NAME@V` and
+  `briefcase.datasets.missingness.missingness_report` flag input fields whose
+  blanks predict the 0/1 reference: the AUC of the blank indicator is more than
+  `--threshold` (default 0.05) from 0.5 and the Fisher exact p-value is below
+  `--alpha` (default 0.01) divided by the number of fields scored. Scored fields
+  blank on the same cases are grouped. Exit 0 clean, 1 flagged, 2 usage.
+- Ask how_to for review-receipt on either MCP major. MCP 2.3.0 also serves the
+  procedure through Skills discovery with the modern protocol.
+
+### Fixed
+- `CostCalculator.check_budget(...).alert_message` reports the percentage used
+  (`Budget is 85% used - warning`); it multiplied an already-scaled percentage
+  by 100.
+- `briefcase-ai verify` on a hash-chain JSONL file no longer suggests `bundle
+  create --from` that file, which fails because the file holds hashes without
+  records; it says that evidence bundles need a chained store.
+- Python budget messages truncate the displayed percentage to keep it below the
+  next alert threshold. Use `percent_used` for the full value.
+- Python and Node HTTP exporters now warn and count individual rejections in
+  successful decision batches. Inspect `partial_rejections` in Python or
+  `partialRejections` in Node. Python excludes rejected records from
+  `sent_records`.
+- Python continues flushing later batches after a 400, 413 or 422 refusal. Node
+  respects a batch size of one, bounds streamed acknowledgement reads and avoids
+  retries when a successful response cannot be read.
+- The MCP receipt lookup rejects mismatched identities and contradictory
+  evidence, omits unrecognized fields and always reports current availability as
+  unknown. The general Python receipt client is unchanged.
+- `Sanitizer.enabled` now reports the `set_enabled` setting. It used to test
+  whether a sample e-mail address was redacted, so it read `False` after
+  `remove_pattern("email")`.
+- `briefcase-ai run submit --revision` no longer claims to pin a commit: the
+  value never reached the engine. Its help and a stderr note now say to pass the
+  commit as `--repository`, which is sent as the candidate ref; `run inspect`
+  shows a stored revision as not sent.
+
 ## [7.5.0] - 2026-12-09
 
 ### Added
