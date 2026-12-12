@@ -396,6 +396,18 @@ jobs:
           fi
           pip install target/wheels/*.whl
 
+      - name: Check installed MCP discovery and legacy guidance over stdio
+        if: matrix.python-version == '3.13'
+        run: |
+          set -eu
+          for mcp_version in 1.30.0 2.3.0; do
+            lane="$(mktemp -d)"
+            python -m venv "$lane/env"
+            "$lane/env/bin/python" -m pip install target/wheels/*.whl "mcp==$mcp_version" pytest pytest-asyncio
+            cp tests/test_mcp_skills.py "$lane/"
+            (cd "$lane" && env -u PYTHONPATH env/bin/python -m pytest -q test_mcp_skills.py)
+          done
+
       - name: Mypy
         # One version is enough: python_version is pinned in pyproject, so the
         # result does not vary across the matrix.

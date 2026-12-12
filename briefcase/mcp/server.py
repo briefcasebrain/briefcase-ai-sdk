@@ -85,7 +85,9 @@ def build_server() -> FastMCP:
 
     The returned object is ``FastMCP`` on mcp 1.x and ``MCPServer`` on mcp 2.x.
     """
-    server = FastMCP("briefcase")
+    from briefcase.mcp._skills import build_with_skills
+
+    server = build_with_skills(FastMCP)
 
     @server.tool()
     def sanitize_text(text: str) -> Dict[str, Any]:
@@ -159,16 +161,11 @@ def build_server() -> FastMCP:
     @server.tool()
     def get_execution_receipt(receipt_id: str) -> Dict[str, Any]:
         """Read the authenticated workspace's producer, durable receipt and independent verification evidence."""
-        from briefcase.correlation.receipts import _ID, ReceiptClient, ReceiptError
+        from briefcase.correlation.receipts import ReceiptClient, ReceiptError
+        from briefcase.mcp._receipt import project_receipt
 
         try:
-            evidence = ReceiptClient().lookup(receipt_id)
-            producer = evidence.get("producer_report")
-            attempt_id = producer.get("attempt_id") if isinstance(producer, dict) else None
-            reported = isinstance(attempt_id, str) and _ID.fullmatch(attempt_id) is not None
-            evidence["producer_status"] = "reported" if reported else "unknown"
-            evidence.setdefault("current_availability", "unknown")
-            return evidence
+            return project_receipt(receipt_id, ReceiptClient().lookup(receipt_id))
         except (ValueError, OSError, ReceiptError) as exc:
             if isinstance(exc, ReceiptError) and exc.status == 404:
                 raise _SDKToolError("Receipt not found") from None

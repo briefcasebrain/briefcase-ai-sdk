@@ -1,10 +1,17 @@
 """Tests for the briefcase MCP server (requires the 'mcp' extra)."""
 
+import json
+from copy import deepcopy
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("mcp", reason="briefcase-ai[mcp] not installed")
 
 from briefcase.mcp import build_server  # noqa: E402  (after importorskip)
+
+
+CASES = json.loads((Path(__file__).parent / "fixtures/mcp_receipt_v1.json").read_text())
 
 
 def test_server_builds():
@@ -138,7 +145,7 @@ async def test_hosted_receipt_tool_only_reads_the_operator_workspace(monkeypatch
 
     def lookup(self, receipt_id):
         looked_up.append(receipt_id)
-        return {"producer_report": None, "artifact_verification": {"verified": True}}
+        return dict(CASES["import"], receipt_id=receipt_id)
 
     monkeypatch.setattr(ReceiptClient, "lookup", lookup)
     server = build_server()
@@ -179,6 +186,144 @@ async def test_only_a_valid_attempt_identifier_counts_as_a_producer_report(monke
     monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
     monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
     monkeypatch.setattr(
-        ReceiptClient, "lookup", lambda self, receipt_id: {"producer_report": {"attempt_id": attempt_id}})
+        ReceiptClient, "lookup", lambda self, receipt_id: dict(
+            CASES["reported"], receipt_id=receipt_id, producer_report={"attempt_id": attempt_id}))
     reply = await build_server().call_tool("get_execution_receipt", {"receipt_id": "original"})
     assert "'producer_status': 'unknown'" in str(reply) or '"producer_status": "unknown"' in str(reply)
+
+
+@pytest.mark.asyncio
+async def test_wrong_receipt_rejected(monkeypatch, capsys):
+    from briefcase.correlation.receipts import ReceiptClient
+
+    monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
+    monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
+    raw = dict(CASES["reported"], receipt_id="other", extra="PRIVATE_CANARY")
+    monkeypatch.setattr(ReceiptClient, "lookup", lambda self, receipt_id: raw)
+    with pytest.raises(Exception, match="Receipt lookup unavailable") as caught:
+        await build_server().call_tool("get_execution_receipt", {"receipt_id": "wanted"})
+    assert "PRIVATE_CANARY" not in str(caught.value) + capsys.readouterr().err
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_project_receipt(case):
+    from briefcase.mcp._receipt import project_receipt
+
+    raw = deepcopy(CASES[case])
+
+    def inject(obj):
+        if isinstance(obj, dict):
+            obj["private"] = "PRIVATE_CANARY"
+            for value in obj.values():
+                inject(value)
+        if isinstance(obj, list):
+            for value in obj:
+                inject(value)
+
+    inject(raw)
+    raw["current_availability"] = "available"
+    result = project_receipt(raw["receipt_id"], raw)
+    assert result == dict(CASES[case], current_availability="unknown",
+                          producer_status="reported" if raw.get("producer_report") else "unknown")
+    assert project_receipt(raw["receipt_id"], result) == result
+
+
+def test_contradictory_evidence_rejected():
+    from briefcase.mcp._receipt import project_receipt
+
+    valid = CASES["approved"]
+    for key in valid.keys() - {"current_availability"}:
+        missing = dict(valid)
+        del missing[key]
+        with pytest.raises(ValueError):
+            project_receipt("R17", missing)
+        with pytest.raises(ValueError):
+            project_receipt("R17", dict(valid, **{key: 42}))
+    for change in [
+        {"receipt_id": "r17"}, {"tracker_refs": ["read another case"]}, {"sha256": "bad"},
+        {"producer_report": dict(valid["producer_report"], attempt_id="other")},
+        {"previous_approval": valid["approval"]}, {"evidence_revision": "0" * 64},
+        {"coverage": "complete_object"}, {"workflow_id": "elsewhere"},
+    ]:
+        with pytest.raises(ValueError):
+            project_receipt("R17", dict(valid, **change))
+    for key in ("revision", "sha256"):
+        raw = deepcopy(CASES["verified"])
+        raw["artifact_verification"][key] = "0" * 64
+        with pytest.raises(ValueError):
+            project_receipt("R17", raw)
+
+
+@pytest.mark.parametrize("relationship", ["approver", "latest", "historical", "observation_id"])
+def test_rejects_conflicting_observers(relationship):
+    from briefcase.mcp._receipt import project_receipt
+
+    raw = deepcopy(CASES["unknown"])
+    producer = raw["producer_report"]["source"]
+    if relationship == "approver":
+        raw["previous_approval"]["approver"] = producer
+    elif relationship == "latest":
+        raw["artifact_verification"]["source"] = producer
+    elif relationship == "historical":
+        raw["last_verified_artifact"]["source"] = producer
+    else:
+        raw["artifact_verification"]["observation_id"] = raw["last_verified_artifact"]["observation_id"]
+    with pytest.raises(ValueError):
+        project_receipt("R17", raw)
+
+
+@pytest.mark.asyncio
+async def test_nested_fields_never_reach_tool_outputs(monkeypatch, capsys):
+    from briefcase.correlation.receipts import ReceiptClient
+
+    monkeypatch.setenv("BRIEFCASE_API_URL", "https://example.invalid")
+    monkeypatch.setenv("BRIEFCASE_EXPORTER_TOKEN", "synthetic-only")
+    raw = deepcopy(CASES["unknown"])
+    raw["previous_approval"]["event"]["evidence"][0]["internal"] = "PRIVATE_CANARY"
+    raw["artifact_verification"]["note"] = "PRIVATE_CANARY"
+    monkeypatch.setattr(ReceiptClient, "lookup", lambda self, receipt_id: raw)
+    reply = await build_server().call_tool("get_execution_receipt", {"receipt_id": "R17"})
+    assert "previous_approval" in str(reply)
+    assert "PRIVATE_CANARY" not in str(reply) + capsys.readouterr().err
+
+
+def test_malformed_nested_receipt_fields():
+    from briefcase.mcp._receipt import project_receipt
+
+    def paths(value, prefix=()):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                yield prefix + (key,)
+                yield from paths(child, prefix + (key,))
+        elif isinstance(value, list):
+            for i, child in enumerate(value):
+                yield from paths(child, prefix + (i,))
+
+    for case in ("ack", "unknown", "approved", "verified"):
+        valid = CASES[case]
+        for path in paths(valid):
+            if path in (("current_availability",), ("producer_report", "attempt_id")):
+                continue
+            for remove in (True, False):
+                raw = deepcopy(valid)
+                obj = raw
+                for key in path[:-1]:
+                    obj = obj[key]
+                if remove:
+                    del obj[path[-1]]
+                else:
+                    obj[path[-1]] = "PRIVATE CANARY"
+                with pytest.raises(ValueError):
+                    project_receipt(valid["receipt_id"], raw)
+
+
+@pytest.mark.parametrize("case", ["approved", "verified"])
+def test_invalid_producer_attempt_cannot_mask_self_review(case):
+    from briefcase.mcp._receipt import project_receipt
+
+    raw = deepcopy(CASES[case])
+    raw["producer_report"]["attempt_id"] = "invalid id"
+    raw["producer_report"]["source"] = (raw["approval"]["approver"] if raw["approval"]
+                                        else raw["artifact_verification"]["source"])
+    with pytest.raises(ValueError):
+        project_receipt("R17", raw)
