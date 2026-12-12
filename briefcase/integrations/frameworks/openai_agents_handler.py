@@ -1,4 +1,4 @@
-"""OpenAI Agents SDK tracing integration for Briefcase.
+"""OpenAI Agents SDK tracing integration for Briefcase AI.
 
 Hooks into the openai-agents global tracing layer to capture agent runs,
 tool calls, handoffs, guardrail evaluations, and model generations. Each
@@ -78,7 +78,7 @@ def install(
     Args:
         context_version: Optional version tag added to all decision records.
         async_capture: If True (default), export is fire-and-forget.
-        exporter: Briefcase exporter instance; falls back to the global config.
+        exporter: Briefcase AI exporter instance; falls back to the global config.
         **tracer_kwargs: Further OpenAIAgentsTracer options
             (``capture_content``, ``redact``, ``max_records``, ...).
 
@@ -108,7 +108,7 @@ def install(
 
 
 class OpenAIAgentsTracer(ExportMixin, _TracingBase):  # type: ignore[valid-type,misc]
-    """Briefcase TracingProcessor for the OpenAI Agents SDK.
+    """Briefcase AI TracingProcessor for the OpenAI Agents SDK.
 
     Captures:
     - Agent runs (AgentSpanData)

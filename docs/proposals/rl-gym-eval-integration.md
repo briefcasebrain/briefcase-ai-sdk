@@ -7,7 +7,7 @@ Status: implemented. 91 new tests in `tests/test_evals_run.py`, `tests/test_eval
 
 The guardrails framework (`briefcase/guardrails/framework.py`) deliberately mirrors the Gymnasium API (GuardrailEnv ~ gym.Env, GuardrailWrapper ~ gym.Wrapper, PolicySpace ~ spaces, registry ~ gym.register) but nothing actually connects to `gymnasium`, no concrete env ships, and no evaluation harness can feed results into the capture/export pipeline. This plan adds both bridges:
 
-1. Both directions of gym integration: a `gymnasium.Env` adapter over any `GuardrailEnv`, and a `gymnasium.Wrapper` that captures RL episodes as Briefcase decision records.
+1. Both directions of gym integration: a `gymnasium.Env` adapter over any `GuardrailEnv`, and a `gymnasium.Wrapper` that captures RL episodes as Briefcase AI decision records.
 2. A dep-free eval bridge: a generic `EvalRun` logger any harness can call, plus stdlib-only parsers for inspect-ai and lm-eval-harness log files (frameworks are never imported).
 3. Gym adapter reward is task-based via the existing `GuardrailTask` (reward 1.0 when the effect matches `expected_effect`), with an adversarial mode.
 

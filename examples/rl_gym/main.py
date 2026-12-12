@@ -4,7 +4,7 @@ Example: drive a guardrail from Gymnasium, and capture the rollout.
 Three patterns:
 1. GuardrailBenchmark for the non-RL baseline (utility and security scores)
 2. GuardrailGymEnv as a single-step bandit a policy can train against
-3. EpisodeCaptureWrapper writing every step and episode to a Briefcase exporter
+3. EpisodeCaptureWrapper writing every step and episode to a Briefcase AI exporter
 
 Runs offline. Needs the 'gym' extra: pip install briefcase-ai[gym]
 """

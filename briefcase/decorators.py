@@ -2,7 +2,7 @@
 briefcase.capture  Decorator for capturing arbitrary function executions.
 
 Wraps sync or async functions and records inputs, outputs, timing, and errors
-as Briefcase decision records, then exports via the configured exporter.
+as Briefcase AI decision records, then exports via the configured exporter.
 
 Usage:
     import briefcase
@@ -135,7 +135,7 @@ def capture(
     sample_rate: float = 1.0,
     rng: Optional[random.Random] = None,
 ) -> Any:
-    """Decorator that captures function execution as a Briefcase decision record.
+    """Decorator that captures function execution as a Briefcase AI decision record.
 
     Can be used with or without arguments:
 
@@ -176,7 +176,7 @@ def capture(
                          render as both ends around an ellipsis and cost
                          O(bound), not O(len(value)).
         max_output_chars: Same bound for the serialized output repr.
-        exporter:        Briefcase exporter instance. Falls back to BriefcaseConfig.get().exporter.
+        exporter:        Briefcase AI exporter instance. Falls back to BriefcaseConfig.get().exporter.
         async_capture:   If True (default), export runs in a background thread.
         capture_content: One of "full" (default), "hash", or "none". "hash" replaces
                          content with SHA-256 digests, counts, and type names; "none"

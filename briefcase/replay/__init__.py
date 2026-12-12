@@ -1,7 +1,7 @@
 """Replay utilities.
 
 ``ReplayEngine``, ``ReplayPolicy``, ``ReplayResult`` and ``ReplayStats`` are
-backed by the native Briefcase engine and resolve on first use, so the
+backed by the native Briefcase AI engine and resolve on first use, so the
 pure-Python replay of recorded provider calls
 (:mod:`briefcase.replay.recorded`) imports without the compiled core.
 """

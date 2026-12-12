@@ -154,7 +154,7 @@ def auto(
     Args:
         framework:       A supported name (see module docstring), or None
                          for everything installed.
-        exporter:        Briefcase exporter instance (e.g. JSONLFileExporter).
+        exporter:        Briefcase AI exporter instance (e.g. JSONLFileExporter).
                          If None, falls back to BriefcaseConfig.get().exporter.
         context_version: Optional version tag added to all decision records.
         async_capture:   If True (default), export is fire-and-forget.

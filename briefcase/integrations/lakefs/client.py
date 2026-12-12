@@ -218,7 +218,7 @@ class VersionedClient:
         if self.mock:
             metadata["mock"] = True
 
-        # Instrument if Briefcase client available
+        # Instrument if Briefcase AI client available
         if self.briefcase_client:
             self._record_access(path, metadata, start_time)
 
@@ -232,7 +232,7 @@ class VersionedClient:
         metadata: Dict,
         start_time: datetime
     ):
-        """Record file access in current Briefcase span."""
+        """Record file access in current Briefcase AI span."""
         if not HAS_OTEL:
             logger.debug("OpenTelemetry not available, skipping instrumentation")
             return

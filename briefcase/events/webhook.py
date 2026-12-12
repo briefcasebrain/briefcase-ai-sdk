@@ -1,4 +1,4 @@
-"""Webhook transport for Briefcase events.
+"""Webhook transport for Briefcase AI events.
 
 POSTs :class:`briefcase.events.types.BriefcaseEvent` records as JSON to a
 configured URL with:

@@ -1,4 +1,4 @@
-"""Evaluation-harness bridge: turn eval results into Briefcase decision records.
+"""Evaluation-harness bridge: turn eval results into Briefcase AI decision records.
 
 No evaluation framework is imported, so this package works from a bare
 `pip install briefcase-ai`. One case needs help: inspect-ai `.eval` archives

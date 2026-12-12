@@ -18,6 +18,7 @@ class _Collector:
     def __init__(self):
         self.requests = []
         self.statuses = []  # consumed first; then 200
+        self.reply = b""
         self.retry_after = None
         collector = self
 
@@ -33,8 +34,10 @@ class _Collector:
                     self.send_header("Location", "http://127.0.0.1:1/elsewhere")
                 if collector.retry_after is not None:
                     self.send_header("Retry-After", collector.retry_after)
-                self.send_header("Content-Length", "0")
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(collector.reply)))
                 self.end_headers()
+                self.wfile.write(collector.reply)
 
             def log_message(self, *args):
                 pass
@@ -237,3 +240,22 @@ def test_works_end_to_end_with_capture(collector):
     records = collector.records()
     assert len(records) == 5
     assert {r["function_name"] for r in records} == {"f"}
+
+
+@pytest.mark.parametrize("reply, rejected", [
+    (b'{"accepted":1,"duplicates":1,"rejected":1}', 1),
+    (b'{"accepted":1,"duplicates":0,"rejected":1}', 0),
+    (b'{"accepted":2,"duplicates":0,"rejected":true}', 0),
+    (b'{"accepted":4,"duplicates":0,"rejected":-1}', 0),
+    (b'invalid', 0),
+])
+def test_mixed_acknowledgement(collector, reply, rejected):
+    collector.reply = reply
+    exp = _exporter(collector, batch_size=3)
+    for i in range(3):
+        _run(exp.export({"i": i}))
+    _run(exp.close())
+    assert len(collector.requests) == 1
+    assert exp.partial_rejections == exp.dropped_records == rejected
+    assert exp.sent_records == 3 - rejected
+    assert exp.failed_batches == exp.pending == 0

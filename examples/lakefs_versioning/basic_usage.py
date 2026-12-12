@@ -1,5 +1,5 @@
 """
-Example: Basic lakeFS versioning with Briefcase SDK.
+Example: Basic lakeFS versioning with Briefcase AI SDK.
 
 This example demonstrates three patterns for capturing lakeFS commit SHAs:
 1. Context manager (recommended)
@@ -19,7 +19,7 @@ from briefcase.integrations.lakefs import (
 )
 
 
-# Stand-in for an authenticated Briefcase client; unused in mock mode
+# Stand-in for an authenticated Briefcase AI client; unused in mock mode
 class MockBriefcaseClient:
     pass
 

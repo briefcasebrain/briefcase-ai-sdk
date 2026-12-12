@@ -279,7 +279,7 @@ class AgentRoutingDecision:
     Joins together the three things an examiner needs to reconstruct the
     choice: the declared use case, the evidence considered, and the policy
     rule that fired. Serialize with :meth:`to_dict` or attach to the
-    current Briefcase decision snapshot via tags.
+    current Briefcase AI decision snapshot via tags.
 
     Attributes
     ----------
@@ -358,7 +358,7 @@ class AgentRouter:
 
     The registry supplies the policy. The caller supplies the context.
     Returns an :class:`AgentRoutingDecision` ready to attach to a
-    Briefcase decision snapshot.
+    Briefcase AI decision snapshot.
 
     For examiner replay, pass ``as_of_transaction_time`` so the router
     uses the policy that was in effect on the decision date rather than

@@ -2,7 +2,7 @@
 
 Each handler observes one AI framework (LangChain, LlamaIndex, CrewAI,
 AutoGen, AG2, the OpenAI Agents SDK, or PageIndex) and turns its runtime
-events into Briefcase decision records exported through the configured
+events into Briefcase AI decision records exported through the configured
 exporter. Symbols resolve lazily so this package imports cleanly when no
 framework is installed; a handler raises ImportError naming the matching
 pip extra on first use if its framework is absent.

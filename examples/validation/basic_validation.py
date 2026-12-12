@@ -1,7 +1,7 @@
 """
 Basic prompt validation example.
 
-Demonstrates the Briefcase prompt validation engine. The engine is pluggable:
+Demonstrates the Briefcase AI prompt validation engine. The engine is pluggable:
 you supply an *extractor* (finds references in a prompt), a *resolver* (checks
 each reference against a knowledge base), and a versioned client (records the
 commit the validation ran against).

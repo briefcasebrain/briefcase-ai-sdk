@@ -1,5 +1,5 @@
 """
-Example: turn evaluation results into Briefcase decision records.
+Example: turn evaluation results into Briefcase AI decision records.
 
 Three patterns:
 1. EvalRun as a context manager, logging cases from a hand-rolled loop

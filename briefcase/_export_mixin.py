@@ -1,5 +1,5 @@
 """
-Shared ExportMixin for Briefcase decision-record exporters.
+Shared ExportMixin for Briefcase AI decision-record exporters.
 
 Provides a single ``_trigger_export()`` implementation so any object that
 produces decision records (the ``@capture`` decorator, integration handlers,
@@ -585,7 +585,7 @@ def _atexit_flush() -> None:
 
 class ExportMixin:
     """
-    Mixin providing _trigger_export() for Briefcase framework handlers.
+    Mixin providing _trigger_export() for Briefcase AI framework handlers.
 
     Requires the concrete class to define:
       - self._exporter    optional per-instance exporter (may be None)

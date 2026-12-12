@@ -13,7 +13,7 @@ _UNSET: Any = _Unset()
 
 
 class BriefcaseConfig:
-    """Central configuration for Briefcase SDK extensions.
+    """Central configuration for Briefcase AI SDK extensions.
 
     A process-wide singleton (``BriefcaseConfig.get()``), populated by
     :func:`setup`. Who reads each field:
@@ -76,7 +76,7 @@ def setup(
     storage: Any = _UNSET,
     guardrail_packs: Optional[List[str]] = None,
 ) -> BriefcaseConfig:
-    """Configure Briefcase SDK extensions.
+    """Configure Briefcase AI SDK extensions.
 
     Does not interfere with briefcase.init() for the Rust runtime.
 

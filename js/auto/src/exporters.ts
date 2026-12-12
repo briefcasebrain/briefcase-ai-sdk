@@ -29,8 +29,11 @@ export interface Exporter {
   readonly batchSize: number;
   /** Also send buffered records this often (ms); 0 disables the timer. */
   readonly flushIntervalMs: number;
-  /** Sends one batch. `final` is set during shutdown: no backoff waits. */
-  exportBatch(records: DecisionRecord[], final: boolean): ExportResult | Promise<ExportResult>;
+  /**
+   * Sends one batch. `final` disables backoff during shutdown.
+   * Report partial rejections only for a successful response, once per batch.
+   */
+  exportBatch(records: DecisionRecord[], final: boolean, onRejected?: (count: number) => void): ExportResult | Promise<ExportResult>;
   /** Synchronous export, used from the process `exit` handler when available. */
   exportSync?(records: DecisionRecord[]): void;
   /**
@@ -274,6 +277,8 @@ export interface HttpExporterOptions extends HttpTransportOptions {
 /** POSTs `{"records": [...]}` batches, like Python's HTTPExporter. */
 export class HttpExporter extends HttpTransport implements Exporter {
   readonly kind = "http";
+  /** Records rejected within successful decision batches. Accepted siblings are never retried. */
+  partialRejections = 0;
   readonly batchSize: number;
   readonly flushIntervalMs: number;
   protected label = "HttpExporter";
@@ -293,8 +298,28 @@ export class HttpExporter extends HttpTransport implements Exporter {
     return status === 429 || status >= 500;
   }
 
-  exportBatch(records: DecisionRecord[], final: boolean): Promise<ExportResult> {
-    return this.post(JSON.stringify({ records }), records.length, final);
+  exportBatch(records: DecisionRecord[], final: boolean, onRejected?: (count: number) => void): Promise<ExportResult> {
+    return this.post(JSON.stringify({ records }), records.length, final, (text) => {
+      // Other HTTP destinations can return arbitrary successful responses.
+      if (!text || text.length > 1024 * 1024) return;
+      let ack;
+      try {
+        ack = JSON.parse(text);
+      } catch {
+        return;
+      }
+      const { accepted, duplicates, rejected } = ack ?? {};
+      if (![accepted, duplicates, rejected].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+      if (accepted + duplicates + rejected !== records.length || !rejected) return;
+      this.partialRejections += rejected;
+      // A diagnostics callback cannot turn a successful delivery into a retry.
+      try {
+        onRejected?.(rejected);
+      } catch {
+        warn("HttpExporter: failed to report the rejection count.");
+      }
+      warn(`HttpExporter: collector rejected ${rejected} of ${records.length} records in a successful response. Check the decision schema.`);
+    });
   }
 
   describe(): string {

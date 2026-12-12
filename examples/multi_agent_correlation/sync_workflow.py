@@ -9,7 +9,7 @@ from briefcase.correlation import briefcase_workflow
 from unittest.mock import Mock
 
 
-# Mock Briefcase client and agents for this example
+# Mock Briefcase AI client and agents for this example
 class MockAgent:
     def __init__(self, agent_id: int, agent_type: str):
         self.agent_id = agent_id

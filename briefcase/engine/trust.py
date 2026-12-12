@@ -243,7 +243,7 @@ _STD_BASE64 = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
 
 def _fail_index(what: str) -> TrustError:
     return TrustError(f"the release index is malformed: {what}",
-                      fix="try again later; do not use this index, and report it to Briefcase support if it persists")
+                      fix="avoid this index and retry later. Contact Briefcase AI support if the error persists")
 
 
 def open_index(raw: bytes, keys: Sequence[ReleaseKey], **kw) -> Tuple[Dict[str, Any], ReleaseKey]:

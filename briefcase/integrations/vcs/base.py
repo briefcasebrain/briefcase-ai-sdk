@@ -80,7 +80,7 @@ class VcsClientBase:
 
     Configuration priority (highest to lowest):
         1. Explicit parameters
-        2. Briefcase client configuration
+        2. Briefcase AI client configuration
         3. Environment variables
         4. Provider defaults
 

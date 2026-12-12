@@ -382,7 +382,7 @@ def observe(
 ) -> BaseExporter:
     """Wire up decision-capture export in one call.
 
-    Without this, ``@capture`` records decisions but has nowhere to send them.
+    With no exporter, ``@capture`` calls the function without creating a record.
     ``observe`` configures the global exporter so captured records are emitted.
 
     Args:

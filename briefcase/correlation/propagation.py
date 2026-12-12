@@ -61,7 +61,7 @@ class TraceContextCarrier:
             try:
                 propagator.inject(carrier)
 
-                # Add Briefcase-specific state
+                # Add Briefcase AI-specific state
                 workflow = get_current_workflow()
                 if workflow:
                     # Add workflow info to tracestate

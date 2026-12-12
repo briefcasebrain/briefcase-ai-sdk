@@ -1,4 +1,4 @@
-"""Minimal OpenTelemetry helpers for Briefcase integrations."""
+"""Minimal OpenTelemetry helpers for Briefcase AI integrations."""
 
 try:
     from opentelemetry import trace

@@ -325,7 +325,7 @@ tested with.
   reported; anything not captured is named in `capture_limits`.
 - No prompt, completion, tool argument, `user` / `metadata` value, header or
   API key is recorded unless `capture_content` is `full` (or `hash`). The
-  rule for every capture path: Briefcase records prompt, completion and tool content only where someone chose to record it: every automatic path (framework handlers, provider SDKs, `briefcase-ai exec`, `connect` and the receiver, eval records) records none until you opt in with `capture_content=`, `--capture-content` / `--keep-content` or `BRIEFCASE_CAPTURE_CONTENT`, while `@briefcase.capture` on your own function is itself that choice and records its arguments and return value (pass `capture_content="hash"` or `"none"` to keep them out). With
+  rule for every capture path: Briefcase AI records prompt, completion and tool content only where someone chose to record it: every automatic path (framework handlers, provider SDKs, `briefcase-ai exec`, `connect` and the receiver, eval records) records none until you opt in with `capture_content=`, `--capture-content` / `--keep-content` or `BRIEFCASE_CAPTURE_CONTENT`, while `@briefcase.capture` on your own function is itself that choice and records its arguments and return value (pass `capture_content="hash"` or `"none"` to keep them out). With
   `full`, each string is cut at 8,000 characters, one `inputs`/`outputs`
   value at 128,000, bytes become `<N bytes>`, other objects their type name.
 

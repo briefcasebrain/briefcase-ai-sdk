@@ -15,6 +15,10 @@ npm install @briefcase-ai/controls
 
 ## Usage
 
+On Node.js 26 or newer, save this as `gateway.mjs` and run `node gateway.mjs`.
+The local function returns `billing`. A successful result also reports remaining tokens.
+No provider account is needed.
+
 ```ts
 import { MemoryQuotaStore, createGateway } from "@briefcase-ai/controls";
 
@@ -28,7 +32,7 @@ const gateway = createGateway({
 const outcome = await gateway.invoke({
   tenantId: "tenant-1",
   bucket: "suggestions",
-  fn: () => callYourModel(),
+  fn: async () => "billing",
 });
 
 if (outcome.ok) {

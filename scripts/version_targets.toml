@@ -146,3 +146,9 @@ id = "cargo_lock_native_oracle_core"
 path = "scripts/pricing/native_oracle/Cargo.lock"
 pattern = '(?m)^(?P<pre>name = "briefcase-core"\nversion = ")(?P<version>[^"]+)(?P<post>")$'
 replacement = '{pre}{version}{post}'
+
+[[targets]]
+id = "rust-readme"
+path = "crates/briefcase-core/README.md"
+pattern = '(?m)^(?P<pre>briefcase-core = \{ version = "=)(?P<version>[^"]+)(?P<post>".*)$'
+replacement = '{pre}{version}{post}'

@@ -25,7 +25,7 @@ try:
     from briefcase.cost import CostCalculator
     from briefcase.drift import DriftCalculator
     from briefcase.sanitize import Sanitizer
-    print(" Briefcase imported successfully")
+    print(" Briefcase AI imported successfully")
 except ImportError as e:
     print(f" Failed to import briefcase: {e}")
     print("Please install with: pip install briefcase-ai")

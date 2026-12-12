@@ -1,6 +1,6 @@
 //! Unified BriefcaseClient for authenticated access to the Briefcase AI platform.
 //!
-//! The `BriefcaseClient` validates an API key against the Briefcase server,
+//! The `BriefcaseClient` validates an API key against the Briefcase AI server,
 //! caches the result, and provides permission-gated access to storage and
 //! other SDK features. Plain http server URLs are accepted only for loopback
 //! hosts; remote servers require https unless

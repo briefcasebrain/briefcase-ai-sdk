@@ -1,4 +1,4 @@
-"""Kafka transport for Briefcase events.
+"""Kafka transport for Briefcase AI events.
 
 Publishes :class:`briefcase.events.types.BriefcaseEvent` records as JSON
 messages to a Kafka topic, keyed by the event's idempotency key.

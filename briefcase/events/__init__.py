@@ -1,5 +1,5 @@
 """
-Briefcase events  typed event records emitted by the SDK.
+Briefcase AI events  typed event records emitted by the SDK.
 """
 
 from briefcase.events.types import BriefcaseEvent

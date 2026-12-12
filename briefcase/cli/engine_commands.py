@@ -234,7 +234,7 @@ def foreign_volumes_message(names: List[str]) -> str:
     remove = " and ".join(f"`docker volume rm {n}`" for n in names)
     return (f"the volume(s) {', '.join(names)} already exist and were not created by this engine (they lack the "
             f"{_compose.ENGINE_LABEL} label), so they may hold another stack's data: look with {inspect}; if you "
-            f"do not need that data, remove them with {remove}, contact Briefcase for migration")
+            f"do not need that data, remove them with {remove}, contact Briefcase AI for migration")
 
 
 def _volume_state(name: str) -> Tuple[str, str]:
@@ -963,11 +963,11 @@ def doctor_checks(record: Optional[Dict[str, Any]], client_factory=None) -> List
         else:
             out.append((OK, "client binary", str(binary)) if record.get("binary") and binary.exists()
                        and os.access(binary, os.X_OK)
-                       else (FAIL, "client binary", f"missing: {binary} (contact Briefcase for migration)"))
+                       else (FAIL, "client binary", f"missing: {binary} (contact Briefcase AI for migration)"))
         env_file = Path(record.get("env_file", ""))
         if record.get("compose"):
             if not env_file.exists():
-                out.append((FAIL, "secrets", f"missing: {env_file} (contact Briefcase for migration)"))
+                out.append((FAIL, "secrets", f"missing: {env_file} (contact Briefcase AI for migration)"))
             elif os.name == "posix" and env_file.stat().st_mode & 0o077:
                 out.append((WARN, "secrets", f"{env_file} is readable by others; chmod 600 it"))
             else:

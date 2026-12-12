@@ -281,7 +281,7 @@ $ briefcase-ai --help
 usage: briefcase [-h] [--server SERVER] [--repo REPO] [--dry-run] [--debug] [--no-input]
                  <command> ...
 
-Briefcase: record what AI coding tools and LLM apps do, limit it, and prove the records are
+Briefcase AI: record what AI coding tools and LLM apps do, limit it, and prove the records are
 intact. Run `briefcase-ai` with no arguments for a guided setup.
 
 Start here: find your way around

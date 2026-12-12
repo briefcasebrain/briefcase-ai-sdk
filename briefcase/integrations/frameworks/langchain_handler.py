@@ -1,7 +1,7 @@
 """LangChain callback handler for automatic AI decision capture.
 
 Intercepts LLM calls, chain executions, tool invocations, and retriever
-operations and records each as a Briefcase decision record. Every root run
+operations and records each as a Briefcase AI decision record. Every root run
 (a top-level chain, or a standalone LLM, tool or retriever call) is exported
 through the configured exporter when it ends or errors, with its nested runs
 attached as child spans.
@@ -107,7 +107,7 @@ class CapturedDecision:
 
 
 class BriefcaseLangChainHandler(ExportMixin):
-    """LangChain callback handler that captures AI decisions for Briefcase.
+    """LangChain callback handler that captures AI decisions for Briefcase AI.
 
     Works as a drop-in callback for any LangChain component. Captures:
     - LLM calls (model, prompts, completions, token usage, streamed tokens)
@@ -155,7 +155,7 @@ class BriefcaseLangChainHandler(ExportMixin):
             max_input_chars / max_output_chars: Bound on each captured string.
             context_version: Optional version tag added to all decisions.
             async_capture: If True (default), export runs in the background.
-            exporter: Briefcase exporter; falls back to the global config.
+            exporter: Briefcase AI exporter; falls back to the global config.
             capture_content: ``"none"`` (default) records no prompt,
                 completion or error text; ``"hash"`` records a SHA-256 digest
                 and a character count; ``"full"`` (or ``True``) records the

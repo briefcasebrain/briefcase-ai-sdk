@@ -47,14 +47,14 @@ def versioned(
     def decorator(func: Callable) -> Callable:
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
-            # Get Briefcase client from thread-local or kwargs
+            # Get Briefcase AI client from thread-local or kwargs
             briefcase_client = _get_briefcase_client(kwargs)
 
             if briefcase_client is None:
                 logger.warning(
-                    "versioned decorator requires a Briefcase client. "
+                    "versioned decorator requires a Briefcase AI client. "
                     "Either pass 'briefcase_client' as kwarg or use within "
-                    "a Briefcase instrumented context. Continuing without versioning."
+                    "a Briefcase AI instrumented context. Continuing without versioning."
                 )
                 # Continue without versioning - just call the function
                 return func(*args, **kwargs)
@@ -80,7 +80,7 @@ lakefs_versioned = versioned
 
 
 def _get_briefcase_client(kwargs: dict):
-    """Get Briefcase client from kwargs or thread-local."""
+    """Get Briefcase AI client from kwargs or thread-local."""
     # Try kwargs first
     if "briefcase_client" in kwargs:
         return kwargs.pop("briefcase_client")

@@ -1,5 +1,5 @@
 """
-Semantic conventions for Briefcase SDK.
+Semantic conventions for Briefcase AI SDK.
 
 This module provides standardized attribute names for telemetry data
 to ensure consistency across all integrations and features.

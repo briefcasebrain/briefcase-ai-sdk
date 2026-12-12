@@ -111,7 +111,7 @@ class BranchManager:
             only together with ``mock=True``).
         default_source_branch: Branch to use as the source when
             :meth:`create_branch` is called without an explicit ``source``.
-        briefcase_client: Optional Briefcase client used to gate OTel span
+        briefcase_client: Optional Briefcase AI client used to gate OTel span
             event emission.
         default_strategy: Default :class:`MergeStrategy` used when
             :meth:`merge` is called without an explicit ``strategy``.

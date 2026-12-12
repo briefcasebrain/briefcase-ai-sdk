@@ -57,8 +57,29 @@ class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _post(url: str, body: bytes, headers: Mapping[str, str], timeout: float) -> Tuple[int, Optional[str]]:
-    """POST ``body`` and return ``(status, Retry-After header or None)``.
+def _rejections(response: Any) -> Optional[Tuple[int, int]]:
+    """An unreadable acknowledgement must never trigger another POST."""
+    try:
+        if response.headers.get_content_type() != "application/json":
+            return None
+        limit = 1024 * 1024
+        body = response.read(limit + 1)
+        if len(body) > limit:
+            return None
+        data = json.loads(body)
+        counts = [data[key] for key in ("accepted", "duplicates", "rejected")]
+        if all(type(n) is int and n >= 0 for n in counts):
+            return sum(counts), counts[2]
+    except Exception:
+        # Generic collectors need not return a decision acknowledgement.
+        pass
+    return None
+
+
+def _post(
+    url: str, body: bytes, headers: Mapping[str, str], timeout: float,
+) -> Tuple[int, Optional[str], Optional[Tuple[int, int]]]:
+    """POST ``body`` and return status, Retry-After and optional (total, rejected) counts.
 
     HTTP error statuses are returned, not raised; network failures raise.
     """
@@ -66,10 +87,10 @@ def _post(url: str, body: bytes, headers: Mapping[str, str], timeout: float) -> 
     opener = urllib.request.build_opener(_RefuseRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
-            return response.status, None
+            return response.status, None, _rejections(response)
     except urllib.error.HTTPError as err:
         try:
-            return err.code, err.headers.get("Retry-After") if err.headers else None
+            return err.code, err.headers.get("Retry-After") if err.headers else None, None
         finally:
             err.close()
 
@@ -113,6 +134,8 @@ class HTTPExporter(BaseExporter):
 
     ``export()`` returns True once the record is buffered (or sent). Failed
     and dropped batches are counted in ``failed_batches`` / ``dropped_records``.
+    ``partial_rejections`` counts individual rejections in successful decision
+    responses. They count as dropped, never as sent. Duplicates count as sent.
     """
 
     def __init__(
@@ -176,6 +199,7 @@ class HTTPExporter(BaseExporter):
         self._had_token = "Authorization" in self._headers
 
         self.sent_records = 0
+        self.partial_rejections = 0
         self.failed_batches = 0
         self.dropped_records = 0
 
@@ -288,11 +312,18 @@ class HTTPExporter(BaseExporter):
         for attempt in range(attempts):
             retry_after: Optional[str] = None
             try:
-                status, retry_after = _post(self._url, body, self._headers, self._timeout)
+                status, retry_after, counts = _post(self._url, body, self._headers, self._timeout)
             except Exception as exc:
                 problem = f"{type(exc).__name__}: {exc}"
             else:
                 if 200 <= status < 300:
+                    rejected = counts[1] if counts and counts[0] == len(batch) else 0
+                    if rejected:
+                        self.partial_rejections += rejected
+                        self.dropped_records += rejected
+                        logger.warning("HTTPExporter: collector rejected %d of %d records in a successful "
+                                       "response. Check the decision schema.", rejected, len(batch))
+                    self.sent_records += len(batch) - rejected
                     return "sent"
                 problem = f"HTTP {status}"
                 if status in (401, 403):
@@ -324,7 +355,6 @@ class HTTPExporter(BaseExporter):
                     return True
                 outcome = self._send_batch(batch)
                 if outcome == "sent":
-                    self.sent_records += len(batch)
                     continue
                 self.failed_batches += 1
                 if outcome == "rejected":

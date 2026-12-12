@@ -1,4 +1,4 @@
-"""PageIndex tree-aware tracer for Briefcase.
+"""PageIndex tree-aware tracer for Briefcase AI.
 
 Wraps PageIndexClient.chat_completions() to emit decision records with
 pageindex.tree.* attributes. PageIndex performs tree traversal server-side
@@ -124,7 +124,7 @@ class PageIndexTracer(ExportMixin):
             client: Existing PageIndexClient instance (overrides api_key).
             fetch_tree_metadata: If True (default), calls get_tree() after each
                 chat_completions() to enrich the record with tree structure.
-            exporter: Briefcase exporter instance; falls back to the global config.
+            exporter: Briefcase AI exporter instance; falls back to the global config.
         """
         self.api_key = api_key
         self.context_version = context_version

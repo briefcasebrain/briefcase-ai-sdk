@@ -1,6 +1,6 @@
 # Eval Runs
 
-Turns evaluation results into Briefcase decision records: log a run live, or
+Turns evaluation results into Briefcase AI decision records: log a run live, or
 replay a log file an eval framework already wrote.
 
 ## Requirements

@@ -1,4 +1,4 @@
-"""Simple CLI example that records prompts as Briefcase decisions."""
+"""Simple CLI example that records prompts as Briefcase AI decisions."""
 
 from __future__ import annotations
 

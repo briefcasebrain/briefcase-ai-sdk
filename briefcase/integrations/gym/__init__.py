@@ -3,7 +3,7 @@
 The guardrail framework already mirrors the Gymnasium API (GuardrailEnv ~
 gym.Env, GuardrailWrapper ~ gym.Wrapper, PolicySpace ~ spaces). This package
 connects the two for real: a `gymnasium.Env` over any GuardrailEnv, and a
-`gymnasium.Wrapper` that records RL episodes as Briefcase decision records
+`gymnasium.Wrapper` that records RL episodes as Briefcase AI decision records
 (`"rl.step"` and `"rl.episode"`).
 
 Requires the 'gym' extra: pip install briefcase-ai[gym]

@@ -1,4 +1,4 @@
-"""Capture RL episodes from any gymnasium.Env as Briefcase decision records.
+"""Capture RL episodes from any gymnasium.Env as Briefcase AI decision records.
 
 Wraps an environment and emits one `"rl.step"` record per step and one
 `"rl.episode"` record per episode through the configured exporter, so RL

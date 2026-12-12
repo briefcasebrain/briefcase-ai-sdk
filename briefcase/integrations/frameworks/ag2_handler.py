@@ -1,4 +1,4 @@
-"""AG2 (community AutoGen fork) hook-based tracing integration for Briefcase.
+"""AG2 (community AutoGen fork) hook-based tracing integration for Briefcase AI.
 
 Registers read-only hooks on ConversableAgent instances to capture message
 sends, message context, state updates, and LLM/tool safeguard events. Every
@@ -56,7 +56,7 @@ def instrument_agent(
         agent: A ConversableAgent (or subclass) instance.
         context_version: Optional version tag added to all decision records.
         async_capture: If True (default), export is fire-and-forget.
-        exporter: Briefcase exporter instance; falls back to the global config.
+        exporter: Briefcase AI exporter instance; falls back to the global config.
 
     Returns:
         The AG2HookTracer instance registered on the agent.
@@ -74,7 +74,7 @@ def instrument_agent(
 
 
 class AG2HookTracer(ExportMixin):
-    """Briefcase hook-based tracer for AG2.
+    """Briefcase AI hook-based tracer for AG2.
 
     Captures:
     - Message sends (process_message_before_send)

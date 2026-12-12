@@ -1,5 +1,5 @@
 """
-Briefcase integrations with external systems.
+Briefcase AI integrations with external systems.
 
 Available integrations:
   - vcs: VCS integration base

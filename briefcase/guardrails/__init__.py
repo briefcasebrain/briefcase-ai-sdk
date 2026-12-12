@@ -1,4 +1,4 @@
-"""Guardrail framework — Gymnasium/AgentDojo-inspired protocols for Briefcase.
+"""Guardrail framework — Gymnasium/AgentDojo-inspired protocols for Briefcase AI.
 
 Re-exports all public API symbols for convenient access:
     from briefcase.guardrails import Effect, EvalRequest, GuardrailEnv, make

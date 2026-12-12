@@ -1,4 +1,4 @@
-# Briefcase Core
+# Briefcase AI Core
 
 The core Rust library for Briefcase AI — high-performance AI observability, replay, and decision tracking.
 
@@ -19,13 +19,20 @@ The core Rust library for Briefcase AI — high-performance AI observability, re
 
 ```toml
 [dependencies]
-briefcase-core = "3.0"
+briefcase-core = { version = "=7.5.0", features = ["sqlite-storage"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 ## Quick Start
 
+Create a binary with `cargo new support-demo`. Replace the dependencies section in
+`Cargo.toml` with the block above. Save this as `src/main.rs` and run `cargo run`.
+Expect `Saved decision:` and an ID. In-memory SQLite discards this synthetic record on exit.
+
 ```rust
 use briefcase_core::*;
+use briefcase_core::storage::StorageBackend;
 use serde_json::json;
 
 #[tokio::main]
@@ -36,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_execution_time(120.5);
 
     let storage = storage::SqliteBackend::in_memory()?;
-    let decision_id = storage.save_decision(decision).await?;
+    let decision_id = storage.save_decision(&decision).await?;
 
     println!("Saved decision: {}", decision_id);
     Ok(())

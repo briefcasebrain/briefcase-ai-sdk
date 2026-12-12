@@ -2,43 +2,59 @@
 
 ![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
-Compliance monitoring, auditing, and evaluating third-party artificial intelligence systems and models.
+Record AI decisions, enforce limits before calls and verify the resulting evidence.
+Start locally with synthetic data. No Briefcase AI account is required.
 
-Enforce controls, record context, replay later.
+## Choose a package
 
-## Install
+| Task | Install | First example |
+| --- | --- | --- |
+| Capture Python functions or provider calls | `python -m pip install briefcase-ai` | [Python](#quick-example) |
+| Instrument a Node application | `npm install @briefcase-ai/auto` | [Local provider call](js/auto/README.md) |
+| Enforce quotas and handle retries | `npm install @briefcase-ai/controls` | [Gateway](js/controls/README.md) |
+| Verify records, manage connectors or measure drift | `npm install @briefcase-ai/runtime` | [Runtime](js/runtime/README.md) |
+| Estimate costs with native bindings | `npm install @briefcase-ai/native` | [Pricing](https://docs.briefcaseai.org/api/typescript/native/) |
+| Save snapshots in Rust | `cargo add briefcase-core` | [SQLite](crates/briefcase-core/README.md) |
 
-```bash
-pip install briefcase-ai
-```
-
-TypeScript consumers install the focused runtime packages:
-
-```bash
-npm install @briefcase-ai/controls @briefcase-ai/runtime
-```
-
-`@briefcase-ai/runtime` exposes only explicit subpaths:
-`@briefcase-ai/runtime/integrity`, `/lakefs`, `/connectors`, and `/trace`.
+Node packages require Node.js 26 or newer. The runtime has no root export.
+<!-- runtime-paths -->
+Import one of `/integrity`, `/lakefs`, `/connectors`, `/connections`, `/connections/testing`, `/drift`, `/trace`.
+<!-- /runtime-paths -->
 
 ## Quick Example
+
+Save as `first_decision.py` and run `python first_decision.py`. This example
+records the input and result. Use `capture_content="none"` to exclude their text.
 
 ```python
 import briefcase
 
-briefcase.observe("console")          # send records to stderr (or "memory" / "runs.jsonl" / an https:// URL)
+records = briefcase.observe("memory")
 
-@briefcase.capture(decision_type="classify_text")
-def classify(text: str) -> str:
-    return text.upper()
+@briefcase.capture(decision_type="ticket-classification", async_capture=False)
+def classify_ticket(text: str) -> str:
+    return "billing"
 
-classify("hello world")               # a decision record is emitted
+classify_ticket("My invoice is incorrect")
+record = records.records[0]
+assert record["outputs"]["result"] == "'billing'"
+print(record["decision_type"])
 ```
+
+Expect `ticket-classification`. Memory records disappear on exit.
+To persist the next decision, change the destination to `"runs.jsonl"`
+and inspect the file instead of reading `records.records`.
+
+[Build a support agent](https://docs.briefcaseai.org/guides/support-agent/),
+[send decisions to the platform](https://docs.briefcaseai.org/connect/platform/) or
+[prepare for production](https://docs.briefcaseai.org/guides/production/).
+
+## Capture and delivery
 
 `capture` works immediately — no `briefcase.init()` required. Call `init()` only
 when you use the native runtime features (storage backends, snapshots). Without a
 call to `briefcase.observe(...)` (or `briefcase.setup(exporter=...)`), `@capture`
-records decisions but has nowhere to send them.
+calls the function without creating a record.
 
 **Exporters.** `briefcase.observe(...)` accepts `"console"`, `"memory"` (records
 collected on `exporter.records`), a `"*.jsonl"` path, an `https://` URL (JSON
@@ -55,6 +71,11 @@ records are drained at interpreter exit for up to 5 seconds, with no explicit
 call; use `briefcase.shutdown(timeout=...)` (or `briefcase.flush()`) to drain
 earlier, or before `os._exit`.
 
+For successful HTTP batches, inspect `HTTPExporter.partial_rejections` for
+records the collector rejected. These increase `dropped_records` and are
+excluded from `sent_records`. A duplicate counts as acknowledged. Keep the
+original rows and the HTTP response if you need to reconcile individual IDs.
+
 **What gets captured.** `@capture` works on functions, coroutines, generators,
 and async generators (a generator emits one record when it finishes, with the
 collected chunks as output). Cancelled or timed-out async calls are recorded
@@ -63,7 +84,7 @@ with `status: "cancelled"`. Records carry a `schema_version`, plus
 OpenTelemetry span is active. `capture(sample_rate=0.1)` records a fraction of
 calls.
 
-**Content rule.** Briefcase records prompt, completion and tool content only
+**Content rule.** Briefcase AI records prompt, completion and tool content only
 where someone chose to record it. Every automatic path (`briefcase.auto()`
 for frameworks and provider SDKs, `briefcase-ai exec`, `connect` and the
 receiver, eval records) records none until you opt in with
@@ -179,7 +200,7 @@ one-click install link for the MCP server. Per-tool details:
 | `langchain` / `crewai` / `llamaindex` / `autogen` / `ag2` / `pageindex` / `openai-agents` | Framework auto-instrumentation via `briefcase.auto` (each adds its framework) |
 | `mcp` | MCP server (`briefcase-ai-mcp`) exposing the SDK to AI agents |
 | `run` | gRPC client for the `briefcase-ai` evaluation-run CLI (adds `grpcio`, `grpcio-reflection`, `protobuf`) |
-| `engine` | gRPC client for `briefcase-ai engine`, `graph` and `env` against the licensed Briefcase engine (adds `grpcio`, `protobuf`, `cryptography`; Briefcase AI operates the proprietary engine) |
+| `engine` | gRPC client for `briefcase-ai engine`, `graph` and `env` against the licensed Briefcase AI engine (adds `grpcio`, `protobuf`, `cryptography`; Briefcase AI operates the proprietary engine) |
 | `receiver` | OTLP/protobuf decoding for `briefcase-ai receive` (adds `opentelemetry-proto`; OTLP/JSON needs no extra) |
 | `budgets-redis` / `budgets-postgres` / `budgets-mysql` | Shared stores for `briefcase.budgets` (each adds its client: `redis`, `psycopg`, `pymysql`) |
 | `dev` | Dev tooling: pytest, mypy, flake8, moto (not part of `all`) |

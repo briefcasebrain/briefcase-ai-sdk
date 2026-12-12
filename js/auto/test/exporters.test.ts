@@ -236,3 +236,30 @@ describe("OTLP/HTTP JSON", () => {
     expect(isoToNanos("2026-08-15T12:00:00.123Z")).toBe(1786795200123000000n);
   });
 });
+
+it("never retries an accepted batch if rejection reporting throws", async () => {
+  const fetch = vi.fn(async () => Response.json({accepted: 1, duplicates: 0, rejected: 1}));
+  const exporter = new HttpExporter("https://example.test/v1/decisions", { fetch });
+  const result = await exporter.exportBatch([record(), record()], false, () => { throw new Error("test"); });
+  expect(result).toBe("sent");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['{"accepted":1,"duplicates":1,"rejected":1}', 1],
+  ['{"accepted":1,"duplicates":0,"rejected":1}', 0],
+  ['{"accepted":2,"duplicates":0,"rejected":true}', 0],
+  ['{"accepted":4,"duplicates":0,"rejected":-1}', 0],
+  ["invalid", 0],
+] as const)("counts only valid rejections without retrying %s", async (body, count) => {
+  const fetch = vi.fn(async () => new Response(body));
+  const exporter = new HttpExporter("https://example.test/v1/decisions", { fetch });
+  const pipeline = new Pipeline(exporter);
+  for (let i = 0; i < 3; i++) pipeline.enqueue(record());
+  await pipeline.flush();
+  expect(pipeline.exported).toBe(3 - count);
+  expect(pipeline.dropped).toBe(count);
+  await pipeline.close();
+  expect(exporter.partialRejections).toBe(count);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

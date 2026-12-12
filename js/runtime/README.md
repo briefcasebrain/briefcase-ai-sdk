@@ -32,6 +32,20 @@ databases, and domain-specific resource mapping.
   validity windows).
 - `trace`: ordered invocation and step recording behind a `TraceStore` port.
 
+## Verify a local payload
+
+Install `@briefcase-ai/runtime` on Node.js 26 or newer. Save as `verify.mjs`
+and run `node verify.mjs`. Expect `true`. No network or credentials are needed.
+
+```js
+import { computePayloadHash } from "@briefcase-ai/runtime/integrity";
+const stored = computePayloadHash({ route: "billing" });
+console.log(stored !== computePayloadHash({ route: "escalate" }));
+```
+
+Use `@briefcase-ai/runtime/connections/testing` for in-memory stores and fake providers.
+Keep the expected hash in a trusted location independent of the payload.
+
 ## Cross-language hashes
 
 `canonicalJson` and Python's `briefcase.integrity.canonical_json` produce

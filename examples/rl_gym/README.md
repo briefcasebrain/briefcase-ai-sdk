@@ -1,6 +1,6 @@
 # RL Gym
 
-Drives a guardrail from Gymnasium and captures the rollout as Briefcase
+Drives a guardrail from Gymnasium and captures the rollout as Briefcase AI
 decision records.
 
 ## Requirements

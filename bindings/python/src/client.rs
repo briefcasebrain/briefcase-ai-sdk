@@ -74,7 +74,7 @@ impl PyBriefcaseClient {
     ///
     /// Args:
     ///     api_key: Your Briefcase AI API key.
-    ///     server_url: The Briefcase server URL.
+    ///     server_url: The Briefcase AI server URL.
     ///     cache_ttl_secs: How long to cache validation results (default: 3600).
     ///     allow_insecure_http: Permit plain http to a non-loopback server,
     ///         which sends the API key in cleartext (default: False).

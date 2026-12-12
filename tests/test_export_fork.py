@@ -185,7 +185,7 @@ def test_the_http_exporter_buffer_is_not_sent_twice_and_its_timer_restarts(monke
 
     sent = []
     monkeypatch.setattr(http, "_post", lambda url, body, headers, timeout: (
-        sent.append((os.getpid(), json.loads(body)["records"])) or (200, None)))
+        sent.append((os.getpid(), json.loads(body)["records"])) or (200, None, None)))
     exporter = http.HTTPExporter("http://127.0.0.1:9/records", batch_size=100, flush_interval=0.05)
     exporter._append({"n": "parent-buffered"})
     exporter._ensure_timer()

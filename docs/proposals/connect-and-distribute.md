@@ -1,6 +1,6 @@
 # Managed evaluation client design
 
-The SDK connects to the licensed engine through a Briefcase-operated service. The original image-distribution proposal has been retired. Current access and legacy migration procedures are in the [engine guide](../features/engine.md).
+The SDK connects to the licensed engine through a Briefcase AI-operated service. The original image-distribution proposal has been retired. Current access and legacy migration procedures are in the [engine guide](../features/engine.md).
 
 ## gRPC client with no generated stubs
 
@@ -97,7 +97,7 @@ contract surface that can drift), and the rest of the system is already gRPC end
 ADR-0015). The `Transport` seam makes reversal cheap, so this is sequenced, not forked.
 
 **Pull the JSON transport forward only on a concrete trigger:**
-1. **`protobuf` conflicts in real ML environments.** `grpcio` drags in `protobuf`; Briefcase's
+1. **`protobuf` conflicts in real ML environments.** `grpcio` drags in `protobuf`; Briefcase AI's
    AI/ML users may pin `protobuf` for other libraries (e.g. TensorFlow). If real conflict reports
    appear, that's the signal — `httpx`/JSON has no `protobuf` dependency. (Mitigated today by keeping
    `grpcio` in `[run]` only, and because the eval stack is usually run separately from a training env.)

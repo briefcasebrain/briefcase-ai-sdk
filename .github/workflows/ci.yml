@@ -39,6 +39,9 @@ jobs:
       - name: Cargo test
         run: cargo test -p briefcase-core --locked --all-features
 
+      - name: Exercise the Rust README as a downstream crate
+        run: python3 scripts/check_rust_readme.py
+
       - name: Cargo clippy
         run: cargo clippy -p briefcase-core --locked --all-features -- -D warnings
 
@@ -187,6 +190,9 @@ jobs:
           npm test
           npm run build
           npm pack --dry-run
+
+      - name: Verify runtime imports and execute the package README examples
+        run: node scripts/check_readmes.mjs
 
   node-native:
     name: Node (native binding)

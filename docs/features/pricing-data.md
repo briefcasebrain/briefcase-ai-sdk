@@ -2,7 +2,7 @@
 
 ## What it is for
 
-Briefcase turns token counts into dollars using a price table. This feature ships that table as a
+Briefcase AI turns token counts into dollars using a price table. This feature ships that table as a
 versioned data file with provenance, lets you add verified prices for your own models, and tells you
 which of the models in YOUR records have no price at all.
 

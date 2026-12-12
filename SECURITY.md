@@ -34,7 +34,7 @@ We follow coordinated disclosure. Once a fix is available, we will:
 
 ## Security Best Practices
 
-When using Briefcase SDK:
+When using Briefcase AI SDK:
 
 - Never commit API keys or secrets to source control
 - Use environment variables for all secrets

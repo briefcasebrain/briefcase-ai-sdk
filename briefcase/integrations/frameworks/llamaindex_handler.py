@@ -1,7 +1,7 @@
 """LlamaIndex callback handler for automatic AI decision capture.
 
 Intercepts LLM calls, query engine operations, retriever events, and
-embedding operations and records each as a Briefcase decision record. Every
+embedding operations and records each as a Briefcase AI decision record. Every
 root event is exported once, when it ends or fails, with its nested events
 attached as ``child_spans``; a standalone LLM, retriever or embedding call
 (one made outside any query) is its own root and is exported too.
@@ -80,7 +80,7 @@ class EventType:
 
 
 class BriefcaseLlamaIndexHandler(ExportMixin):
-    """LlamaIndex callback handler that captures AI decisions for Briefcase.
+    """LlamaIndex callback handler that captures AI decisions for Briefcase AI.
 
     Implements the LlamaIndex BaseCallbackHandler interface via duck typing
     (no llama_index import required at call time). Captures:

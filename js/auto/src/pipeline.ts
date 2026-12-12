@@ -103,14 +103,18 @@ export class Pipeline {
     while (this.queue.length > 0) {
       const batch = this.queue.splice(0, size);
       let result: ExportResult;
+      let rejected = 0;
       try {
-        result = await this.exporter.exportBatch(batch, final);
+        result = await this.exporter.exportBatch(batch, final, count => {
+          if (Number.isSafeInteger(count) && count >= 0 && count <= batch.length) rejected = count;
+        });
       } catch (error) {
         warn(`${this.exporter.kind} exporter failed: ${describeError(error)}`);
         result = "retry";
       }
       if (result === "sent") {
-        this.exported += batch.length;
+        this.exported += batch.length - rejected;
+        this.dropped += rejected;
         continue;
       }
       this.failedBatches++;

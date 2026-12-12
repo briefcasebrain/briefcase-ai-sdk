@@ -1,5 +1,5 @@
 """
-Guardrail Framework — Gymnasium/AgentDojo-inspired protocols for Briefcase.
+Guardrail Framework — Gymnasium/AgentDojo-inspired protocols for Briefcase AI.
 
 This module defines the universal abstractions that make the guardrail system
 a *framework* (extensible, composable, testable) rather than a *library*

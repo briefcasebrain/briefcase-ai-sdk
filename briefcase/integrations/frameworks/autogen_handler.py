@@ -1,8 +1,8 @@
-"""Microsoft AutoGen v0.4+ logging-based integration for Briefcase.
+"""Microsoft AutoGen v0.4+ logging-based integration for Briefcase AI.
 
 Attaches a logging.Handler to AutoGen's EVENT_LOGGER_NAME and
 TRACE_LOGGER_NAME to capture agent messages, tool calls, and control events
-as Briefcase decision records.
+as Briefcase AI decision records.
 
 Usage (convenience):
     from briefcase.integrations.frameworks import autogen_hook
@@ -65,7 +65,7 @@ def install(
     Args:
         context_version: Optional version tag added to all decision records.
         async_capture: If True (default), export is fire-and-forget.
-        exporter: Briefcase exporter instance; falls back to the global config.
+        exporter: Briefcase AI exporter instance; falls back to the global config.
         **handler_kwargs: Further AutoGenEventHandler options
             (``capture_content``, ``redact``, ``max_records``, ...).
 
@@ -105,7 +105,7 @@ def uninstall() -> None:
 
 
 class AutoGenEventHandler(ExportMixin, logging.Handler):
-    """Briefcase logging.Handler for AutoGen v0.4+ agent event streams.
+    """Briefcase AI logging.Handler for AutoGen v0.4+ agent event streams.
 
     Captures:
     - TextMessage events (source, content)

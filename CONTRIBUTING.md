@@ -1,6 +1,6 @@
-# Contributing to Briefcase SDK
+# Contributing to Briefcase AI SDK
 
-Thank you for your interest in contributing to Briefcase SDK.
+Thank you for your interest in contributing to Briefcase AI SDK.
 
 ## Getting Started
 

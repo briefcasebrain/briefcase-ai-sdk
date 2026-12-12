@@ -10,6 +10,45 @@ node --import @briefcase-ai/auto/register app.js        # records on stderr as J
 BRIEFCASE_EXPORTER=runs.jsonl node --import @briefcase-ai/auto/register app.js
 ```
 
+## Make a local call
+
+On Node.js 26 or newer, install `npm install @briefcase-ai/auto openai@7.62.0`.
+Save this as `demo.mjs`. The provider response is simulated locally.
+
+```js
+import OpenAI from 'openai'
+import { shutdown } from '@briefcase-ai/auto'
+
+const client = new OpenAI({
+  apiKey: 'local-demo',
+  baseURL: 'https://api.openai.test/v1',
+  fetch: async () => Response.json({
+    id: 'chatcmpl-demo',
+    object: 'chat.completion',
+    created: 1760000000,
+    model: 'gpt-4o-mini',
+    choices: [{ index: 0, message: { role: 'assistant', content: 'Covered.' }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 14, completion_tokens: 2, total_tokens: 16 },
+  }),
+})
+
+const result = await client.chat.completions.create({
+  model: 'gpt-4o-mini',
+  messages: [{ role: 'user', content: 'Is this claim covered?' }],
+})
+console.log(result.choices[0].message.content)
+await shutdown()
+```
+
+Run `node --import @briefcase-ai/auto/register demo.mjs`. Expect `Covered.` on
+stdout and a JSON record on stderr with `llm.openai.chat` and 16 total tokens.
+The default omits prompt and response content. Set `BRIEFCASE_EXPORTER=runs.jsonl`
+to persist the next record. For hosted delivery set `BRIEFCASE_EXPORTER` to
+`https://observe.briefcasebrain.io/v1/decisions` and supply a full-access
+`BRIEFCASE_EXPORTER_TOKEN` through your secret manager. Check `exportStats()`
+for drops and `HttpExporter.partialRejections` for individual rejections
+in successful batches. Await `shutdown()` before terminating a short script.
+
 With the Python CLI (`briefcase-ai exec` sets `BRIEFCASE_AUTO=1`):
 
 ```bash

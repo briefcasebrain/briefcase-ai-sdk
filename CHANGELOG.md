@@ -537,7 +537,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `status()` hooks for `briefcase-ai status`: dataset count and the last eval
   result.
 - `briefcase-ai engine install|up|down|status|logs|doctor|upgrade|uninstall`:
-  install the licensed Briefcase engine (oci-jj) from the gated portal
+  install the licensed Briefcase AI engine (oci-jj) from the gated portal
   (https://observe.briefcasebrain.io/engine): `engine install --code bci_...`
   (single-use install code), `--token bcl_...` (automation), or offline
   `--bundle FILE --manifest FILE` (`docker load`, `skopeo` fallback, no

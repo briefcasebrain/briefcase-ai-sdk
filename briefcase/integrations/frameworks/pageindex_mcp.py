@@ -1,4 +1,4 @@
-"""PageIndex MCP response observer for Briefcase.
+"""PageIndex MCP response observer for Briefcase AI.
 
 Post-processes decision records produced by other handlers when PageIndex
 is reached through MCP (Model Context Protocol) tools. In that path the

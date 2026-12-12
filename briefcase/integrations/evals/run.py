@@ -1,4 +1,4 @@
-"""Framework-agnostic logger that turns evaluation cases into Briefcase
+"""Framework-agnostic logger that turns evaluation cases into Briefcase AI
 decision records.
 
 Any harness (inspect-ai, lm-eval-harness, a hand-rolled loop) calls

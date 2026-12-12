@@ -1,5 +1,5 @@
 """
-Briefcase exporters: ship decision records to external systems.
+Briefcase AI exporters: ship decision records to external systems.
 
 ``BaseExporter`` is the interface; ``ConsoleExporter``, ``JSONLFileExporter``,
 ``MemoryExporter``, ``HTTPExporter`` (stdlib-only JSON batches over

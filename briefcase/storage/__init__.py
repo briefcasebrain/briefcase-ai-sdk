@@ -1,4 +1,4 @@
-"""Storage backends backed by the native Briefcase runtime."""
+"""Storage backends backed by the native Briefcase AI runtime."""
 
 try:
     from briefcase._native import BufferedBackend, SqliteBackend

@@ -118,6 +118,16 @@ export interface ObserveOptions {
  * `MemoryExporter` can be inspected). With no argument the destination
  * comes from the environment. Calling it again replaces the destination;
  * records already queued for the old one are flushed to it.
+ *
+ * @example
+ * ```ts
+ * const memory = observe(new MemoryExporter());
+ * auto();
+ * // Make a supported provider call here.
+ * await flush();
+ * console.log(memory.records.length);
+ * await shutdown();
+ * ```
  */
 export function observe<E extends Exporter = Exporter>(exporter?: string | E, options: ObserveOptions = {}): E {
   let resolved: E;
@@ -185,6 +195,15 @@ export async function shutdown(): Promise<void> {
   if (pipeline) await pipeline.close();
 }
 
+/**
+ * Current pipeline counters. Check queued and dropped during bursts.
+ * A drained queue alone does not prove remote persistence.
+ * @example
+ * ```ts
+ * await flush();
+ * const { queued, dropped, failed_batches } = exportStats();
+ * ```
+ */
 export function exportStats(): PipelineStats {
   const s = state();
   const p = s.pipeline;

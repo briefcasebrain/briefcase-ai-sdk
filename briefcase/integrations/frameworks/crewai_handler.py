@@ -1,4 +1,4 @@
-"""CrewAI event-bus integration for Briefcase.
+"""CrewAI event-bus integration for Briefcase AI.
 
 Subclasses BaseEventListener to capture crew, agent, task, tool, LLM,
 knowledge, memory, guardrail, and flow events with start/end pairing.
@@ -113,7 +113,7 @@ except ImportError:
 
 
 class CrewAIEventListener(ExportMixin, _ListenerBase):  # type: ignore[valid-type,misc]
-    """Briefcase BaseEventListener for the CrewAI event bus.
+    """Briefcase AI BaseEventListener for the CrewAI event bus.
 
     Captures events across CrewAI execution phases:
     - Crew lifecycle (kickoff)
