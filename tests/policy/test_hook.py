@@ -582,8 +582,6 @@ def test_briefcase_hook_enforce_entry_point(home, project, write_policy, capsys,
 
 # --- latency -------------------------------------------------------------------------
 
-@pytest.mark.skipif(os.environ.get("CI") == "true" or os.environ.get("BRIEFCASE_SKIP_PERF") == "1",
-                    reason="timing is not meaningful on shared CI runners")
 def test_hook_cold_start_budget(home, project, write_policy):
     """A loose ceiling on the whole process, start to exit. The measured figures are in
     docs/features/policy-hooks.md; this only catches an accidental heavy import."""
