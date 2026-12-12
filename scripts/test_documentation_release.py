@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,29 @@ class ReleaseTests(unittest.TestCase):
         for script in ("check_consumers.py", "check_rust_readme.py"):
             source = (ROOT / "scripts" / script).read_text()
             self.assertFalse(any(isinstance(n, ast.Assert) for n in ast.walk(ast.parse(source))), script)
+
+    def test_import_location(self):
+        from check_consumers import check_import_location
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = root / "env"
+            env.mkdir()
+            module = env / "module.py"
+            module.touch()
+            alias = root / "alias"
+            alias.symlink_to(env, target_is_directory=True)
+            check_import_location(alias / module.name, env)
+            other = root / "env-other"
+            other.mkdir()
+            outsider = other / module.name
+            outsider.touch()
+            with self.assertRaises(SystemExit):
+                check_import_location(outsider, env)
+            link = env / "outside.py"
+            link.symlink_to(outsider)
+            with self.assertRaises(SystemExit):
+                check_import_location(link, env)
 
     def test_selected_revisions(self):
         version = json.loads((ROOT / "js/auto/package.json").read_text())["version"]
