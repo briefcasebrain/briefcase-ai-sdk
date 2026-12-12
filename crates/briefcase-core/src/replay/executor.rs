@@ -93,19 +93,40 @@ pub struct FieldComparison {
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// struct OpenAIExecutor { client: OpenAIClient }
+/// A local executor can exercise the replay path without a network call.
+///
+/// ```rust
+/// use async_trait::async_trait;
+/// use briefcase_core::{ExecutionContext, Input, ModelParameters, Output};
+/// use briefcase_core::replay::{ExecutionConfig, ExecutionResult, ModelExecutor, ReplayError};
+///
+/// struct LocalExecutor;
 ///
 /// #[async_trait]
-/// impl ModelExecutor for OpenAIExecutor {
+/// impl ModelExecutor for LocalExecutor {
 ///     async fn execute(
-///         &self, inputs: &[Input], model_params: Option<&ModelParameters>,
-///         context: &ExecutionContext, config: &ExecutionConfig,
+///         &self, inputs: &[Input], _params: Option<&ModelParameters>,
+///         _context: &ExecutionContext, _config: &ExecutionConfig,
 ///     ) -> Result<ExecutionResult, ReplayError> {
-///         let response = self.client.chat(inputs, model_params).await?;
-///         Ok(ExecutionResult { outputs: vec![...], ... })
+///         let first = inputs.first().ok_or_else(|| ReplayError::ExecutionError("missing input".into()))?;
+///         Ok(ExecutionResult {
+///             outputs: vec![Output::new("answer", first.value.clone(), &first.data_type)],
+///             execution_time_ms: 0.0,
+///             metadata: Default::default(),
+///             raw_response: None,
+///         })
 ///     }
+///     fn supports_model(&self, name: &str) -> bool { name == "local" }
+///     fn executor_name(&self) -> &str { "local" }
 /// }
+///
+/// # #[tokio::main(flavor = "current_thread")]
+/// # async fn main() -> Result<(), ReplayError> {
+/// let inputs = [Input::new("question", "hello".into(), "string")];
+/// let result = LocalExecutor.execute(&inputs, None, &ExecutionContext::new(), &ExecutionConfig::new()).await?;
+/// assert_eq!(result.outputs[0].value, "hello");
+/// # Ok(())
+/// # }
 /// ```
 #[cfg(feature = "async")]
 #[async_trait]

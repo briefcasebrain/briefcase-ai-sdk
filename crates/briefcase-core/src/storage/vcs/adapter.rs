@@ -21,15 +21,46 @@ use std::sync::{Arc, Mutex, MutexGuard};
 ///
 /// # Example
 ///
-/// ```rust,ignore
-/// use briefcase_core::storage::vcs::{VcsStorageBackend, VcsProvider, VcsProviderConfig};
+/// Save and load a decision with an in-memory provider. Replace the provider
+/// with your own implementation of `VcsProvider` for persistent storage.
 ///
-/// // Implement VcsProvider for your backend, then:
-/// let provider = MyProvider::new(config)?;
-/// let backend = VcsStorageBackend::new(provider);
-///
-/// // Now `backend` implements `StorageBackend`
+/// ```rust
+/// use briefcase_core::DecisionSnapshot;
+/// use briefcase_core::storage::{StorageBackend, StorageError};
+/// use briefcase_core::storage::vcs::{VcsStorageBackend, VcsProvider};
+/// # use std::{collections::HashMap, sync::Mutex};
+/// # #[derive(Debug, Default)]
+/// # struct MemoryProvider(Mutex<HashMap<String, Vec<u8>>>);
+/// # #[async_trait::async_trait]
+/// # impl VcsProvider for MemoryProvider {
+/// #     async fn write_object(&self, path: &str, data: &[u8]) -> Result<(), StorageError> {
+/// #         self.0.lock().unwrap().insert(path.into(), data.to_vec());
+/// #         Ok(())
+/// #     }
+/// #     async fn read_object(&self, path: &str) -> Result<Vec<u8>, StorageError> {
+/// #         self.0.lock().unwrap().get(path).cloned().ok_or_else(|| StorageError::NotFound(path.into()))
+/// #     }
+/// #     async fn list_objects(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
+/// #         Ok(self.0.lock().unwrap().keys().filter(|k| k.starts_with(prefix)).cloned().collect())
+/// #     }
+/// #     async fn delete_object(&self, path: &str) -> Result<bool, StorageError> {
+/// #         Ok(self.0.lock().unwrap().remove(path).is_some())
+/// #     }
+/// #     async fn create_version(&self, _: &str) -> Result<String, StorageError> { Ok("demo".into()) }
+/// #     async fn health_check(&self) -> Result<bool, StorageError> { Ok(true) }
+/// #     fn provider_name(&self) -> &'static str { "memory" }
+/// #     fn config_summary(&self) -> String { "in-memory".into() }
+/// # }
+/// # #[tokio::main(flavor = "current_thread")]
+/// # async fn main() -> Result<(), StorageError> {
+/// let backend = VcsStorageBackend::new(MemoryProvider::default());
+/// let decision = DecisionSnapshot::new("classify");
 /// let id = backend.save_decision(&decision).await?;
+/// let saved = backend.load_decision(&id).await?;
+/// assert_eq!(saved.function_name, decision.function_name);
+/// assert_eq!(saved.metadata.snapshot_id, decision.metadata.snapshot_id);
+/// # Ok(())
+/// # }
 /// ```
 pub struct VcsStorageBackend<P: VcsProvider> {
     provider: Arc<P>,

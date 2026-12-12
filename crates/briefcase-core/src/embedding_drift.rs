@@ -1969,7 +1969,6 @@ mod calibration {
     }
 
     #[test]
-    #[ignore]
     fn print_null_calibration() {
         let t = EmbeddingThresholds::default();
         for &(nb, nw, dim, alpha, k) in &[
@@ -1983,6 +1982,9 @@ mod calibration {
             for seed in 1..=trials as u32 {
                 let base = build_profile(&sample(nb, dim, seed, alpha), k).unwrap();
                 let r = check(&base, &sample(nw, dim, seed + 100_000, alpha), &t).unwrap();
+                assert!(r.shift.ratio.is_finite());
+                assert!((0.0..=1.0).contains(&r.shift.p_value));
+                assert!((0.0..=1.0).contains(&r.spread.p_value));
                 sum_ratio += r.shift.ratio;
                 if r.shift.p_value < 0.01 {
                     p01 += 1;
