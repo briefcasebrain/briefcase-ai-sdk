@@ -17,6 +17,12 @@ manifest = data["manifest"]
 version = json.loads(Path("js/auto/package.json").read_text())["version"]
 if data["result"] != "passed" or manifest["commits"]["sdk"] != head or manifest["version"] != version:
     raise SystemExit("Documentation report does not match this SDK checkout.")
+# The expected private revisions come from the release selection, never the report.
+for name in ("app", "docs"):
+    variable = f"DOCUMENTATION_{name.upper()}_SHA"
+    revision = os.environ.get(variable, "")
+    if not re.fullmatch(r"[0-9a-f]{40}", revision) or revision != manifest["commits"].get(name):
+        raise SystemExit(f"Missing or mismatched release revision: {variable}")
 artifacts = manifest["artifacts"]
 logs = data["logs"]
 expected = {f"briefcase-ai-{name}-{version}.tgz" for name in ("auto", "controls", "runtime", "native")}

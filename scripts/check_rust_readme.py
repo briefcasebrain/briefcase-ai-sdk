@@ -20,7 +20,8 @@ with tempfile.TemporaryDirectory() as directory:
         with tarfile.open(package) as archive:
             archive.extractall(project, filter="data")
         core = project / package.stem
-        assert (core / "Cargo.toml").is_file()
+        if not (core / "Cargo.toml").is_file():
+            raise SystemExit("Missing packaged Cargo.toml")
     (project / "Cargo.lock").write_bytes((root / "Cargo.lock").read_bytes())
     (project / "src").mkdir()
     (project / "src/main.rs").write_text(example)

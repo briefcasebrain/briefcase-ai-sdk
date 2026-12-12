@@ -73,10 +73,10 @@ records are drained at interpreter exit for up to 5 seconds, with no explicit
 call; use `briefcase.shutdown(timeout=...)` (or `briefcase.flush()`) to drain
 earlier, or before `os._exit`.
 
-For successful HTTP batches, inspect `HTTPExporter.partial_rejections` for
-records the collector rejected. These increase `dropped_records` and are
-excluded from `sent_records`. A duplicate counts as acknowledged. Keep the
-original rows and the HTTP response if you need to reconcile individual IDs.
+A successful HTTP response can include rejected records. For SDK 7.5.0,
+use a direct HTTP client when you need the response body. Compare
+`accepted`, `duplicates` and `rejected` with the batch size. Keep the original
+rows and retry only the corrected records identified by `errors[].index`.
 
 **What gets captured.** `@capture` works on functions, coroutines, generators,
 and async generators (a generator emits one record when it finishes, with the

@@ -29,8 +29,13 @@ jobs:
       - name: Version targets are reconciled
         run: python scripts/version_sync.py check
 
+      - name: Test release checks
+        run: python scripts/test_documentation_release.py
+
       - name: Check private documentation gate attestation
         env:
+          DOCUMENTATION_APP_SHA: ${{ vars.DOCUMENTATION_APP_SHA }}
+          DOCUMENTATION_DOCS_SHA: ${{ vars.DOCUMENTATION_DOCS_SHA }}
           DOCUMENTATION_RELEASE: ${{ vars.DOCUMENTATION_RELEASE }}
         run: python scripts/check_documentation_attestation.py
 
