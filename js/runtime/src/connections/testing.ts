@@ -296,6 +296,7 @@ export function createFakeProvider(options: {
 
 export interface ConformanceCase {
   name: string;
+  /** Execute this conformance case against the supplied implementation. */
   run(): Promise<void>;
 }
 
@@ -574,6 +575,7 @@ export interface FakeOAuthServer {
   /** Pass as `fetch`. Serves `POST <origin>/token` (RFC 6749) and `GET <origin>/userinfo` (`{ sub, active }`). */
   fetch: typeof fetch;
   origin: string;
+  /** Create an authorization code for a simulated provider exchange. */
   code(accountId: string): string;
   calls: { token: number; userinfo: number };
   /** Status codes for the next token calls, in order; 200 once the list is empty. */

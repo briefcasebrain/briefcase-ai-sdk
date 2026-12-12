@@ -49,6 +49,7 @@ export interface MemoryQuotaStoreOptions {
   sweepIntervalMs?: number;
 }
 
+/** Keep token buckets in this process. Use a shared store for multi-worker quotas. */
 export class MemoryQuotaStore implements QuotaStore {
   private readonly buckets = new Map<string, BucketState>();
   private readonly cooldowns = new Map<string, number>();

@@ -35,6 +35,7 @@ export interface DecisionRecord {
   context_version?: string;
 }
 
+/** Return the SHA-256 digest encoded as hexadecimal. */
 export function sha256Hex(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }

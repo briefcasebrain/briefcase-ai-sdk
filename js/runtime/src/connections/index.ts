@@ -135,6 +135,7 @@ export interface ConnectionDoc {
 export type WriteResult = "written" | "conflict" | "expired" | "account_claimed" | "not_permitted";
 
 export interface ConnectionStore {
+  /** Read the current state through the configured storage port. */
   read(key: ConnectionKey): Promise<{ doc: ConnectionDoc; version: string } | null>;
   /**
    * Stores `doc` only if the stored version equals `expectedVersion` (null: nothing stored).
@@ -159,7 +160,9 @@ export interface SealBinding {
 }
 
 export interface Sealer {
+  /** Encrypt a value and bind it to the supplied associated data. */
   seal(plaintext: string, binding: SealBinding): Promise<string>;
+  /** Authenticate and decrypt a sealed value using the same associated data used to seal it. */
   open(sealed: string, binding: SealBinding): Promise<string>;
 }
 
@@ -256,6 +259,7 @@ export interface ProviderStrategy {
   };
   /** Which account this exact token belongs to. Throw when the provider cannot say. */
   identify(ctx: { accessToken: string; client: OAuthClient; fetch: typeof fetch; signal: AbortSignal }): Promise<Identity>;
+  /** Exchange a short-lived authorization code for provider tokens. */
   exchangeCode?(ctx: {
     code: string;
     codeVerifier: string;
@@ -264,6 +268,7 @@ export interface ProviderStrategy {
     fetch: typeof fetch;
     signal: AbortSignal;
   }): Promise<TokenResponse>;
+  /** Request replacement tokens for the current grant. */
   refresh?(ctx: { refreshToken: string; client: OAuthClient; fetch: typeof fetch; signal: AbortSignal }): Promise<TokenResponse>;
   /**
    * Revokes the grant at the provider. Must be safe to call twice. `refreshToken` is null unless
@@ -533,6 +538,7 @@ function keyText(key: ConnectionKey): string {
   return Buffer.from(canonicalJsonV2(copyKey(canonicalKey(key)) as unknown as Record<string, unknown>)).toString("utf8");
 }
 
+/** Compare the identity fields of two connection keys. */
 export function sameKey(a: ConnectionKey, b: ConnectionKey): boolean {
   return keyText(a) === keyText(b);
 }
@@ -729,8 +735,11 @@ function defaultClassify(error: unknown): ErrorClass {
 
 export interface ConnectionHandle {
   readonly key: ConnectionKey;
+  /** Read the stored connection identified by the supplied key. */
   load(): Promise<ConnectionView | null>;
+  /** Check availability before relying on this connection. */
   health(options?: { proofMaxAgeMs?: number }): Promise<Health | null>;
+  /** Start authorization and retain the returned state for the callback. */
   beginConnect(input: { actorId: string; redirectUri: string; purpose?: string }): Promise<{
     authorizeUrl: string;
     cookie: { value: string; attributes: CookieAttributes };
@@ -767,6 +776,7 @@ export interface ConnectionHandle {
 export interface Connections {
   /** `subject` is `{ kind: "tenant" }` for a connection the whole tenant shares, or one user of it. */
   forTenant(tenantId: string, subject: Subject): { connection(provider: string, connectionId: string): ConnectionHandle };
+  /** Process the authorization callback and persist the connected account. */
   completeConnect(input: {
     state: string;
     cookieValue: string | undefined;
@@ -787,6 +797,7 @@ class BudgetSpent extends Error {}
 
 type Mutation<T> = { result: T; write?: ConnectionDoc; bind?: { accountId: string }; notAfter?: number };
 
+/** Bind connection operations to the supplied provider and persistence ports. */
 export function createConnections(options: ConnectionsOptions): Connections {
   const now = options.now ?? (() => Date.now());
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));

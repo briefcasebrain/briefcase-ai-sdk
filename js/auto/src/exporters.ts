@@ -42,6 +42,7 @@ export interface Exporter {
    * would risk losing it (a worker thread can be terminated at any time).
    */
   readonly immediate?: boolean;
+  /** Release the resources owned by this instance. Finish pending work before closing. */
   close?(): void | Promise<void>;
   /** Destination without credentials, for `status()`. */
   describe(): string;
@@ -51,6 +52,7 @@ interface WritableLike {
   write(chunk: string): unknown;
 }
 
+/** Write one JSON record per line to stderr unless a stream is supplied. */
 export class ConsoleExporter implements Exporter {
   readonly kind = "console";
   readonly batchSize = 1;
@@ -77,6 +79,7 @@ export class ConsoleExporter implements Exporter {
   }
 }
 
+/** Append records to a JSONL file. Close the exporter to release its file handle. */
 export class JsonlFileExporter implements Exporter {
   readonly kind = "jsonl";
   readonly batchSize = 1;
@@ -108,6 +111,7 @@ export class JsonlFileExporter implements Exporter {
     writeSync(fd, records.map((r) => JSON.stringify(r) + "\n").join(""));
   }
 
+  /** Release the resources owned by this instance. Finish pending work before closing. */
   close(): void {
     if (this.fd !== null) {
       closeSync(this.fd);
@@ -120,6 +124,7 @@ export class JsonlFileExporter implements Exporter {
   }
 }
 
+/** Keep records in process memory for inspection. Clear them between test cases. */
 export class MemoryExporter implements Exporter {
   readonly kind = "memory";
   readonly batchSize = 1;
@@ -135,6 +140,7 @@ export class MemoryExporter implements Exporter {
     this.records.push(...records);
   }
 
+  /** Remove the retained entries. Read the entries needed for diagnostics first. */
   clear(): void {
     this.records.length = 0;
   }

@@ -32,6 +32,7 @@ export interface RefreshedTokens {
 
 export interface ConnectorStrategy<R extends ConnectorResource, C extends ConnectorConnection = ConnectorConnection> {
   provider: string;
+  /** Exchange a refresh token for current access credentials. */
   refreshAccessToken?(context: { tenantId: string; connection: C }): Promise<RefreshedTokens | null>;
   /**
    * Fetch everything after `cursor`. Return a promise of one array, or an
@@ -42,13 +43,18 @@ export interface ConnectorStrategy<R extends ConnectorResource, C extends Connec
    * old cursor, so sinks must be idempotent on `externalId`.
    */
   fetchResources(context: { tenantId: string; connection: C; accessToken: string; cursor: string | null }): Promise<readonly R[]> | AsyncIterable<readonly R[]>;
+  /** Ask the provider to invalidate the grant. */
   revoke?(context: { tenantId: string; connection: C }): Promise<void>;
 }
 
 export interface ConnectorStore<C extends ConnectorConnection = ConnectorConnection> {
+  /** Register the start of a sync run before fetching resources. */
   beginRun(args: { tenantId: string; connectionId: string; provider: string; startedAt: Date }): Promise<string>;
+  /** Read credentials and configuration for one stored connection. */
   loadConnection(args: { tenantId: string; connectionId: string; provider: string }): Promise<C | null>;
+  /** Read the position from which the next incremental sync should start. */
   latestCursor(args: { tenantId: string; connectionId: string; provider: string }): Promise<string | null>;
+  /** Save refreshed tokens only if the stored version still matches. */
   compareAndSwapTokens(args: {
     tenantId: string;
     connectionId: string;
@@ -57,17 +63,22 @@ export interface ConnectorStore<C extends ConnectorConnection = ConnectorConnect
     tokens: { accessToken: string; refreshToken?: string | null; expiresAt?: Date | null };
     refreshedAt: Date;
   }): Promise<boolean>;
+  /** Mark the run successful after the sink accepts its output. */
   completeRun(args: { runId: string; finishedAt: Date; fetched: number; written: number; cursor: string }): Promise<void>;
+  /** Record a failed sync without advancing the successful cursor. */
   failRun(args: { runId: string; finishedAt: Date; error: string }): Promise<void>;
+  /** Flag the grant for renewed authorization. */
   markNeedsReconnect(args: { tenantId: string; connectionId: string; provider: string; reason: string; at: Date }): Promise<void>;
 }
 
 export interface ResourceSink<R extends ConnectorResource> {
+  /** Pass the supplied data to the configured destination. */
   write(resources: readonly R[], context: { tenantId: string; connectionId: string; provider: string; runId: string }): Promise<{ written: number }>;
 }
 
 export type RefreshErrorKind = "terminal" | "transient";
 
+/** The provider credential refresh failed. Check whether reconnection is required. */
 export class ConnectorRefreshError extends Error {
   constructor(message: string, readonly kind: RefreshErrorKind, options?: ErrorOptions) {
     super(message, options);
@@ -110,6 +121,7 @@ function createCursorTracker(runStartMs: number, priorCursor: string | null) {
   };
 }
 
+/** Fetch provider resources and deliver pages to the sink using the saved cursor. */
 export async function runConnectorSync<R extends ConnectorResource, C extends ConnectorConnection = ConnectorConnection>(
   options: RunConnectorSyncOptions<R, C>,
 ): Promise<{ runId: string; fetched: number; written: number }> {
@@ -260,6 +272,7 @@ export interface CreateOAuthStateOptions {
   randomBytes?: (size: number) => Uint8Array;
 }
 
+/** Create state and PKCE values for a new authorization request. */
 export function createOAuthState(options: CreateOAuthStateOptions): {
   state: string;
   cookieValue: string;
@@ -280,6 +293,7 @@ export function createOAuthState(options: CreateOAuthStateOptions): {
   };
 }
 
+/** Check cookie binding and expiration before exchanging a code. */
 export function verifyOAuthState(options: {
   state: string;
   cookieValue?: string;
@@ -317,10 +331,13 @@ export function verifyOAuthState(options: {
 }
 
 export interface AesGcmEnvelope {
+  /** Encrypt a value and bind it to the supplied associated data. */
   seal(plaintext: string, aad: string | Uint8Array): Promise<string>;
+  /** Authenticate and decrypt a sealed value using the same associated data used to seal it. */
   open(envelope: string, aad: string | Uint8Array): Promise<string>;
 }
 
+/** Build an authenticated envelope using a 32-byte encryption key. */
 export function createAesGcmEnvelope(options: {
   keyProvider: () => MaybePromise<Uint8Array>;
   version?: string;

@@ -23,23 +23,41 @@ export interface LakefsStagingLocation {
 }
 
 export interface LakefsClient {
+  /** Check availability before relying on this connection. */
   health(): Promise<void>;
+  /** List repositories visible to the configured credentials. */
   listRepositories(): Promise<unknown>;
+  /** Send the prepared request and await its response. */
   send(path: string, init?: RequestInit): Promise<unknown>;
+  /** Upload an object to the specified branch and logical path. */
   uploadObject(args: { repo: string; branch: string; path: string; body: string | Buffer; contentType?: string }): Promise<void>;
+  /** Request a short-lived upload URL. Keep it out of logs. */
   getPresignedUploadUrl(args: { repo: string; branch: string; path: string }): Promise<LakefsStagingLocation>;
+  /** Associate an uploaded physical object with a logical path. */
   linkPhysicalAddress(args: { repo: string; branch: string; path: string; contentType: string; sizeBytes: number; checksum: string; staging: LakefsStagingLocation }): Promise<void>;
+  /** Stage an object that already exists in backing storage. */
   stageObjectAtAddress(args: { repo: string; branch: string; path: string; physicalAddress: string; sizeBytes: number; checksum: string; contentType: string }): Promise<void>;
+  /** Read the requested object into memory as text. */
   getObjectText(args: { repo: string; ref: string; path: string }): Promise<string>;
+  /** Open a streaming response for an object. Consume or cancel the stream. */
   getObjectStream(args: { repo: string; ref: string; path: string }): Promise<{ body: ReadableStream<Uint8Array>; contentType: string | undefined; contentLength: number | undefined } | null>;
+  /** Commit staged changes and return the new version. */
   commit(args: { repo: string; branch: string; message: string; metadata?: Record<string, string> }): Promise<{ id: string }>;
+  /** Read the commit history for the given path. */
   listObjectCommits(args: { repo: string; ref: string; path: string; limit?: number }): Promise<Array<{ id: string; message: string; timestamp: Date; author: string }>>;
+  /** Create a named reference to a version. */
   tag(args: { repo: string; id: string; ref: string }): Promise<void>;
+  /** Import the supplied resources into the selected repository. */
   import(args: { repo: string; branch: string; sources: Array<{ s3Prefix: string; destPath: string; kind?: "prefix" | "object" }>; commitMessage: string; metadata?: Record<string, string> }): Promise<{ commit_id: string }>;
+  /** Commit the source branch and tag the resulting commit. */
   snapshot(args: { repo: string; sourceBranch: string; tagName: string; commitMessage: string; metadata?: Record<string, string> }): Promise<{ commit_id: string; tag: string }>;
+  /** Create a branch from an existing reference. */
   branch(args: { repo: string; sourceRef: string; name: string; metadata?: Record<string, string> }): Promise<{ branch: string }>;
+  /** Read a versioned object at the specified reference. */
   readAt(args: { repo: string; ref: string; path: string }): Promise<string | Buffer>;
+  /** Stage removal of the selected object from the branch. */
   deleteObject(args: { repo: string; branch: string; path: string }): Promise<boolean>;
+  /** List objects for the requested reference and prefix. */
   listObjects(args: { repo: string; ref: string; prefix: string; after?: string; limit?: number }): Promise<{ objects: Array<{ path: string; checksum: string; sizeBytes: number; mtime: Date }>; nextAfter: string | null; hasMore: boolean }>;
 }
 
@@ -82,6 +100,7 @@ function assertSecureEndpoint(endpoint: string, allowInsecure: boolean): void {
 const RETRYABLE_READ_STATUSES = new Set([429, 502, 503, 504]);
 const defaultSleep = (milliseconds: number) => new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
+/** Bind lakeFS operations to one endpoint and credential configuration. */
 export function createLakefsClient(options: LakefsClientOptions): LakefsClient {
   if (!options.endpoint || !options.accessKeyId || !options.secretAccessKey) {
     throw new Error("lakefs endpoint and credentials are required");

@@ -144,6 +144,7 @@ function encodeJson(value: unknown, options: CanonicalJsonOptions, seen: Set<obj
   throw new TypeError(`unsupported canonical JSON value: ${describe(value)}`);
 }
 
+/** Produce deterministic JSON for the supported cross-language value subset. */
 export function canonicalJson(value: unknown, options: CanonicalJsonOptions = {}): Uint8Array {
   return Buffer.from(encodeJson(value, options, new Set()), "utf8");
 }
@@ -208,6 +209,7 @@ export function canonicalBytes(value: unknown, scheme: string, options: Canonica
   throw new TypeError(`unknown hash scheme ${JSON.stringify(scheme)} (known: ${HASH_SCHEMES.join(", ")})`);
 }
 
+/** Return the SHA-256 digest encoded as hexadecimal. */
 export function sha256Hex(value: Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -233,6 +235,7 @@ export function pythonStrFallback(value: unknown): string {
   throw new TypeError(`unsupported canonical JSON value: ${describe(value)}`);
 }
 
+/** Compute a digest for comparison with the payload hash stored in a chain entry. */
 export function computePayloadHash(payload: unknown, hashScheme: string = HASH_SCHEME_V1): string {
   return sha256Hex(canonicalBytes(payload, hashScheme, { fallback: pythonStrFallback }));
 }
@@ -272,6 +275,7 @@ function entryInput(input: EntryHashInput): Record<string, unknown> {
   return entry;
 }
 
+/** Hash the canonical entry fields without including the resulting hash itself. */
 export function computeEntryHash(input: EntryHashInput): string {
   return sha256Hex(canonicalBytes(entryInput(input), input.hashScheme ?? HASH_SCHEME_V1));
 }
@@ -281,6 +285,7 @@ export interface HashChainEntry extends EntryHashInput {
   signature: string | null;
 }
 
+/** The append encountered a different chain head. Reload before retrying. */
 export class ChainConflictError extends Error {
   constructor(message = "hash-chain tail changed") {
     super(message);
@@ -289,7 +294,9 @@ export class ChainConflictError extends Error {
 }
 
 export interface HashChainStore {
+  /** Read the chain head for the supplied stream. */
   lastEntryHash(table: string, entityId?: string | null): MaybePromise<string>;
+  /** Persist the supplied chain entry after checking the previous hash. */
   append(entry: HashChainEntry): MaybePromise<void>;
 }
 
@@ -318,6 +325,7 @@ export interface HashChainAppenderOptions {
 const defaultSleep = (milliseconds: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
+/** Link new payloads to the previous hash in the configured store. */
 export class HashChainAppender {
   private readonly sleep: (milliseconds: number) => Promise<void>;
   private readonly random: () => number;
@@ -333,6 +341,7 @@ export class HashChainAppender {
     if (!HASH_SCHEMES.includes(this.hashScheme)) throw new TypeError(`unknown hash scheme ${String(this.hashScheme)}`);
   }
 
+  /** Compute the payload and entry hashes and append the new link. */
   async appendRow(input: AppendRowInput): Promise<HashChainEntry> {
     const maxAttempts = input.maxAttempts ?? 32;
     if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {

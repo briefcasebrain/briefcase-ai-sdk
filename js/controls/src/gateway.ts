@@ -76,6 +76,7 @@ export interface InvokeArgs<T> {
 }
 
 export interface Gateway {
+  /** Check limits before calling the supplied function. Inspect ok before reading the result. */
   invoke<T>(args: InvokeArgs<T>): Promise<GatewayOutcome<T>>;
 }
 

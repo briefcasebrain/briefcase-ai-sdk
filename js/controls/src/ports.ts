@@ -79,6 +79,7 @@ export interface CacheEntry<T = unknown> {
  * and adapters drop the fingerprint key when it is undefined.
  */
 export interface CacheStore<T = unknown> {
+  /** Read the current state through the configured storage port. */
   read(args: {
     tenantId: string;
     scopeId: string;
@@ -89,6 +90,7 @@ export interface CacheStore<T = unknown> {
     ctx?: unknown;
   }): CacheEntry<T> | null | Promise<CacheEntry<T> | null>;
 
+  /** Pass the supplied data to the configured destination. */
   write(args: {
     tenantId: string;
     scopeId: string;
@@ -107,6 +109,7 @@ export interface CacheStore<T = unknown> {
  * reject; callers do not guard this path.
  */
 export interface UsageSink {
+  /** Record an invocation through the configured capture port. */
   capture(args: {
     tenantId: string;
     bucket: string;

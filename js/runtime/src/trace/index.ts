@@ -36,9 +36,13 @@ export interface StepRecord {
 }
 
 export interface TraceStore {
+  /** Store the start event for one invocation. */
   writeInvocationStart(record: InvocationRecord): Promise<void>;
+  /** Store the finish event for one invocation. */
   writeInvocationFinish(args: { id: string; outcome: TraceOutcome; finishedAt: Date; finalizeHash: string }): Promise<void>;
+  /** Store the start event for one step. */
   writeStepStart(record: StepRecord): Promise<void>;
+  /** Store the finish event for one step. */
   writeStepFinish(args: { id: string; output: Record<string, unknown> | null; error: Record<string, unknown> | null; finishedAt: Date; finalizeHash: string }): Promise<void>;
 }
 
@@ -80,12 +84,17 @@ export interface TraceRecorder {
     start(args: { invocationId: string; stepType: string; name: string; input: Record<string, unknown> }): string;
     finish(args: { stepId: string; output?: Record<string, unknown>; error?: Record<string, unknown> }): void;
   };
+  /** Inspect trace events that could not be retained. */
   dropCounts(): Readonly<Record<"invocationStart" | "invocationFinish" | "stepStart" | "stepFinish", number>>;
+  /** Wait for queued writes to finish before reading persisted events. */
   flush(): Promise<void>;
+  /** Process outstanding lifecycle entries against the configured time limits. */
   sweep(): Promise<void>;
+  /** Release the resources owned by this instance. Finish pending work before closing. */
   close(): Promise<void>;
 }
 
+/** Trace writes exceeded configured capacity. Check pending writes and drop counts. */
 export class TraceBackpressureError extends Error {
   constructor(readonly pendingWrites: number, readonly maxPendingWrites: number) {
     super(`trace write dropped: ${pendingWrites} writes pending (limit ${maxPendingWrites})`);
@@ -257,6 +266,7 @@ const hashOrNull = (compute: () => string | null): string | null => {
   }
 };
 
+/** Validate one invocation record before use. */
 export function verifyInvocationRecord(record: InvocationRecord): boolean {
   if (hashOrNull(() => computePayloadHash(invocationStartInput(record))) !== record.integrityHash) return false;
   if (record.outcome === null && record.finishedAt === null && record.finalizeHash === null) return true;
@@ -264,6 +274,7 @@ export function verifyInvocationRecord(record: InvocationRecord): boolean {
   return hashOrNull(() => invocationFinalizeHash(record)) === record.finalizeHash;
 }
 
+/** Validate one step record before use. */
 export function verifyStepRecord(record: StepRecord): boolean {
   if (hashOrNull(() => computePayloadHash(stepStartInput(record))) !== record.integrityHash) return false;
   if (
@@ -296,6 +307,7 @@ interface StepState {
   tail: Promise<unknown>;
 }
 
+/** Record invocation and step lifecycles through a trace store. */
 export function createTraceRecorder(options: TraceRecorderOptions): TraceRecorder {
   const now = options.now ?? (() => new Date());
   const idGenerator = options.idGenerator ?? randomUUID;
@@ -551,6 +563,7 @@ export function createTraceRecorder(options: TraceRecorderOptions): TraceRecorde
   };
 }
 
+/** Retain invocation and step events in memory for tests. */
 export class InMemoryTraceStore implements TraceStore {
   readonly invocations = new Map<string, InvocationRecord>();
   readonly steps = new Map<string, StepRecord>();
@@ -563,11 +576,13 @@ export class InMemoryTraceStore implements TraceStore {
     await this.options.beforeWrite?.(kind);
   }
 
+  /** Store the start event for one invocation. */
   async writeInvocationStart(record: InvocationRecord): Promise<void> {
     await this.before("invocation_start");
     this.invocations.set(record.id, { ...record, context: { ...record.context } });
   }
 
+  /** Store the finish event for one invocation. */
   async writeInvocationFinish(args: { id: string; outcome: TraceOutcome; finishedAt: Date; finalizeHash: string }): Promise<void> {
     await this.before("invocation_finish");
     const record = this.invocations.get(args.id);
@@ -575,11 +590,13 @@ export class InMemoryTraceStore implements TraceStore {
     this.invocations.set(args.id, { ...record, outcome: args.outcome, finishedAt: args.finishedAt, finalizeHash: args.finalizeHash });
   }
 
+  /** Store the start event for one step. */
   async writeStepStart(record: StepRecord): Promise<void> {
     await this.before("step_start");
     this.steps.set(record.id, { ...record, input: { ...record.input } });
   }
 
+  /** Store the finish event for one step. */
   async writeStepFinish(args: { id: string; output: Record<string, unknown> | null; error: Record<string, unknown> | null; finishedAt: Date; finalizeHash: string }): Promise<void> {
     await this.before("step_finish");
     const record = this.steps.get(args.id);

@@ -31,6 +31,7 @@ export const SDK_PACKAGES = [...new Set(WATCHED.map((f) => f.packageName))];
 
 /** The subset of esbuild's plugin API this plugin uses (no type dependency on esbuild). */
 export interface EsbuildPluginBuild {
+  /** Register a loader for files matching the supplied filter. */
   onLoad(
     options: { filter: RegExp; namespace?: string },
     callback: (args: { path: string }) => Promise<{ contents: string; loader: "js"; resolveDir: string } | undefined>,
@@ -39,6 +40,7 @@ export interface EsbuildPluginBuild {
 
 export interface EsbuildPlugin {
   name: string;
+  /** Register the plugin callbacks with esbuild during setup. */
   setup(build: EsbuildPluginBuild): void;
 }
 
@@ -46,6 +48,7 @@ function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "[\\\\/]");
 }
 
+/** Keep provider instrumentation active for SDK copies bundled by esbuild. */
 export function briefcaseAuto(): EsbuildPlugin {
   return {
     name: "briefcase-auto",

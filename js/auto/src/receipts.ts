@@ -149,9 +149,11 @@ export class PreparedEvent {
     this.payload = payload;
     Object.freeze(this);
   }
+  /** Decode the saved JSON payload into a new object. */
   toObject(): Fields { return JSON.parse(this.payload) as Fields; }
 }
 
+/** Group events by workflow, step and attempt. Reuse the prepared event for redelivery. */
 export class ExecutionAttempt implements AttemptIdentity {
   readonly workflow_id: string;
   readonly step_id: string;
@@ -162,13 +164,16 @@ export class ExecutionAttempt implements AttemptIdentity {
     this.attempt_id = identifier(attemptId);
     Object.freeze(this);
   }
+  /** Start a workflow attempt with the supplied identity. */
   static start(workflowId: string, stepId: string): ExecutionAttempt {
     return new ExecutionAttempt(workflowId, stepId, randomUUID());
   }
+  /** Recover attempt identifiers from the supplied workflow event. */
   static fromEvent(event: PreparedEvent): ExecutionAttempt {
     const d = event.toObject();
     return new ExecutionAttempt(identifier(d.workflow_id), identifier(d.step_id), identifier(d.attempt_id));
   }
+  /** Build a reusable event payload before making a delivery attempt. */
   prepare(kind: WorkflowEventKind, detail: Fields): PreparedEvent {
     if (Object.keys(detail).some(k => Object.hasOwn(schema.base, k))) {
       throw new TypeError("Workflow event identity fields are assigned by the attempt");
@@ -177,21 +182,25 @@ export class ExecutionAttempt implements AttemptIdentity {
     return new PreparedEvent(JSON.stringify({ version: 1, kind, event_id: randomUUID(), workflow_id: this.workflow_id,
       step_id: this.step_id, attempt_id: this.attempt_id, ...detail }));
   }
+  /** Prepare an offer to hand an artifact to the next step. */
   offer(recipientId: string, parents?: readonly { artifact_ref: string; artifact_revision: string; receipt_id: string }[]): PreparedEvent {
     return this.prepare("offer", { handoff_id: randomUUID(), recipient_id: recipientId,
       ...(parents === undefined ? {} : { parents }) });
   }
+  /** Build an acknowledgement for an offered artifact. */
   static acknowledge(offer: PreparedEvent): PreparedEvent {
     const data = offer.toObject();
     if (data.kind !== "offer") throw new TypeError("Expected a handoff offer");
     return ExecutionAttempt.fromEvent(offer).prepare("acknowledgement", { handoff_id: data.handoff_id, receipt_id: randomUUID() });
   }
+  /** Prepare an artifact event tied to this attempt. */
   artifact(artifactRef: string, artifactRevision: string, data: Uint8Array,
     options: { kind?: "artifact" | "result" | "import"; trackerRefs?: readonly string[] } = {}): PreparedEvent {
     return this.prepare(options.kind ?? "artifact", { receipt_id: randomUUID(), artifact_ref: artifactRef,
       artifact_revision: artifactRevision, sha256: createHash("sha256").update(data).digest("hex"),
       ...(options.trackerRefs === undefined ? {} : { tracker_refs: options.trackerRefs }) });
   }
+  /** Prepare the approval event for a report. */
   approveReport(reportRef: string, reportRevision: string, bytes: Uint8Array, expectedGeneration: number): PreparedEvent {
     const versionTokens: string[] = [];
     const report: unknown = parseStrict(new TextDecoder("utf-8", { fatal: true }).decode(bytes), { versionTokens });
@@ -200,14 +209,18 @@ export class ExecutionAttempt implements AttemptIdentity {
       report_revision: reportRevision, report_sha256: createHash("sha256").update(bytes).digest("hex"),
       selection_event_id: report.selection_event_id, evidence: report.evidence });
   }
+  /** Run the callback with this attempt as the active context. */
   activate<T>(fn: () => T): T { return storage.run(this, fn); }
 }
+/** Read the attempt associated with the active execution context. */
 export function currentAttempt(): ExecutionAttempt | undefined { return storage.getStore(); }
 
+/** A receipt operation failed. Check the failure code before retrying. */
 export class ReceiptError extends Error {
   constructor(readonly status: number) { super("Workflow service returned HTTP " + status); }
 }
 
+/** Exchange prepared workflow events and evidence objects with a receipt service. */
 export class ReceiptClient {
   readonly #origin: string;
   readonly #token: string;
@@ -255,9 +268,13 @@ export class ReceiptClient {
     if (!fields(result)) throw new TypeError("Invalid workflow service response");
     return result;
   }
+  /** Send the prepared request and await its response. */
   send(event: PreparedEvent): Promise<Fields> { return this.#call("POST", "/v1/workflow-events", event.payload); }
+  /** Look up the receipt for a previously submitted event. */
   lookup(id: string): Promise<Fields> { return this.#call("GET", "/v1/execution-receipts/" + identifier(id)); }
+  /** Check the supplied evidence against the receipt service. */
   verify(id: string): Promise<Fields> { return this.#call("POST", "/v1/execution-receipts/" + identifier(id) + "/verify", "{}"); }
+  /** Upload the evidence object and return its reference. */
   putObject(ref: string, revision: string, data: Uint8Array): Promise<Fields> {
     return this.#call("PUT", "/v1/evidence-objects/" + identifier(ref) + "/" + identifier(revision),
       Buffer.from(data), "application/octet-stream");

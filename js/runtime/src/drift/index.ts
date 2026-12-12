@@ -103,6 +103,7 @@ export interface WindowVerdict {
   shift: SignalState;
 }
 
+/** Inspect this error when the embedding profile or comparison window is invalid. */
 export class EmbeddingDriftError extends Error {
   override name = "EmbeddingDriftError";
 }

@@ -89,6 +89,7 @@ export interface SuggestionPipelineConfig<T> {
   buildFallback: (reason: FallbackReason) => T[] | null;
 }
 
+/** Hash the canonical representation for stable comparison. */
 export function sha256Fingerprint(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
@@ -124,6 +125,7 @@ async function writeAndReturnFallback<T>(
   return { items, cached: false, source: "template_fallback", fallbackReason: reason };
 }
 
+/** Run the configured suggestion stages and return their combined outcome. */
 export async function runSuggestionPipeline<T>(
   config: SuggestionPipelineConfig<T>,
 ): Promise<SuggestionPipelineResult<T>> {

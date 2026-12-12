@@ -54,6 +54,7 @@ export interface VerifyBundleOptions {
   expectedKeyIds?: readonly string[];
 }
 
+/** A bundle cannot be decoded under the expected schema. */
 export class BundleFormatError extends Error {
   constructor(message: string) {
     super(message);

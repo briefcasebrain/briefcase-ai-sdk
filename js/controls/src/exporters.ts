@@ -102,6 +102,7 @@ export class MemoryExporter implements TraceExporter {
   /** Keeps records so callers can still inspect them after close. */
   close(): void {}
 
+  /** Remove the retained entries. Read the entries needed for diagnostics first. */
   clear(): void {
     this.records.length = 0;
   }
