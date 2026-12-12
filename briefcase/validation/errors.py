@@ -35,6 +35,7 @@ class ValidationError:
     metadata: Optional[dict] = None
 
     def to_dict(self) -> dict:
+        """Return a dictionary representation for serialization."""
         return {
             'code': self.code.value,
             'message': self.message,
@@ -66,6 +67,7 @@ class ValidationReport:
         return len(self.warnings) > 0
 
     def to_dict(self) -> dict:
+        """Return a dictionary representation for serialization."""
         return {
             'status': self.status,
             'errors': [e.to_dict() for e in self.errors],

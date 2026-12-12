@@ -64,6 +64,7 @@ class InMemoryHashChainStore:
         return GENESIS_PRIOR_HASH
 
     def append(self, entry: HashChainEntry) -> None:
+        """Append one entry to the store."""
         with self._lock:
             tail = self._tail_locked(entry.table, entry.entity_id)
             if entry.prior_hash != tail:
@@ -73,6 +74,7 @@ class InMemoryHashChainStore:
             self._entries.append(entry)
 
     def last_entry_hash(self, table: str, entity_id: Optional[str] = None) -> str:
+        """Read the chain tip for comparison with an independent checkpoint."""
         with self._lock:
             return self._tail_locked(table, entity_id)
 
@@ -86,6 +88,7 @@ class InMemoryHashChainStore:
             ]
 
     def all_entries(self) -> List[HashChainEntry]:
+        """Retrieve the chain entries in order."""
         with self._lock:
             return list(self._entries)
 
@@ -225,6 +228,7 @@ class JsonlHashChainStore:
         return self._table_tails.get(table, GENESIS_PRIOR_HASH)
 
     def append(self, entry: HashChainEntry) -> None:
+        """Append one entry to the store."""
         line = json.dumps(_entry_to_dict(entry), sort_keys=True, separators=(",", ":"))
         with self._lock:
             fh = self._ensure_open()
@@ -246,6 +250,7 @@ class JsonlHashChainStore:
                 self._funlock(fh)
 
     def last_entry_hash(self, table: str, entity_id: Optional[str] = None) -> str:
+        """Read the chain tip for comparison with an independent checkpoint."""
         with self._lock:
             fh = self._ensure_open()
             self._flock(fh)
@@ -279,6 +284,7 @@ class JsonlHashChainStore:
         return entries
 
     def close(self) -> None:
+        """End use of this environment and release its resources."""
         with self._lock:
             if self._fh is not None:
                 self._fh.close()

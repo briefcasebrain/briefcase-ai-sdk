@@ -134,6 +134,7 @@ class BaseGuardrailEnv(ABC):
 
     @abstractmethod
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         ...
 
     def explain(self, result: EvalResult) -> Explanation:
@@ -151,7 +152,9 @@ class BaseGuardrailEnv(ABC):
         )
 
     def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """Reset evaluation state before the next run."""
         pass
 
     def close(self) -> None:
+        """End use of this environment and release its resources."""
         pass

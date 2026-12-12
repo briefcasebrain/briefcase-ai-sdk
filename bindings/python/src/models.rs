@@ -170,6 +170,7 @@ impl PyInput {
         &self.inner.data_type
     }
 
+    /// Return a dictionary representation for serialization.
     fn to_dict(&self) -> PyResult<Py<PyAny>> {
         Python::attach(|py| {
             let dict = PyDict::new(py);
@@ -199,6 +200,7 @@ impl PyOutput {
         })
     }
 
+    /// Set the confidence and return this instance.
     fn with_confidence<'a>(mut slf: PyRefMut<'a, Self>, confidence: f64) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_confidence(confidence);
         slf
@@ -226,6 +228,7 @@ impl PyOutput {
         self.inner.confidence
     }
 
+    /// Return a dictionary representation for serialization.
     fn to_dict(&self) -> PyResult<Py<PyAny>> {
         Python::attach(|py| {
             let dict = PyDict::new(py);
@@ -253,11 +256,13 @@ impl PyModelParameters {
         }
     }
 
+    /// Set the provider and return this instance.
     fn with_provider<'a>(mut slf: PyRefMut<'a, Self>, provider: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_provider(provider);
         slf
     }
 
+    /// Set the parameter and return this instance.
     fn with_parameter<'a>(
         mut slf: PyRefMut<'a, Self>,
         key: String,
@@ -305,11 +310,13 @@ impl PyHardwareMetadata {
         }
     }
 
+    /// Set the provider and return this instance.
     fn with_provider<'a>(mut slf: PyRefMut<'a, Self>, provider: String) -> PyRefMut<'a, Self> {
         slf.inner.provider = provider;
         slf
     }
 
+    /// Set the vram and return this instance.
     fn with_vram<'a>(mut slf: PyRefMut<'a, Self>, vram_gb: f32) -> PyRefMut<'a, Self> {
         slf.inner.vram_gb = vram_gb;
         slf
@@ -331,6 +338,7 @@ impl PyExecutionContext {
         }
     }
 
+    /// Set the runtime version and return this instance.
     fn with_runtime_version<'a>(
         mut slf: PyRefMut<'a, Self>,
         version: String,
@@ -339,6 +347,7 @@ impl PyExecutionContext {
         slf
     }
 
+    /// Set the dependency and return this instance.
     fn with_dependency<'a>(
         mut slf: PyRefMut<'a, Self>,
         name: String,
@@ -348,11 +357,13 @@ impl PyExecutionContext {
         slf
     }
 
+    /// Set the random seed and return this instance.
     fn with_random_seed<'a>(mut slf: PyRefMut<'a, Self>, seed: i64) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_random_seed(seed);
         slf
     }
 
+    /// Set the env var and return this instance.
     fn with_env_var<'a>(
         mut slf: PyRefMut<'a, Self>,
         key: String,
@@ -410,11 +421,13 @@ impl PyDecisionSnapshot {
         }
     }
 
+    /// Add the input and return this instance.
     fn add_input<'a>(mut slf: PyRefMut<'a, Self>, input: PyRef<'a, PyInput>) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().add_input(input.inner.clone());
         slf
     }
 
+    /// Add the output and return this instance.
     fn add_output<'a>(
         mut slf: PyRefMut<'a, Self>,
         output: PyRef<'a, PyOutput>,
@@ -423,6 +436,7 @@ impl PyDecisionSnapshot {
         slf
     }
 
+    /// Set the model parameters and return this instance.
     fn with_model_parameters<'a>(
         mut slf: PyRefMut<'a, Self>,
         params: PyRef<'a, PyModelParameters>,
@@ -434,6 +448,7 @@ impl PyDecisionSnapshot {
         slf
     }
 
+    /// Set the scorecard and return this instance.
     fn with_scorecard<'a>(
         mut slf: PyRefMut<'a, Self>,
         scorecard: PyRef<'a, PyScorecard>,
@@ -442,6 +457,7 @@ impl PyDecisionSnapshot {
         slf
     }
 
+    /// Set the agent and return this instance.
     fn with_agent<'a>(
         mut slf: PyRefMut<'a, Self>,
         agent: PyRef<'a, PyAgentMetadata>,
@@ -450,6 +466,7 @@ impl PyDecisionSnapshot {
         slf
     }
 
+    /// Set the hardware and return this instance.
     fn with_hardware<'a>(
         mut slf: PyRefMut<'a, Self>,
         hardware: PyRef<'a, PyHardwareMetadata>,
@@ -458,21 +475,25 @@ impl PyDecisionSnapshot {
         slf
     }
 
+    /// Add the tag and return this instance.
     fn add_tag<'a>(mut slf: PyRefMut<'a, Self>, key: String, value: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().add_tag(key, value);
         slf
     }
 
+    /// Set the module and return this instance.
     fn with_module<'a>(mut slf: PyRefMut<'a, Self>, module: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_module(module);
         slf
     }
 
+    /// Set the execution time and return this instance.
     fn with_execution_time<'a>(mut slf: PyRefMut<'a, Self>, ms: f64) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_execution_time(ms);
         slf
     }
 
+    /// Set the error and return this instance.
     fn with_error<'a>(
         mut slf: PyRefMut<'a, Self>,
         error: String,
@@ -616,6 +637,7 @@ impl PySnapshot {
         })
     }
 
+    /// Add the decision and return this instance.
     fn add_decision<'a>(
         mut slf: PyRefMut<'a, Self>,
         decision: PyRef<'a, PyDecisionSnapshot>,
@@ -663,26 +685,31 @@ impl PySnapshotQuery {
         }
     }
 
+    /// Set the function name and return this instance.
     fn with_function_name<'a>(mut slf: PyRefMut<'a, Self>, name: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_function_name(name);
         slf
     }
 
+    /// Set the module name and return this instance.
     fn with_module_name<'a>(mut slf: PyRefMut<'a, Self>, name: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_module_name(name);
         slf
     }
 
+    /// Set the limit and return this instance.
     fn with_limit<'a>(mut slf: PyRefMut<'a, Self>, limit: usize) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_limit(limit);
         slf
     }
 
+    /// Set the offset and return this instance.
     fn with_offset<'a>(mut slf: PyRefMut<'a, Self>, offset: usize) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_offset(offset);
         slf
     }
 
+    /// Set the tag and return this instance.
     fn with_tag<'a>(mut slf: PyRefMut<'a, Self>, key: String, value: String) -> PyRefMut<'a, Self> {
         slf.inner = slf.inner.clone().with_tag(key, value);
         slf

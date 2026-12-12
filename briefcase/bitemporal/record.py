@@ -137,6 +137,7 @@ class BitemporalRecord:
     # ------------------------------------------------------------------
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         d = asdict(self)
         d["valid_time"] = self.valid_time.isoformat()
         d["transaction_time"] = self.transaction_time.isoformat()
@@ -144,6 +145,7 @@ class BitemporalRecord:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "BitemporalRecord":
+        """Reconstruct the object from its dictionary representation."""
         return cls(
             record_id=d["record_id"],
             key=d["key"],

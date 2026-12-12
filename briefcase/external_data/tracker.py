@@ -97,10 +97,12 @@ class Snapshot:
     storage_error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return {k: v for k, v in asdict(self).items() if v is not None}
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "Snapshot":
+        """Reconstruct the object from its dictionary representation."""
         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
 
@@ -122,6 +124,7 @@ class DriftReport:
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return asdict(self)
 
 

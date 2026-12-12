@@ -96,6 +96,7 @@ class FixedWindowQuotaStore:
         ctx: Any = None,
         now: Optional[float] = None,
     ) -> QuotaDecision:
+        """Check and reserve capacity in the tenant's current quota window."""
         parsed = _parse_policy(policy)
         if parsed is None:
             logger.warning(
@@ -149,6 +150,7 @@ class FixedWindowQuotaStore:
         ctx: Any = None,
         now: Optional[float] = None,
     ) -> None:
+        """Record when this tenant can resume requests."""
         try:
             ts = _wall_now() if now is None else float(now)
             with self._lock:

@@ -72,6 +72,7 @@ class EmbeddingBatch:
     source_commit: str
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         d = asdict(self)
         d["created_at"] = self.created_at.isoformat()
         # Don't serialize full embeddings to JSON (too large)
@@ -120,16 +121,19 @@ class EmbeddingManifest:
     upload_error: Optional[str] = field(default=None, compare=False)
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         d = asdict(self)
         d.pop("uploaded", None)
         d.pop("upload_error", None)
         return d
 
     def to_json(self) -> str:
+        """Serialize this value to JSON."""
         return json.dumps(self.to_dict(), sort_keys=True, indent=2)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "EmbeddingManifest":
+        """Reconstruct the object from its dictionary representation."""
         skip = ("uploaded", "upload_error")
         return cls(**{
             k: v for k, v in d.items()
@@ -138,6 +142,7 @@ class EmbeddingManifest:
 
     @classmethod
     def from_json(cls, s: str) -> "EmbeddingManifest":
+        """Parse a JSON representation into a new instance."""
         return cls.from_dict(json.loads(s))
 
     @property
@@ -175,6 +180,7 @@ class InvalidationReport:
     target_ref: Optional[str] = None      # ref compared to
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return {k: v for k, v in asdict(self).items() if v is not None}
 
 

@@ -130,6 +130,7 @@ class Ed25519Signer:
         self.key_id = keys.key_id(self.public_jwk["x"])
 
     def sign(self, message: bytes) -> Dict[str, Any]:
+        """Sign the supplied content with the configured key."""
         if len(message) == 32:
             value = keys.sign_digest(self._seed, message.hex())
         else:  # pragma: no cover - bundles always sign a 32-byte digest
@@ -209,12 +210,14 @@ class KmsSigner:
         return self._client
 
     def sign_raw(self, message: bytes) -> bytes:
+        """Sign the supplied bytes directly."""
         resp = self._kms().sign(
             KeyId=self.key_id, Message=message, MessageType="RAW", SigningAlgorithm=self.algorithm,
         )
         return bytes(resp["Signature"])
 
     def sign(self, message: bytes) -> Dict[str, Any]:
+        """Sign the supplied content with the configured key."""
         return {
             "type": self.type,
             "algorithm": self.algorithm,

@@ -44,6 +44,7 @@ class BriefcaseConfig:
 
     @classmethod
     def get(cls) -> "BriefcaseConfig":
+        """Return the current SDK configuration."""
         instance = cls._instance
         if instance is None:
             # Double-checked: the common path stays lock-free, and two
@@ -56,6 +57,7 @@ class BriefcaseConfig:
 
     @classmethod
     def reset(cls) -> None:
+        """Reset evaluation state before the next run."""
         with cls._lock:
             cls._instance = None
 

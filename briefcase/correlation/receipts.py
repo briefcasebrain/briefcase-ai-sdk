@@ -344,6 +344,7 @@ class PreparedEvent:
         _encode(value)  # Validate the parsed value but preserve the saved wire bytes for redelivery.
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return json.loads(self.payload)
 
 
@@ -364,6 +365,7 @@ class ExecutionAttempt:
 
     @classmethod
     def from_event(cls, event: PreparedEvent) -> ExecutionAttempt:
+        """Build a prepared event from the supplied event data."""
         data = event.to_dict()
         return cls(data["workflow_id"], data["step_id"], data["attempt_id"])
 
@@ -376,6 +378,7 @@ class ExecutionAttempt:
         return PreparedEvent(_encode(data))
 
     def offer(self, recipient_id: str, parents: Optional[list[Dict[str, str]]] = None) -> PreparedEvent:
+        """Prepare a handoff for a recipient without sending it."""
         fields: Dict[str, Any] = {"handoff_id": str(uuid4()), "recipient_id": recipient_id}
         if parents is not None:
             fields["parents"] = parents
@@ -391,6 +394,7 @@ class ExecutionAttempt:
 
     def artifact(self, artifact_ref: str, artifact_revision: str, data: bytes, *,
                  kind: str = "artifact", tracker_refs: Optional[list[str]] = None) -> PreparedEvent:
+        """Prepare an artifact event for a revision. Unsupported kinds raise ValueError."""
         if kind not in {"artifact", "result", "import"}:
             raise ValueError("Expected artifact, result or import")
         fields: Dict[str, Any] = dict(receipt_id=str(uuid4()), artifact_ref=artifact_ref,
@@ -420,6 +424,7 @@ class ExecutionAttempt:
 
 
 def current_attempt() -> Optional[ExecutionAttempt]:
+    """Return the execution attempt in the current context."""
     return _attempt.get()
 
 
@@ -471,14 +476,18 @@ class ReceiptClient:
         return result
 
     def send(self, event: PreparedEvent) -> Dict[str, Any]:
+        """Submit a prepared event to the receipt service."""
         return self._call("POST", "/v1/workflow-events", event.payload.encode("utf-8"))
 
     def lookup(self, receipt_id: str) -> Dict[str, Any]:
+        """Fetch a receipt by its identifier."""
         return self._call("GET", "/v1/execution-receipts/" + _identifier(receipt_id))
 
     def verify(self, receipt_id: str) -> Dict[str, Any]:
+        """Request server verification of the receipt by ID."""
         return self._call("POST", "/v1/execution-receipts/" + _identifier(receipt_id) + "/verify", b"{}")
 
     def put_object(self, artifact_ref: str, artifact_revision: str, data: bytes) -> Dict[str, Any]:
+        """Upload the bytes for a specific artifact revision."""
         path = "/v1/evidence-objects/" + _identifier(artifact_ref) + "/" + _identifier(artifact_revision)
         return self._call("PUT", path, data, "application/octet-stream")

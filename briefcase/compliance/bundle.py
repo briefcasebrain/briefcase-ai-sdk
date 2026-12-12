@@ -83,6 +83,7 @@ class BundleRecord:
     proof: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         out: Dict[str, Any] = {"role": self.role, "record": self.record}
         if self.entry is not None:
             out["entry"] = self.entry

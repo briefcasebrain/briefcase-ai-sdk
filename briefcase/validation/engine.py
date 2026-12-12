@@ -30,19 +30,25 @@ tracer = trace.get_tracer(__name__) if HAS_OTEL else None
 @runtime_checkable
 class Extractor(Protocol):
     """Protocol for reference extractors."""
-    def extract(self, prompt: str) -> list: ...
+    def extract(self, prompt: str) -> list:
+        """Extract references for validation."""
+        ...
 
 
 @runtime_checkable
 class Resolver(Protocol):
     """Protocol for reference resolvers."""
-    def resolve_all(self, references: list) -> list: ...
+    def resolve_all(self, references: list) -> list:
+        """Resolve the supplied references for validation."""
+        ...
 
 
 @runtime_checkable
 class SemanticValidatorProtocol(Protocol):
     """Protocol for semantic validators."""
-    def validate_semantic(self, prompt: str, references: list) -> list: ...
+    def validate_semantic(self, prompt: str, references: list) -> list:
+        """Check the meaning of the supplied content for validation errors."""
+        ...
 
 
 class PromptValidationEngine:

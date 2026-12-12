@@ -60,6 +60,7 @@ impl PyBufferedBackend {
         self.inner.pending()
     }
 
+    /// Read a snapshot by ID. A missing snapshot raises an exception.
     fn load(&self, snapshot_id: String) -> PyResult<PySnapshot> {
         self.inner
             .load(&snapshot_id)
@@ -88,10 +89,12 @@ impl PyBufferedBackend {
         })
     }
 
+    /// Delete the specified ID and report whether an entry was removed.
     fn delete(&self, id: String) -> PyResult<bool> {
         self.inner.delete(&id).block_on_python()
     }
 
+    /// Return whether the storage backend is healthy.
     fn health_check(&self) -> PyResult<bool> {
         self.inner.health_check().block_on_python()
     }
@@ -269,6 +272,7 @@ impl PySqliteBackend {
         json_to_py(py, &report)
     }
 
+    /// Create a SQLite store whose contents last only for this connection.
     #[classmethod]
     #[pyo3(signature = (append_only=false))]
     fn in_memory(_cls: &Bound<'_, pyo3::types::PyType>, append_only: bool) -> PyResult<Self> {
@@ -285,14 +289,17 @@ impl PySqliteBackend {
         self.inner.is_append_only()
     }
 
+    /// Persist a snapshot and return its ID.
     fn save(&self, snapshot: PyRef<PySnapshot>) -> PyResult<String> {
         self.inner.save(&snapshot.inner).block_on_python()
     }
 
+    /// Persist a decision and return its ID.
     fn save_decision(&self, decision: PyRef<PyDecisionSnapshot>) -> PyResult<String> {
         self.inner.save_decision(&decision.inner).block_on_python()
     }
 
+    /// Read a snapshot by ID. A missing snapshot raises an exception.
     fn load(&self, snapshot_id: String) -> PyResult<PySnapshot> {
         self.inner
             .load(&snapshot_id)
@@ -300,6 +307,7 @@ impl PySqliteBackend {
             .map(|s| PySnapshot { inner: s })
     }
 
+    /// Read a decision by ID. A missing decision raises an exception.
     fn load_decision(&self, decision_id: String) -> PyResult<PyDecisionSnapshot> {
         self.inner
             .load_decision(&decision_id)
@@ -307,6 +315,7 @@ impl PySqliteBackend {
             .map(|d| PyDecisionSnapshot { inner: d })
     }
 
+    /// Return snapshots matching the supplied query.
     fn query(&self, query: PyRef<PySnapshotQuery>) -> PyResult<Py<PyAny>> {
         let snapshots = self.inner.query(query.inner.clone()).block_on_python()?;
         Python::attach(|py| {
@@ -318,9 +327,11 @@ impl PySqliteBackend {
         })
     }
 
+    /// Delete the specified ID and report whether an entry was removed.
     fn delete(&self, id: String) -> PyResult<bool> {
         self.inner.delete(&id).block_on_python()
     }
+    /// Return whether the storage backend is healthy.
     fn health_check(&self) -> PyResult<bool> {
         self.inner.health_check().block_on_python()
     }

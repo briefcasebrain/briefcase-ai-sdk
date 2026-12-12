@@ -114,6 +114,7 @@ class PolicyVersion:
     def select(
         self, context: Dict[str, Any]
     ) -> "PolicyEvaluationResult":
+        """Return the first matching rule choice or the policy fallback."""
         for rule in self.rules:
             if rule.matches(context):
                 return PolicyEvaluationResult(
@@ -132,6 +133,7 @@ class PolicyVersion:
         )
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return {
             "policy_id": self.policy_id,
             "version": self.version,
@@ -142,6 +144,7 @@ class PolicyVersion:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "PolicyVersion":
+        """Reconstruct the object from its dictionary representation."""
         return cls(
             policy_id=d["policy_id"],
             version=d["version"],
@@ -264,6 +267,7 @@ class PolicyRegistry:
         return PolicyVersion.from_dict(record.value)
 
     def history(self, policy_id: str) -> List[PolicyVersion]:
+        """Retrieve the versions recorded for a key."""
         records = self._store.history(f"{self._KEY_PREFIX}{policy_id}")
         return [PolicyVersion.from_dict(r.value) for r in records]
 
@@ -329,6 +333,7 @@ class AgentRoutingDecision:
         decision_id: Optional[str] = None,
         decided_at: Optional[datetime] = None,
     ) -> "AgentRoutingDecision":
+        """Build a routing decision from the evaluation result."""
         return cls(
             decision_id=decision_id or str(uuid.uuid4()),
             use_case=use_case,
@@ -344,6 +349,7 @@ class AgentRoutingDecision:
         )
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         d = asdict(self)
         d["decided_at"] = self.decided_at.isoformat()
         return d

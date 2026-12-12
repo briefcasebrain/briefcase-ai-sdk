@@ -175,6 +175,7 @@ class ExaminerBundle:
     # ------------------------------------------------------------------
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         return {
             "schema_version": self.schema_version,
             "decision": self.decision,
@@ -186,10 +187,12 @@ class ExaminerBundle:
         }
 
     def to_json(self, *, indent: Optional[int] = None) -> str:
+        """Serialize this value to JSON."""
         return dumps_sorted(self.to_dict(), indent=indent)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "ExaminerBundle":
+        """Reconstruct the object from its dictionary representation."""
         return cls(
             decision=d["decision"],
             policy=d.get("policy"),
@@ -202,6 +205,7 @@ class ExaminerBundle:
 
     @classmethod
     def from_json(cls, s: str) -> "ExaminerBundle":
+        """Parse a JSON representation into a new instance."""
         return cls.from_dict(json.loads(s))
 
     # ------------------------------------------------------------------

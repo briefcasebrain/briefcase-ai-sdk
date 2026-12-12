@@ -29,6 +29,11 @@ jobs:
       - name: Version targets are reconciled
         run: python scripts/version_sync.py check
 
+      - name: Check private documentation gate attestation
+        env:
+          DOCUMENTATION_RELEASE: ${{ vars.DOCUMENTATION_RELEASE }}
+        run: python scripts/check_documentation_attestation.py
+
       - name: Tag matches the version
         if: github.event_name == 'push'
         run: |

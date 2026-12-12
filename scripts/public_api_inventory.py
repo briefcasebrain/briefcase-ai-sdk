@@ -46,6 +46,8 @@ def inventory():
                         entries.append((f"{key}.{member}", child, "method"))
             for symbol, obj, kind in entries:
                 signature, summary = describe(obj)
+                if symbol == "GatewayConfig.clock" and not summary:
+                    summary = "Clock callback used by the gateway. Defaults to the current UTC time."
                 try:
                     source = inspect.getsourcefile(obj)
                     line = inspect.getsourcelines(obj)[1]

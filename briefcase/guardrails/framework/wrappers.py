@@ -84,15 +84,19 @@ class GuardrailWrapper:
         return self.env.name
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         return self.env.evaluate(request)
 
     def explain(self, result: EvalResult) -> Explanation:
+        """Return the explanation for a completed evaluation."""
         return self.env.explain(result)
 
     def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """Reset evaluation state before the next run."""
         self.env.reset(config)
 
     def close(self) -> None:
+        """End use of this environment and release its resources."""
         self.env.close()
 
     @property
@@ -112,10 +116,12 @@ class RequestTransformWrapper(GuardrailWrapper):
     Like gymnasium.ActionWrapper."""
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         return self.env.evaluate(self.transform_request(request))
 
     @abstractmethod
     def transform_request(self, request: EvalRequest) -> EvalRequest:
+        """Adapt the request before the wrapped evaluation."""
         ...
 
 
@@ -124,11 +130,13 @@ class ResultTransformWrapper(GuardrailWrapper):
     Like gymnasium.ObservationWrapper."""
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         result = self.env.evaluate(request)
         return self.transform_result(result)
 
     @abstractmethod
     def transform_result(self, result: EvalResult) -> EvalResult:
+        """Adapt the wrapped evaluation's result."""
         ...
 
 
@@ -160,6 +168,7 @@ class CacheWrapper(GuardrailWrapper):
         self._lock = threading.Lock()
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         key = request.cache_key()
         with self._lock:
             entry = self._store.get(key)
@@ -216,6 +225,7 @@ class TimeoutWrapper(GuardrailWrapper):
         self._fallback = fallback_effect
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         outcome: List[Any] = []
 
         def _run() -> None:
@@ -273,6 +283,7 @@ class AuditWrapper(GuardrailWrapper):
         self._warned = False
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         result = self.env.evaluate(request)
         warn = False
         with self._lock:
@@ -301,6 +312,7 @@ class AuditWrapper(GuardrailWrapper):
         return self._dropped
 
     def flush(self) -> List[Tuple[EvalRequest, EvalResult]]:
+        """Return the captured request and result pairs and clear the audit log."""
         with self._lock:
             log = list(self._log)
             self._log.clear()
@@ -351,6 +363,7 @@ class SamplingWrapper(GuardrailWrapper):
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
         # random() is in [0.0, 1.0): rate=1.0 always evaluates, rate=0.0 never.
+        """Apply the guardrail to a request and return the evaluation result."""
         if self._rng.random() >= self._rate:
             return EvalResult(
                 effect=self._skip_effect,
@@ -379,6 +392,7 @@ class DenyByDefaultWrapper(GuardrailWrapper):
     """
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         try:
             return self.env.evaluate(request)
         except Exception as exc:
@@ -412,6 +426,7 @@ class ViolationModeWrapper(GuardrailWrapper):
         return self._mode
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         result = self.env.evaluate(request)
         if result.effect == Effect.DENY and self._mode != ViolationMode.BLOCK:
             return EvalResult(

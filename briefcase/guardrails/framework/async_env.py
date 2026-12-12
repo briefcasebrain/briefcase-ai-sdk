@@ -64,15 +64,19 @@ class AsyncGuardrailEnv(Protocol):
         ...
 
     async def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         ...
 
     async def explain(self, result: EvalResult) -> Explanation:
+        """Return the explanation for a completed evaluation."""
         ...
 
     async def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """Reset evaluation state before the next run."""
         ...
 
     async def close(self) -> None:
+        """End use of this environment and release its resources."""
         ...
 
 
@@ -103,16 +107,20 @@ class SyncAdapter:
         return self._env.name
 
     async def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         if not self._run_in_thread:
             return self._env.evaluate(request)
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._env.evaluate, request)
 
     async def explain(self, result: EvalResult) -> Explanation:
+        """Return the explanation for a completed evaluation."""
         return self._env.explain(result)
 
     async def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """Reset evaluation state before the next run."""
         self._env.reset(config)
 
     async def close(self) -> None:
+        """End use of this environment and release its resources."""
         self._env.close()

@@ -38,13 +38,21 @@ class BitemporalStore(Protocol):
       and no ``valid_time`` clamp.
     """
 
-    def append(self, record: BitemporalRecord) -> None: ...
+    def append(self, record: BitemporalRecord) -> None:
+        """Append one entry to the store."""
+        ...
 
-    def append_many(self, records: Iterable[BitemporalRecord]) -> None: ...
+    def append_many(self, records: Iterable[BitemporalRecord]) -> None:
+        """Append the supplied records in iteration order."""
+        ...
 
-    def history(self, key: str) -> List[BitemporalRecord]: ...
+    def history(self, key: str) -> List[BitemporalRecord]:
+        """Retrieve the versions recorded for a key."""
+        ...
 
-    def latest(self, key: str) -> Optional[BitemporalRecord]: ...
+    def latest(self, key: str) -> Optional[BitemporalRecord]:
+        """Return the latest visible version for the requested key."""
+        ...
 
     def as_of(
         self,
@@ -52,9 +60,13 @@ class BitemporalStore(Protocol):
         *,
         transaction_time: Optional[datetime] = None,
         valid_time: Optional[datetime] = None,
-    ) -> Optional[BitemporalRecord]: ...
+    ) -> Optional[BitemporalRecord]:
+        """Look up the version visible at the requested time."""
+        ...
 
-    def keys(self) -> List[str]: ...
+    def keys(self) -> List[str]:
+        """List the keys visible to this reader."""
+        ...
 
 
 class DuplicateValueError(ValueError):
@@ -75,7 +87,9 @@ class UniqueAppendStore(Protocol):
     are one atomic step for every writer the store serializes.
     """
 
-    def append_unique(self, record: BitemporalRecord, *, value_field: str) -> None: ...
+    def append_unique(self, record: BitemporalRecord, *, value_field: str) -> None:
+        """Append a new entry subject to the store's uniqueness constraint."""
+        ...
 
 
 def _unique_value(record: BitemporalRecord, value_field: str) -> str:
@@ -174,10 +188,12 @@ class InMemoryBitemporalStore:
     # ------------------------------------------------------------------
 
     def append(self, record: BitemporalRecord) -> None:
+        """Append one entry to the store."""
         with _WRITES:
             _insert_into(self._rows, record)
 
     def append_many(self, records: Iterable[BitemporalRecord]) -> None:
+        """Append the supplied records in iteration order."""
         for r in records:
             self.append(r)
 
@@ -197,9 +213,11 @@ class InMemoryBitemporalStore:
     # ------------------------------------------------------------------
 
     def history(self, key: str) -> List[BitemporalRecord]:
+        """Retrieve the versions recorded for a key."""
         return list(self._rows.get(key, ()))
 
     def latest(self, key: str) -> Optional[BitemporalRecord]:
+        """Return the latest visible version for the requested key."""
         return self.as_of(key)
 
     def as_of(
@@ -209,6 +227,7 @@ class InMemoryBitemporalStore:
         transaction_time: Optional[datetime] = None,
         valid_time: Optional[datetime] = None,
     ) -> Optional[BitemporalRecord]:
+        """Look up the version visible at the requested time."""
         bucket = self._rows.get(key)
         if not bucket:
             return None
@@ -244,6 +263,7 @@ class InMemoryBitemporalStore:
         return max(candidates, key=sort_key)
 
     def keys(self) -> List[str]:
+        """List the keys visible to this reader."""
         return list(self._rows.keys())
 
     # Convenience helpers used by AsOfView and tests.

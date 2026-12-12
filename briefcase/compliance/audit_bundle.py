@@ -51,6 +51,7 @@ class Selection:
     until: Optional[datetime] = None
 
     def to_dict(self) -> Dict[str, Optional[str]]:
+        """Return a dictionary representation for serialization."""
         return {
             "session": self.session,
             "workflow": self.workflow,
@@ -60,6 +61,7 @@ class Selection:
         }
 
     def is_empty(self) -> bool:
+        """Return whether the selection has no results."""
         return not any(self.to_dict().values())
 
 

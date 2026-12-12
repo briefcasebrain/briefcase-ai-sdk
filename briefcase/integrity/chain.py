@@ -261,6 +261,7 @@ class HashChainAppender:
         supersedes: Optional[str] = None,
         max_attempts: int = 32,
     ) -> HashChainEntry:
+        """Add one row to the batch."""
         payload_hash = compute_payload_hash(payload, self._hash_scheme)
         last_conflict: Optional[ChainConflictError] = None
         for attempt in range(max_attempts):

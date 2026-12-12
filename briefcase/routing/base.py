@@ -13,4 +13,6 @@ class RoutingDecision:
 
 class BaseRouter(ABC):
     @abstractmethod
-    async def route(self, decision_context: Any) -> RoutingDecision: ...
+    async def route(self, decision_context: Any) -> RoutingDecision:
+        """Choose a destination for the supplied decision."""
+        ...

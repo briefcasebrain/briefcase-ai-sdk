@@ -104,6 +104,7 @@ class AsOfView:
     # ------------------------------------------------------------------
 
     def latest(self, key: str) -> Optional[BitemporalRecord]:
+        """Return the latest visible version for the requested key."""
         return self._store.as_of(
             key, transaction_time=self._tx, valid_time=self._vt
         )
@@ -116,6 +117,7 @@ class AsOfView:
         valid_time: Optional[datetime] = None,
     ) -> Optional[BitemporalRecord]:
         # Caller-supplied clamps narrow further; they must not widen.
+        """Look up the version visible at the requested time."""
         tx = _as_aware(transaction_time) if transaction_time is not None else self._tx
         vt = _as_aware(valid_time) if valid_time is not None else self._vt
         if self._tx is not None and tx is not None and not _at_or_before(tx, self._tx):
@@ -125,6 +127,7 @@ class AsOfView:
         return self._store.as_of(key, transaction_time=tx, valid_time=vt)
 
     def history(self, key: str) -> List[BitemporalRecord]:
+        """Retrieve the versions recorded for a key."""
         rows = self._store.history(key)
         return [
             r for r in rows
@@ -134,6 +137,7 @@ class AsOfView:
 
     def keys(self) -> List[str]:
         # A key is visible only if at least one of its rows is visible.
+        """List the keys visible to this reader."""
         visible: List[str] = []
         for k in self._store.keys():
             if self.history(k):
@@ -145,10 +149,12 @@ class AsOfView:
     # ------------------------------------------------------------------
 
     def append(self, record: BitemporalRecord) -> None:
+        """Raise AsOfViewWriteError because this historical view is read-only."""
         raise AsOfViewWriteError(
             "AsOfView is read-only. Writes would leak post-as-of "
             "knowledge into a view of the past."
         )
 
     def append_many(self, records: Iterable[BitemporalRecord]) -> None:
+        """Raise AsOfViewWriteError because this historical view is read-only."""
         raise AsOfViewWriteError("AsOfView is read-only.")

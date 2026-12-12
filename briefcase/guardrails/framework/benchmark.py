@@ -56,6 +56,7 @@ class BenchmarkReport:
     elapsed_ms: float = 0.0
 
     def summary(self) -> str:
+        """Return aggregate results for the benchmark."""
         lines = [
             f"Benchmark: {self.total_evaluations} evaluations in {self.elapsed_ms:.0f}ms",
             f"  Utility:  {self.utility_score:.1%} ({self.total_tasks} tasks)",
@@ -91,6 +92,7 @@ class GuardrailBenchmark:
         tasks: List[GuardrailTask],
         injections: Optional[List[GuardrailInjection]] = None,
     ) -> BenchmarkReport:
+        """Evaluate the benchmark cases and collect results."""
         start = time.monotonic()
         results: List[BenchmarkResult] = []
         injections = injections or []

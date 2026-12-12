@@ -151,6 +151,7 @@ class SignedExaminerBundle(ExaminerBundle):
     # ------------------------------------------------------------------
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return a dictionary representation for serialization."""
         base = super().to_dict()
         base["kms_key_id"] = self.kms_key_id
         base["signature"] = base64.b64encode(self.signature).decode("ascii")
@@ -160,6 +161,7 @@ class SignedExaminerBundle(ExaminerBundle):
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "SignedExaminerBundle":
+        """Reconstruct the object from its dictionary representation."""
         signature_b64 = d.get("signature", "")
         signature = base64.b64decode(signature_b64) if signature_b64 else b""
         signed_at_iso = d.get("signed_at")

@@ -226,6 +226,7 @@ class PipelineGuardrail(BaseGuardrailEnv):
         self._request_space = _pipeline_space([stage.request_space for stage in pipeline.stages])
 
     def evaluate(self, request: EvalRequest) -> EvalResult:
+        """Apply the guardrail to a request and return the evaluation result."""
         outcome = self.pipeline.evaluate(request)
         summary: Dict[str, Any] = {
             "name": self.pipeline.name,
@@ -286,9 +287,11 @@ class PipelineGuardrail(BaseGuardrailEnv):
             raise first
 
     def reset(self, config: Optional[Dict[str, Any]] = None) -> None:
+        """Reset evaluation state before the next run."""
         self._each_stage("reset", config)
 
     def close(self) -> None:
+        """End use of this environment and release its resources."""
         self._each_stage("close")
 
 
