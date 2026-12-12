@@ -45,6 +45,9 @@ class TestCostCalculator:
         ok_status = calculator.check_budget(50.0, 100.0)
         assert ok_status.status == "ok"
         assert ok_status.percent_used == 50.0
+        assert ok_status.alert_message == "Budget is 50% used - ok"
+        partial = calculator.check_budget(1.0, 3.0)
+        assert partial.to_dict()["alert_message"] == "Budget is 33.33% used - ok"
         assert ok_status.remaining_budget == 50.0
 
         warning_status = calculator.check_budget(85.0, 100.0)

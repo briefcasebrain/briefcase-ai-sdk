@@ -278,3 +278,34 @@ it("isolates asynchronous rejection reporting from delivery", async () => {
   expect(exporter.partialRejections).toBe(1);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("does not resend a successful POST when a custom body reader throws synchronously", async () => {
+  const fetch = vi.fn(async () => ({
+    status: 200, headers: new Headers(), text(): Promise<string> { throw new Error("body unavailable"); },
+  }));
+  const exporter = new HttpExporter("https://example.test", { fetch, backoffBaseMs: 0 });
+  expect(await exporter.exportBatch([record()], false)).toBe("sent");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("cancels an oversized acknowledgement before buffering the entire response", async () => {
+  const cancel = vi.fn();
+  const fetch = vi.fn(async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(1024 * 1024 + 1)); },
+    cancel,
+  })));
+  const exporter = new HttpExporter("https://example.test", { fetch });
+  expect(await exporter.exportBatch([record()], false)).toBe("sent");
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("honours a one-record HTTP batch even when several records arrive in the same tick", async () => {
+  const fetch = fakeHttp([200, 200]);
+  const pipeline = new Pipeline(new HttpExporter("https://example.test", { fetch, batchSize: 1 }));
+  pipeline.enqueue(record());
+  pipeline.enqueue(record());
+  await pipeline.flush();
+  await pipeline.close();
+  expect(fetch.sent.map(request => request.body)).toEqual([{ records: [record()] }, { records: [record()] }]);
+});

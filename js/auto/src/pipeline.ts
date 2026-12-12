@@ -99,7 +99,8 @@ export class Pipeline {
   }
 
   private async drain(final: boolean): Promise<void> {
-    const size = Math.max(1, this.exporter.batchSize === 1 ? Number.MAX_SAFE_INTEGER : this.exporter.batchSize);
+    const requested = this.exporter.batchSize;
+    const size = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
     while (this.queue.length > 0) {
       const batch = this.queue.splice(0, size);
       let result: ExportResult;

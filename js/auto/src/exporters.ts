@@ -184,6 +184,34 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+// The status settles delivery. Reading diagnostics must neither retry a
+// successful POST nor buffer an unbounded collector response.
+async function acknowledgement(response: Awaited<ReturnType<FetchLike>>): Promise<string> {
+  const limit = 1024 * 1024;
+  if (!(response instanceof Response) || !response.body) {
+    // Custom FetchLike implementations may expose only text().
+    const text = await response.text();
+    return Buffer.byteLength(text) <= limit ? text : "";
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks, bytes).toString("utf8");
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        void reader.cancel().catch(() => {});
+        return "";
+      }
+      if (value.byteLength) chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 abstract class HttpTransport {
   protected readonly url: string;
   protected readonly logUrl: string;
@@ -251,11 +279,15 @@ abstract class HttpTransport {
           redirect: "manual",
           signal: AbortSignal.timeout(this.timeoutMs),
         });
-        const text = await response.text().catch(() => "");
         if (response.status >= 200 && response.status < 300) {
-          onOk?.(text);
+          try {
+            onOk?.(await acknowledgement(response));
+          } catch {
+            warn("Could not read collector acknowledgement after successful delivery.");
+          }
           return "sent";
         }
+        if (response instanceof Response) void response.body?.cancel().catch(() => {});
         problem = `HTTP ${response.status}`;
         retryAfter = response.headers.get("retry-after");
         if (!this.retryable(response.status)) {
@@ -307,7 +339,7 @@ export class HttpExporter extends HttpTransport implements Exporter {
   exportBatch(records: DecisionRecord[], final: boolean, onRejected?: (count: number) => void): Promise<ExportResult> {
     return this.post(JSON.stringify({ records }), records.length, final, (text) => {
       // Other HTTP destinations can return arbitrary successful responses.
-      if (!text || text.length > 1024 * 1024) return;
+      if (!text) return;
       let ack;
       try {
         ack = JSON.parse(text);

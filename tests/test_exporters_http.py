@@ -259,3 +259,16 @@ def test_mixed_acknowledgement(collector, reply, rejected):
     assert exp.partial_rejections == exp.dropped_records == rejected
     assert exp.sent_records == 3 - rejected
     assert exp.failed_batches == exp.pending == 0
+
+
+def test_close_continues_after_invalid_batch(collector):
+    exp = _exporter(collector, batch_size=2, max_retries=0)
+    collector.statuses = [503, 503, 422, 200]
+    for i in range(3):
+        _run(exp.export({"i": i}))
+    assert exp.pending == 3
+    _run(exp.close())
+    assert exp.pending == 0
+    assert exp.dropped_records == 2
+    assert exp.sent_records == 1
+    assert collector.requests[-1]["body"]["records"] == [{"i": 2}]

@@ -305,7 +305,7 @@ class HTTPExporter(BaseExporter):
 
     def _send_batch(self, batch: List[Any]) -> str:
         """Send one batch. Returns "sent", "retry" (transient failure after
-        all attempts) or "rejected" (non-retryable status)."""
+        all attempts), "invalid" (bad batch) or "rejected" (destination failure)."""
         body = json.dumps({"records": batch}, default=str).encode("utf-8")
         attempts = 1 + self._max_retries
         problem = ""
@@ -335,7 +335,7 @@ class HTTPExporter(BaseExporter):
                         "not retryable, batch dropped",
                         self._log_url, len(batch), problem,
                     )
-                    return "rejected"
+                    return "invalid" if status in (400, 413, 422) else "rejected"
             if attempt + 1 < attempts:
                 if self._sleep(self._retry_delay(attempt, retry_after)) is True:
                     break  # close() was called mid-backoff
@@ -357,8 +357,12 @@ class HTTPExporter(BaseExporter):
                 if outcome == "sent":
                     continue
                 self.failed_batches += 1
-                if outcome == "rejected":
+                if outcome in ("invalid", "rejected"):
                     self.dropped_records += len(batch)
+                    # A later batch can still be valid. Stop on destination-wide
+                    # failures such as revoked credentials, even during shutdown.
+                    if outcome == "invalid":
+                        continue
                 else:
                     # Only dropped once it has actually been delivered.
                     self._requeue(batch)
