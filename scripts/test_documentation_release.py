@@ -23,18 +23,29 @@ class ReleaseTests(unittest.TestCase):
         sdk = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         artifacts = [f"briefcase-ai-{p}-{version}.tgz" for p in ("auto", "controls", "runtime", "native")]
         artifacts += [f"briefcase_ai-{version}-test.whl", f"briefcase-core-{version}.crate"]
-        report = json.dumps({
-            "manifest": {"commits": {"app": "a"*40, "docs": "b"*40, "sdk": sdk},
-                         "version": version, "artifacts": dict.fromkeys(artifacts, "0"*64)},
-            "result": "passed", "logs": dict.fromkeys(("app", "docs", "consumers", "reference"), "1"*64),
-        })
-        env = dict(os.environ, DOCUMENTATION_APP_SHA="a"*40, DOCUMENTATION_DOCS_SHA="b"*40,
-                   DOCUMENTATION_RELEASE=json.dumps({"report": report,
-                       "report_sha256": hashlib.sha256(report.encode()).hexdigest()}))
+        report = json.dumps(
+            {
+                "manifest": {
+                    "commits": {"app": "a" * 40, "docs": "b" * 40, "sdk": sdk},
+                    "version": version,
+                    "artifacts": dict.fromkeys(artifacts, "0" * 64),
+                },
+                "result": "passed",
+                "logs": dict.fromkeys(("app", "docs", "consumers", "reference"), "1" * 64),
+            }
+        )
+        env = dict(
+            os.environ,
+            DOCUMENTATION_APP_SHA="a" * 40,
+            DOCUMENTATION_DOCS_SHA="b" * 40,
+            DOCUMENTATION_RELEASE=json.dumps(
+                {"report": report, "report_sha256": hashlib.sha256(report.encode()).hexdigest()}
+            ),
+        )
         command = [sys.executable, "scripts/check_documentation_attestation.py"]
         subprocess.run(command, cwd=ROOT, env=env, check=True)
         for name in ("DOCUMENTATION_APP_SHA", "DOCUMENTATION_DOCS_SHA"):
-            for wrong in ("", "c"*40):
+            for wrong in ("", "c" * 40):
                 result = subprocess.run(command, cwd=ROOT, env={**env, name: wrong}, capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(name, result.stderr)

@@ -39,13 +39,22 @@ PROPERTY_HELP = {
     "ReplayStats.average_execution_time_ms": "Average execution time in milliseconds.",
     "ReplayStats.total_execution_time_ms": "Combined execution time in milliseconds.",
     "DriftMetrics.consensus_confidence": "Confidence in the consensus output (high, medium, low or none).",
-    "ReplayResult.outputs_match": "Whether the replay matched the recorded output. Check status first because pending replays also return False.",
+    "ReplayResult.outputs_match": (
+        "Whether the replay matched the recorded "
+        "output. Check status first because pending replays also return False."
+    ),
     "BudgetStatus.status": "Budget alert level (ok, warning, critical or exceeded).",
     "BudgetStatus.percent_used": "Percentage of the budget spent, capped at 100. Half the budget returns 50.0.",
-    "BudgetStatus.remaining_budget": "Budget limit minus spend in US dollars. A negative amount indicates overspending.",
+    "BudgetStatus.remaining_budget": (
+        "Budget limit minus spend in US "
+        "dollars. A negative amount indicates overspending."
+    ),
     "BudgetStatus.budget_limit": "Budget in US dollars supplied to check_budget.",
     "BudgetStatus.current_spend": "Spend in US dollars supplied to check_budget.",
-    "CostEstimate.cost_per_token": "Total cost divided by the combined input and output token count, or zero for no tokens.",
+    "CostEstimate.cost_per_token": (
+        "Total cost divided by the combined "
+        "input and output token count, or zero for no tokens."
+    ),
     "CostEstimate.input_tokens": "Number of input tokens used in the estimate.",
     "CostEstimate.output_tokens": "Number of output tokens used in the estimate.",
     "DriftMetrics.agreement_rate": "Fraction of outputs in the largest group of similar responses.",
@@ -61,9 +70,11 @@ PROPERTY_HELP = {
     "SanitizationResult.has_redactions": "True if the sanitizer replaced at least one match.",
     "Sanitizer.enabled": "True when the sanitizer is enabled.",
     "BudgetStatus.alert_message": "Message describing the current budget alert.",
-    **{f"{owner}.{member}": f"{label} for this {owner.lower()}."
-       for owner in ("Input", "Output")
-       for member, label in (("name", "Name"), ("data_type", "Recorded data type"), ("value", "Recorded value"))},
+    **{
+        f"{owner}.{member}": f"{label} for this {owner.lower()}."
+        for owner in ("Input", "Output")
+        for member, label in (("name", "Name"), ("data_type", "Recorded data type"), ("value", "Recorded value"))
+    },
     "OTelExporter.protocol": "Protocol selected for span delivery.",
     "OTelExporter.span_exporter": "Underlying exporter that receives the generated spans.",
     "AsOfView.transaction_time": "Cutoff for when the store learned a fact.",
@@ -100,8 +111,11 @@ def inventory():
         page = suffix.split(".")[-1]
         exports = getattr(module, "__all__", None)
         if exports is None:
-            exports = [k for k, v in vars(module).items() if not k.startswith("_") and
-                       (suffix != "auto" or getattr(v, "__module__", None) == name)]
+            exports = [
+                k
+                for k, v in vars(module).items()
+                if not k.startswith("_") and (suffix != "auto" or getattr(v, "__module__", None) == name)
+            ]
         for key in sorted(exports):
             value = getattr(module, key)
             entries = [(key, value, "class" if inspect.isclass(value) else "function" if callable(value) else "value")]
@@ -132,11 +146,15 @@ def inventory():
                     summary += "."
                 elif kind == "property":
                     if not summary and name == "briefcase.guardrails":
-                        summary = {"name": "Name of the guardrail environment.",
-                                   "request_space": "Space of requests accepted by this environment."}.get(symbol.split(".")[-1], "")
+                        summary = {
+                            "name": "Name of the guardrail environment.",
+                            "request_space": "Space of requests accepted by this environment.",
+                        }.get(symbol.split(".")[-1], "")
                     summary = summary or PROPERTY_HELP.get(symbol, "")
                     result = inspect.signature(obj).return_annotation
-                    signature = "" if result is inspect.Signature.empty else ": " + inspect.formatannotation(result).strip("'")
+                    signature = (
+                        "" if result is inspect.Signature.empty else ": " + inspect.formatannotation(result).strip("'")
+                    )
                 if symbol == "GatewayConfig.clock" and not summary:
                     summary = "Clock callback used by the gateway. Defaults to the current UTC time."
                 try:
@@ -144,11 +162,23 @@ def inventory():
                     line = inspect.getsourcelines(obj)[1]
                 except (OSError, TypeError):
                     source, line = None, None
-                location = ("briefcase/" + source.rsplit("/briefcase/", 1)[1] + f"#{line}"
-                            if source and "/briefcase/" in source else name + "." + symbol)
-                yield dict(package="briefcase-ai", entry=name, symbol=symbol, kind=kind, location=location,
-                           signature=signature, summary=summary, url=f"/api/python/{page}/",
-                           example=f"python/{page}", status="documented" if summary else "signature-only")
+                location = (
+                    "briefcase/" + source.rsplit("/briefcase/", 1)[1] + f"#{line}"
+                    if source and "/briefcase/" in source
+                    else name + "." + symbol
+                )
+                yield dict(
+                    package="briefcase-ai",
+                    entry=name,
+                    symbol=symbol,
+                    kind=kind,
+                    location=location,
+                    signature=signature,
+                    summary=summary,
+                    url=f"/api/python/{page}/",
+                    example=f"python/{page}",
+                    status="documented" if summary else "signature-only",
+                )
 
 
 if __name__ == "__main__":
